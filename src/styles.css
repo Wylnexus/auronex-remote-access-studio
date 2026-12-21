@@ -55,3 +55,149 @@ body {
 .selection-bar .error {
   color: #c62828;
 }
+
+/* ---------- 终端页面（阶段 5 起步） ---------- */
+
+.terminal-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 4rem);
+  gap: 0.5rem;
+}
+
+.host-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.host-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 6px;
+}
+
+.host-tab-name {
+  font-weight: 600;
+}
+
+.host-tab-terminals {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+  background: rgba(128, 128, 128, 0.15);
+}
+
+.terminal-tab.active {
+  background: rgba(64, 128, 255, 0.25);
+  outline: 1px solid rgba(64, 128, 255, 0.6);
+}
+
+.terminal-tab-close,
+.host-tab-close {
+  background: none;
+  border: none;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0 0.2rem;
+}
+
+.terminal-area {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 6px;
+  padding: 0.25rem;
+}
+
+.xterm-container {
+  width: 100%;
+  height: 100%;
+}
+
+.terminal-empty {
+  opacity: 0.7;
+  padding: 2rem;
+}
+
+.terminal-status {
+  min-height: 1.5rem;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.terminal-status-error {
+  color: #c62828;
+}
+
+@media (prefers-color-scheme: dark) {
+  .terminal-status-error {
+    color: #ef9a9a;
+  }
+}
+
+.terminal-dialog {
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  border-radius: 8px;
+  padding: 1.25rem;
+  max-width: 30rem;
+}
+
+.terminal-dialog form,
+.hostkey-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.terminal-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.terminal-dialog menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0;
+}
+
+.connect-error {
+  color: #c62828;
+  min-height: 1.2rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .connect-error {
+    color: #ef9a9a;
+  }
+}
+
+.hostkey-warn {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.fingerprint {
+  word-break: break-all;
+  font-size: 0.8rem;
+}
+
+.auth-hint {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}

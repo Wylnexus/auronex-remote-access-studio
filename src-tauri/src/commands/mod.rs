@@ -5,8 +5,13 @@
 //! work or construct shell commands.
 
 pub mod host_commands;
+pub mod ssh_commands;
 
 pub use host_commands::{
     batch_hosts, create_host, delete_hosts, duplicate_host, list_hosts, search_hosts,
     set_host_favorite, update_host, HostInput, HostView,
+};
+pub use ssh_commands::{
+    host_key_forget, host_key_trust, ssh_auth_respond, ssh_connect, ssh_disconnect, ssh_resize,
+    ssh_send_input, SshCommandError, TauriEventSink,
 };

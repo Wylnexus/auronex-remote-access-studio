@@ -58,17 +58,17 @@
 
 | ID | 需求摘要 | 验收层 | 阶段 | 测试章节 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| RT-06-01 | 只支持 SSH-2；默认拒绝过时/不安全算法，无一键降级 | I/S | 4 | §3 | 已实现-未验证（策略层 `src-tauri/src/security/algorithm_policy.rs`：KEX/加密/MAC/主机密钥四类白名单 + 显式拒绝黑名单 + `negotiate` 无候选即报错、无降级路径；7 项单测通过。真实 SSH-2 握手未接入——russh 尚未引入，待依赖批准） |
-| RT-06-02 | 支持密码、私钥引用、SSH Agent、keyboard-interactive/MFA | I | 4 | §3 | 未实现 |
-| RT-06-03 | 不导入/复制私钥内容；passphrase 仅运行期短暂保留 | S | 4 | §3 | 未实现 |
+| RT-06-01 | 只支持 SSH-2；默认拒绝过时/不安全算法，无一键降级 | I/S | 4 | §3 | 已实现-未验证（策略层 `security/algorithm_policy.rs` + 传输层 `adapters/ssh/config.rs`：KEX/加密/MAC/主机密钥四类白名单从策略生成 russh `Preferred`，显式拒绝黑名单；`negotiate` 无候选即报错、无降级路径；5 项 config 单测断言 preferred 列表不含 ssh-rsa/CBC/SHA-1 MAC，7 项策略单测；真实 SSH-2 握手已通过本地 russh 服务端集成测试验证 2026-12-21） |
+| RT-06-02 | 支持密码、私钥引用、SSH Agent、keyboard-interactive/MFA | I | 4 | §3 | 已实现-未验证（`adapters/ssh/manager.rs`：密码、私钥引用（路径+运行期 passphrase）、SSH Agent（`authenticate_publickey_with`）、keyboard-interactive/MFA（InfoRequest→UI 提示→`ssh_auth_respond`）四种认证均已接线；6 项 manager 集成测试覆盖密码/私钥/错误密码；真实多因素服务端三平台验证未做） |
+| RT-06-03 | 不导入/复制私钥内容；passphrase 仅运行期短暂保留 | S | 4 | §3 | 已实现-未验证（`ConnectAuth` 自定义 Debug 打码所有秘密字段；私钥仅从用户路径经 `russh::keys::load_secret_key` 读取，`credential_ref` 为 OS 安全存储句柄不进 DTO；passphrase 仅握手期持有；5 项命令单测断言错误 JSON 不含 password/passphrase/secret 字样、Debug 不泄露） |
 | RT-06-04 | 密码仅用户明确选择后进 OS 安全存储；不可用不回退明文 | I/S | 4 | §3 | 进行中（模块 `src-tauri/src/adapters/credential_store/`：Keychain/Mock 适配器与无明文回退已实现并 25 项单测通过；真实 Keychain 交互测试未跑，未接入连接流程） |
 | RT-06-05 | 首次主机指纹经用户确认；变更时阻断连接 | I/S | 4 | §3 | 已实现-未验证（`src-tauri/src/security/host_key.rs`：SHA256 指纹计算、`TrustDecision` 三态、变更键拒绝覆盖（Conflict）、迁移 v3 `known_hosts` 表；16 项单测通过；`verify` 同时比对算法与指纹，指纹须为 43 字符无填充 SHA-256 base64，算法须在白名单内，`replace_trusted` 以 `expected_old` 做 CAS 防陈旧确认覆盖。UI 确认对话框与真实握手判定未接线） |
 | RT-06-06 | 连接超时有默认值且可配置；keepalive 固定合理间隔 | I | 4 | — | 已实现-未验证（超时：`ConnectionProfile.timeout_secs` 默认 30s、范围 1–300s 可配置并有校验测试；keepalive：`src-tauri/src/domain/keepalive.rs` 固定 30s 间隔、满一个间隔才计未应答、3 次未应答判定断线（`mark_missed(now)` 强制时序），8 项单测通过。候选值待确认 Q-11；真实定时器未接入事件循环） |
 | RT-06-07 | 断连保留终端内容并显示原因；不自动重连/重放命令 | I | 4 | §3 | 已实现-未验证（`src-tauri/src/domain/session.rs`：`Disconnected`/`Failed` 为终态，`begin_connecting` 在终态返回 `SessionEnded`——结构上无法自动重连；断连清空输入队列且 `queue_input` 返回 `InputAfterDisconnect`——结构上无法重放；`DisconnectReason::keeps_terminal_content` 保证非用户主动断开保留内容并给出简短原因；17 项单测通过（含手写 Debug 不输出排队输入字节）。终端内容保留的实际渲染未实现） |
 | RT-06-08 | 认证失败显示简短原因，用户手动重试；尝试次数/等待时间有上限 | I/S | 4 | §3 | 已实现-未验证（`src-tauri/src/domain/auth_policy.rs`：尝试次数上限 5、指数退避 1s 起、封顶 30s、预算耗尽须开新会话；退避基于 `Instant` 时钟强制，`register_failure(now)` 与 `check_retry_allowed(now)` 均拒绝过早重试；默认 5 次上限下实际等待 1s/2s/4s/8s（30s 仅当策略允许 ≥6 次时生效）；13 项单测通过。候选值待确认 Q-12；用户手动重试 UI 与真实认证失败路径未接线） |
-| RT-06-09 | 安全事件日志仅记时间/类型/结果，不含密码/验证码/私钥/原始交互 | S | 4 | §8 | 未实现 |
+| RT-06-09 | 安全事件日志仅记时间/类型/结果，不含密码/验证码/私钥/原始交互 | S | 4 | §8 | 已实现-未验证（`telemetry/redaction.rs` 白名单脱敏 + `SshError::message()` 仅静态短文本 + `HostKeyObservation` 只含指纹不含交互内容；5 项命令单测断言无敏感字段；连接事件经 Tauri 事件发送，未写入本地日志文件） |
 | RT-06-10 | 每个终端会话独立 SSH 连接状态；复制终端创建独立会话 | I | 4 | §3 | 已实现-未验证（`ConnectionSession` 每会话独立状态与独立有界输入队列；`sessions_are_isolated_from_each_other` 与 `trackers_are_isolated_per_session` 断言互不影响；`AuthAttemptTracker`/`KeepaliveTracker` 均按会话持有。复制终端创建独立会话的 UI 未实现） |
-| RT-06-11 | 普通用户运行，不要求管理员/root；命令白名单/参数校验/来源校验；生产关调试；限制 CSP | S | 1,4 | §8 | 未实现 |
+| RT-06-11 | 普通用户运行，不要求管理员/root；命令白名单/参数校验/来源校验；生产关调试；限制 CSP | S | 1,4 | §8 | 进行中（普通用户运行无需管理员；`capabilities/minimal.json` permissions 为空、命令白名单现为 16 个明确命令、生产关 devtools、CSP 严格；所有 IPC 参数在命令层校验；新增 ssh 命令已加入白名单；来源校验依赖 Tauri 窗口 allowlist，未做恶意页面注入测试） |
 
 ### PRD §7 终端功能
 
@@ -81,7 +81,7 @@
 | RT-07-05 | 远端标题只影响对应子终端，限长并过滤控制字符 | I/S | 5 | §4 | 未实现 |
 | RT-07-06 | 关闭会话释放缓冲区；不自动保存终端输出 | I | 5 | §4 | 未实现 |
 | RT-07-07 | PTY；复制/粘贴/搜索/清屏/快捷键/鼠标模式 | I/UI | 5 | §4 | 未实现 |
-| RT-07-08 | 仅在能力匹配时使用 xterm-256color | I | 5 | — | 未实现 |
+| RT-07-08 | 仅在能力匹配时使用 xterm-256color | I | 5 | — | 已实现-未验证（`adapters/ssh/config.rs::terminal_name` 仅在 `TerminalCapabilities.colors_256` 为 true 时发送 `xterm-256color`，否则 `xterm`；前端 xterm.js 能力检测待接线，5 项 config 单测覆盖） |
 | RT-07-09 | 16 色/256 色/TrueColor；尊重 ANSI 与系统高对比度 | UI | 5 | §4 | 未实现 |
 | RT-07-10 | Unicode 宽度计算；系统等宽字体+fallback，不捆绑字体 | UI | 5 | §4 | 未实现 |
 | RT-07-11 | 禁止 ligatures 和双向文本重排；emoji 系统 fallback | UI | 5 | — | 未实现 |
@@ -97,7 +97,7 @@
 | RT-07-21 | 输出洪泛节流+批处理；继续接收并警告 | ST | 5 | §4 | 未实现 |
 | RT-07-22 | 内存压力优先释放显示缓存并隔离会话，不主动断连 | ST | 5 | — | 未实现 |
 | RT-07-23 | 未显示/截断内容明确标记，不冒充完整记录 | I/UI | 5 | §4 | 未实现 |
-| RT-07-24 | resize 更新 PTY 行列，允许时重排 scrollback | I | 5 | §4 | 未实现 |
+| RT-07-24 | resize 更新 PTY 行列，允许时重排 scrollback | I | 5 | §4 | 已实现-未验证（`SshManager::resize` 将 cols/rows 限制到 1..1000 后经 `ssh_resize` 命令调用 `ChannelWriteHalf::window_change` 更新 PTY 行列；scrollback 重排由 xterm 实例负责，待前端接线） |
 | RT-07-25 | 字体缩放快捷键，设合理上下限 | UI | 5 | — | 未实现 |
 
 ### PRD §8 终端查找（重点，全部阶段 193–205）
@@ -301,6 +301,8 @@
 | 2026-12-19 | verifier5 复验后的安全加固（问题 2–11）：Debug 脱敏、`replace_trusted` CAS、指纹/算法校验、keepalive 时序强制、认证退避时钟化、候选值标注（`CANDIDATE_INPUT_QUEUE_CAPACITY`）、Q-12 实际等待序列说明、RT-07-17 状态推进 | 独立复验 PASS-WITH-ISSUES 的整改项 | security/host_key.rs、domain/session.rs、domain/keepalive.rs、domain/auth_policy.rs、domain/mod.rs、Cargo.toml、BUILD_BASELINE、OPEN_QUESTIONS、README | 新增 8 项单测（host_key +3、session +2、auth_policy +2、keepalive +1）；全量 166 通过 / 0 失败 / 1 ignored |
 | 2026-12-21 | 阶段 3 UI 接线层实现：迁移 v4（`favorite`/`last_connected_at`）、`domain/host_service.rs`（搜索/排序/复制/批量预览）、`commands/host_commands.rs` + `app/state.rs`（8 个白名单 IPC 命令、DTO 无秘密字段且为 camelCase 契约）、前端主机列表页（`services/tauri_api/hosts.ts`、`stores/hostList.ts`、`pages/hosts/hostListPage.ts`）；RT-05-02/03/04/06/08 状态更新 | ROADMAP 阶段 3 交付补齐（主机管理 UI + 领域服务）；硬规则要求批量不扩大选择、复制不带秘密 | src-tauri/src/{app,commands}/、domain/host_service.rs、storage/{migrations,backup}.rs、repositories/host_repository.rs、src/{pages,stores,services}/、src/main.ts；README、BUILD_BASELINE | 新增 29 项 Rust 单测（repository 11 + 迁移 1 + backup 3 + host_service 11 + DTO 契约 3）与 4 项前端单测；Rust 全量 195 通过 / 0 失败 / 1 ignored；前端 7 项通过；`pnpm build` 通过 |
 | 2026-12-21 | verifier7 复验整改：`update_host` 编辑时不再把 `credential_ref` 清空（保留已保存的 OS 凭据句柄，避免数据丢失）；删除确认前用 `batch_hosts("delete")` 展示精确对象与影响；DMG 重新构建并测量（3,666,027 bytes，门禁 PASS）；BUILD_BASELINE 三平台表同步计数 | 独立复验 PASS-WITH-ISSUES 的中/低危整改 | commands/host_commands.rs、pages/hosts/hostListPage.ts、docs/BUILD_BASELINE.md | 新增 1 项命令层单测（凭据引用保留）；全量 195 通过 / 0 失败 / 1 ignored；前端 7 项通过 |
+| 2026-12-21 | 阶段 4 真实 SSH 传输层 + 阶段 5 终端起步：russh 0.66.2/tokio 引入（候选待批准）；`adapters/ssh/`（config 算法映射/handler 主机密钥门禁/manager 连接编排：四种认证+PTY+有界输入队列+认证退避+终态管理）；`commands/ssh_commands.rs`（7 个命令 + 事件桥 + ConnectAuth 秘密打码）；RT-06-01/02/03/09/11、RT-07-08/24 状态更新；前端终端页（xterm.js 标签模型/连接对话框/指纹确认/粘贴确认） | ROADMAP 阶段 4 真实传输交付 + 阶段 5 起步；硬规则：未知键确认/变更键阻断/不自动重连/秘密不泄露 | src-tauri/src/adapters/ssh/、commands/ssh_commands.rs、app/state.rs、lib.rs、Cargo.toml（russh/tokio/rand）；src/services/tauri_api/ssh.ts、stores/terminalTabs.ts、stores/terminalInput.ts、pages/terminal/、pages/hosts/hostListPage.ts、main.ts、styles.css、tests/*；DEPENDENCY_REVIEW、OPEN_QUESTIONS、BUILD_BASELINE、README | 新增 Rust 23 项（ssh/config 5 + host_key 3 + handler 4 + manager 6 + ssh_commands 5，含真实 russh 服务端集成测试）；前端新增 32 项（terminalTabs 16 + terminalInput 15 + security_config +1）；全量 Rust 218 通过 / 0 失败 / 1 ignored；前端 39 项通过 |
+| 2026-12-21 | verifier8 复验整改（4 项低危）：传输层 probe 缺失 Trusted 观察即拒绝（不再 None 放行）；`disconnect` 队列满时同步终结会话（用户关闭不被吞）；前端连接成功后立即清除暂存认证材料、指纹确认后重试取走即清；标签模型加终态守卫（disconnected/failed 不可回退，重连只能新建子标签） | 独立复验 PASS-WITH-ISSUES 的整改 | adapters/ssh/manager.rs、pages/terminal/terminalPage.ts、stores/terminalTabs.ts、tests/terminalTabs.test.ts | 前端新增 3 项守卫测试（39 项通过）；Rust 218 通过 / 0 失败 / 1 ignored 不变；clippy 干净 |
 
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。
 

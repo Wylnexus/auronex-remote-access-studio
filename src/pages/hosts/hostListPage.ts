@@ -29,14 +29,22 @@ const SORT_FIELDS: Array<{ value: SortField; label: string }> = [
   { value: "favorite", label: "收藏" },
 ];
 
+/** 主机列表页对外回调：连接主机、数据刷新通知。 */
+export interface HostListCallbacks {
+  onConnect?: (host: HostView) => void;
+  onHostsChanged?: (hosts: HostView[]) => void;
+}
+
 export class HostListPage {
   private filters: HostListFilters = { ...DEFAULT_FILTERS };
   private selected = new Set<string>();
   private hosts: HostView[] = [];
   private readonly root: HTMLElement;
+  private readonly callbacks: HostListCallbacks;
 
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, callbacks: HostListCallbacks = {}) {
     this.root = root;
+    this.callbacks = callbacks;
   }
 
   async init(): Promise<void> {
@@ -46,8 +54,8 @@ export class HostListPage {
 
   /** Re-queries the backend with the current filters. */
   async refresh(): Promise<void> {
-    try {
-      this.hosts = await searchHosts({
+      try {
+        this.hosts = await searchHosts({
         text: this.filters.text,
         favoriteOnly: this.filters.favoriteOnly,
         sortField: this.filters.sortField,
@@ -56,6 +64,7 @@ export class HostListPage {
     } catch {
       this.hosts = await listHosts().catch(() => []);
     }
+    this.callbacks.onHostsChanged?.(this.hosts);
     this.reconcileAndRender();
   }
 
@@ -139,6 +148,7 @@ export class HostListPage {
           <td>${host.port}</td>
           <td>${escapeHtml(host.username)}</td>
           <td>${formatLastConnected(host.lastConnectedAt)}</td>
+          <td><button type="button" class="host-connect" aria-label="连接 ${escapeAttr(host.name)}">连接</button></td>
           <td><button type="button" class="fav-toggle" aria-label="收藏 ${escapeAttr(host.name)}"
                aria-pressed="${host.favorite}">${host.favorite ? "★" : "☆"}</button></td>
         </tr>`,
@@ -162,6 +172,13 @@ export class HostListPage {
         void setHostFavorite(host.id, !host.favorite, host.updatedAt)
           .then(() => this.refresh())
           .catch((error) => this.reportError(String(error)));
+      });
+    });
+    tbody.querySelectorAll<HTMLButtonElement>(".host-connect").forEach((button) => {
+      button.addEventListener("click", () => {
+        const id = button.closest("tr")?.dataset.hostId;
+        const host = this.hosts.find((entry) => entry.id === id);
+        if (host) this.callbacks.onConnect?.(host);
       });
     });
   }

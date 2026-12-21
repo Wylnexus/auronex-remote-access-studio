@@ -7,12 +7,15 @@ pub mod storage;
 pub mod telemetry;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use tauri::{command, Manager};
 
+use adapters::ssh::{SessionEventSink, SshManager};
 use app::AppState;
 use commands::{
-    batch_hosts, create_host, delete_hosts, duplicate_host, list_hosts, search_hosts,
-    set_host_favorite, update_host,
+    batch_hosts, create_host, delete_hosts, duplicate_host, host_key_forget, host_key_trust,
+    list_hosts, search_hosts, set_host_favorite, ssh_auth_respond, ssh_connect, ssh_disconnect,
+    ssh_resize, ssh_send_input, update_host, TauriEventSink,
 };
 
 /// Resolves the application database path (candidate location, OPEN_QUESTIONS
@@ -46,13 +49,24 @@ pub fn run() {
             duplicate_host,
             delete_hosts,
             batch_hosts,
+            ssh_connect,
+            ssh_send_input,
+            ssh_resize,
+            ssh_disconnect,
+            ssh_auth_respond,
+            host_key_trust,
+            host_key_forget,
         ])
         .setup(|_app| {
             let handle = _app.handle();
             let path = database_path(handle);
-            let db = storage::Database::open(&path)
-                .map_err(|error| format!("could not open application database: {error}"))?;
-            _app.manage(AppState::new(db));
+            let db = Arc::new(
+                storage::Database::open(&path)
+                    .map_err(|error| format!("could not open application database: {error}"))?,
+            );
+            let events: Arc<dyn SessionEventSink> = Arc::new(TauriEventSink::new(handle.clone()));
+            let ssh = Arc::new(SshManager::new(Arc::clone(&db), events));
+            _app.manage(AppState::new(db, ssh));
             // Defensive check: production builds must not ship a devtools
             // enabled configuration. The `devtools` cargo feature is not
             // enabled in Cargo.toml, and this assertion documents intent.

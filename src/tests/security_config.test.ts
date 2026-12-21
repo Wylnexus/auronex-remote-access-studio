@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,5 +39,25 @@ describe("stage 1 security configuration", () => {
     expect(commands).toContain("list_hosts");
     expect(commands).not.toContain("shell_execute");
     expect(commands).not.toContain("read_text_file");
+  });
+
+  it("keeps invoke/listen usage centralized in services/tauri_api only", () => {
+    const offenders: string[] = [];
+    const scan = (dir: string): void => {
+      for (const entry of readdirSync(dir)) {
+        const full = resolve(dir, entry);
+        if (statSync(full).isDirectory()) {
+          scan(full);
+        } else if (full.endsWith(".ts") && !full.includes(".test.ts")) {
+          const text = readFileSync(full, "utf8");
+          const relative = full.slice(root.length + 1);
+          const centralized = relative.startsWith("src/services/tauri_api/");
+          const uses = /(?<![\w.])\b(invoke|listen)\s*[<(]/.test(text);
+          if (uses && !centralized) offenders.push(relative);
+        }
+      }
+    };
+    scan(resolve(root, "src"));
+    expect(offenders).toEqual([]);
   });
 });

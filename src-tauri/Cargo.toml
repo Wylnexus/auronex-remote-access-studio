@@ -43,3 +43,14 @@ sha2 = "0.11.3"
 base64 = "0.23.1"
 # Candidate selection pending approval (ADR-005 / DEPENDENCY_REVIEW §3.6).
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+# Candidate selection pending approval (ADR-001 / DEPENDENCY_REVIEW §3.1).
+# Pure-Rust SSH-2 client; used by the stage 4 transport adapter. Default
+# features include the aws-lc-rs crypto backend (see ADR-001 影响).
+russh = "0.66.2"
+# Async runtime required by russh. Candidate selection pending approval.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
+
+[dev-dependencies]
+# Test-only: generating throwaway Ed25519/RSA keys for transport tests.
+rand = { version = "0.10", features = ["thread_rng"] }
