@@ -39,6 +39,7 @@
 - 阶段 4（SSH 与认证安全）已实现到真实传输层：算法白名单（`security/algorithm_policy.rs` → `adapters/ssh/config.rs` 生成 russh `Preferred`，禁用 ssh-rsa/CBC/SHA-1 MAC）、主机密钥指纹与信任阻断（`security/host_key.rs` + `adapters/ssh/handler.rs`，未知键待确认、变更键阻断）、连接生命周期状态机（`domain/session.rs`）、认证尝试上限与退避（`domain/auth_policy.rs`）、keepalive 固定间隔（`domain/keepalive.rs`）、四种认证方式（密码/私钥引用/SSH Agent/keyboard-interactive，`adapters/ssh/manager.rs`）。russh 0.66.2 已引入（候选待批准，ADR-001），真实握手经本地 russh 服务端集成测试验证（2026-12-21）。Rust 全量 `cargo test` **218 通过 / 0 失败 / 1 ignored**。
 - 阶段 5（终端）起步：主机标签 + 终端子标签（xterm.js，scrollback 10,000）、连接对话框（四种认证）、主机指纹确认/变更阻断 UI、keyboard-interactive 提示、粘贴确认、断连保留内容不自动重连；前端 Vitest **39 项通过**，`pnpm build` 通过。
 - 依赖：rusqlite 0.44.0 / keyring 4.2.0 / serde 1.0.230 / serde_json 1.0.157 / sha2 0.11.3 / base64 0.23.1 / russh 0.66.2 / tokio 1.x 已固定于 Cargo.lock（均为候选待批准；rand 0.10 仅测试）。
+- 许可证：Rust 依赖树 527 包已完成初步审计（[docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md)：0 阻断 / 13 组合许可待复核）；CI 工具链已固定 1.100.1。
 - 本机 `rustc/cargo` 1.100.1 可用；系统 `node/pnpm` 仍使用 Harness 自带运行时。
 - 三平台构建、启动、签名、安装包体积与发布测试必须在具备工具链与平台环境后执行，未执行前一律标记「未执行」。
 

@@ -81,7 +81,7 @@
 | RT-07-05 | 远端标题只影响对应子终端，限长并过滤控制字符 | I/S | 5 | §4 | 未实现 |
 | RT-07-06 | 关闭会话释放缓冲区；不自动保存终端输出 | I | 5 | §4 | 未实现 |
 | RT-07-07 | PTY；复制/粘贴/搜索/清屏/快捷键/鼠标模式 | I/UI | 5 | §4 | 未实现 |
-| RT-07-08 | 仅在能力匹配时使用 xterm-256color | I | 5 | — | 已实现-未验证（`adapters/ssh/config.rs::terminal_name` 仅在 `TerminalCapabilities.colors_256` 为 true 时发送 `xterm-256color`，否则 `xterm`；前端 xterm.js 能力检测待接线，5 项 config 单测覆盖） |
+| RT-07-08 | 仅在能力匹配时使用 xterm-256color | I | 5 | — | 已实现-未验证（`adapters/ssh/config.rs::terminal_name` 依据 `TerminalCapabilities.colors_256` 发送 `xterm-256color`/`xterm`；前端 xterm.js 6.0 渲染器确认支持 256 色调色板，`TERMINAL_SUPPORTS_256_COLOR` 常量单点定义传入；5 项 config 单测覆盖两种取值） |
 | RT-07-09 | 16 色/256 色/TrueColor；尊重 ANSI 与系统高对比度 | UI | 5 | §4 | 未实现 |
 | RT-07-10 | Unicode 宽度计算；系统等宽字体+fallback，不捆绑字体 | UI | 5 | §4 | 未实现 |
 | RT-07-11 | 禁止 ligatures 和双向文本重排；emoji 系统 fallback | UI | 5 | — | 未实现 |
@@ -270,8 +270,8 @@
 | RT-14-07 | 测试报告记录套件/通过失败数/失败用例标识/平台/版本 | 门禁 | 全阶段 | §10 | 未实现 |
 | RT-14-08 | 缺陷材料记录版本/平台/步骤/结果/脱敏错误；不收真实终端输出/查询 | S | 全阶段 | §10 | 未实现 |
 | RT-14-09 | CI 保存报告，正式发布归档关键记录 | 门禁 | 10 | §10 | 未实现 |
-| RT-15-01 | 构建前审核直接/间接依赖 | 门禁 | 1,10 | §8 | 候选已评审（见 DEPENDENCY_REVIEW） |
-| RT-15-02 | 许可证不兼容/未知/无法确认阻断发布 | 门禁 | 10 | §8 | 未执行 |
+| RT-15-01 | 构建前审核直接/间接依赖 | 门禁 | 1,10 | §8 | 进行中（初步审计完成 2026-12-21：`docs/LICENSE_AUDIT.md`，Cargo.lock 全量 527 包逐包查询 crates.io，0 阻断 / 13 组合许可待人工复核 / ~94.5% MIT 或 Apache-2.0；SBOM 正式格式与归档待 Q-15/ADR-009） |
+| RT-15-02 | 许可证不兼容/未知/无法确认阻断发布 | 门禁 | 10 | §8 | 进行中（同上：间接依赖许可证审计已覆盖全部 527 包并留档；npm 前端依赖审计未做；正式发布前需重新生成并记录组合许可的消费侧选择） |
 | RT-15-03 | 正式版本生成并归档 SBOM（组件/版本/许可证/来源） | 门禁 | 10 | §10 | 未实现 |
 | RT-15-04 | 安装包或应用内提供许可证/版权声明/第三方通知 | PKG | 10 | §10 | 未实现 |
 | RT-15-05 | 固定锁文件与构建工具版本，尽可能可复现构建 | 门禁 | 1,10 | §10 | 进行中（Cargo.lock 已固定，含 rusqlite 0.44.0 / keyring 4.2.0；CI 工具链版本仍待固定） |
@@ -303,6 +303,7 @@
 | 2026-12-21 | verifier7 复验整改：`update_host` 编辑时不再把 `credential_ref` 清空（保留已保存的 OS 凭据句柄，避免数据丢失）；删除确认前用 `batch_hosts("delete")` 展示精确对象与影响；DMG 重新构建并测量（3,666,027 bytes，门禁 PASS）；BUILD_BASELINE 三平台表同步计数 | 独立复验 PASS-WITH-ISSUES 的中/低危整改 | commands/host_commands.rs、pages/hosts/hostListPage.ts、docs/BUILD_BASELINE.md | 新增 1 项命令层单测（凭据引用保留）；全量 195 通过 / 0 失败 / 1 ignored；前端 7 项通过 |
 | 2026-12-21 | 阶段 4 真实 SSH 传输层 + 阶段 5 终端起步：russh 0.66.2/tokio 引入（候选待批准）；`adapters/ssh/`（config 算法映射/handler 主机密钥门禁/manager 连接编排：四种认证+PTY+有界输入队列+认证退避+终态管理）；`commands/ssh_commands.rs`（7 个命令 + 事件桥 + ConnectAuth 秘密打码）；RT-06-01/02/03/09/11、RT-07-08/24 状态更新；前端终端页（xterm.js 标签模型/连接对话框/指纹确认/粘贴确认） | ROADMAP 阶段 4 真实传输交付 + 阶段 5 起步；硬规则：未知键确认/变更键阻断/不自动重连/秘密不泄露 | src-tauri/src/adapters/ssh/、commands/ssh_commands.rs、app/state.rs、lib.rs、Cargo.toml（russh/tokio/rand）；src/services/tauri_api/ssh.ts、stores/terminalTabs.ts、stores/terminalInput.ts、pages/terminal/、pages/hosts/hostListPage.ts、main.ts、styles.css、tests/*；DEPENDENCY_REVIEW、OPEN_QUESTIONS、BUILD_BASELINE、README | 新增 Rust 23 项（ssh/config 5 + host_key 3 + handler 4 + manager 6 + ssh_commands 5，含真实 russh 服务端集成测试）；前端新增 32 项（terminalTabs 16 + terminalInput 15 + security_config +1）；全量 Rust 218 通过 / 0 失败 / 1 ignored；前端 39 项通过 |
 | 2026-12-21 | verifier8 复验整改（4 项低危）：传输层 probe 缺失 Trusted 观察即拒绝（不再 None 放行）；`disconnect` 队列满时同步终结会话（用户关闭不被吞）；前端连接成功后立即清除暂存认证材料、指纹确认后重试取走即清；标签模型加终态守卫（disconnected/failed 不可回退，重连只能新建子标签） | 独立复验 PASS-WITH-ISSUES 的整改 | adapters/ssh/manager.rs、pages/terminal/terminalPage.ts、stores/terminalTabs.ts、tests/terminalTabs.test.ts | 前端新增 3 项守卫测试（39 项通过）；Rust 218 通过 / 0 失败 / 1 ignored 不变；clippy 干净 |
+| 2026-12-21 | 发布前置风险收口：间接依赖许可证初步审计（`docs/LICENSE_AUDIT.md`：527 包 0 阻断 / 13 组合许可复核，RT-15-01/02 推进）；CI 工具链固定 1.100.1（Q-09 大部分确认）；前端 colors256 改为显式能力常量（RT-07-08） | 上轮报告风险项 2/4 的解决 | docs/LICENSE_AUDIT.md、.github/workflows/ci.yml、OPEN_QUESTIONS、pages/terminal/terminalPage.ts | 无测试数量变化（前端 39 / Rust 218 不变，构建实测通过） |
 
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。
 

@@ -22,7 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # 工具链固定为 1.100.1（Q-09）：与本地实测一致，避免 stable 漂移
+      # 改变 MSRV 行为。russh 0.66.2 要求 MSRV 1.89。
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
       - uses: pnpm/action-setup@v4
@@ -71,7 +73,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: ${{ matrix.target }}
       - uses: pnpm/action-setup@v4

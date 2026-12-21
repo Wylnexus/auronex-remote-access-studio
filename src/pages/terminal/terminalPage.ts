@@ -56,6 +56,12 @@ interface TerminalRuntime {
   rows: number;
 }
 
+/**
+ * 终端能力：xterm.js 6.0 渲染器支持 256 色调色板（RT-07-08）。
+ * 集中定义为常量以便未来在受限环境（如降级渲染器）下单点切换。
+ */
+const TERMINAL_SUPPORTS_256_COLOR = true;
+
 export class TerminalPage {
   private hosts: HostTab[] = [];
   private activeTabId: string | null = null;
@@ -465,7 +471,10 @@ export class TerminalPage {
         auth,
         cols,
         rows,
-        colors256: true,
+        // xterm.js 6.0 内置 256 色调色板（extendedAnsi，16-255，见
+        // xterm.d.ts ITheme），因此 capabilities.colors_256 恒为 true，
+        // 后端据此发送 TERM=xterm-256color（RT-07-08：能力匹配）。
+        colors256: TERMINAL_SUPPORTS_256_COLOR,
       });
       this.hosts = setTabStatus(this.hosts, tabId, "connected", sessionId);
       // 连接成功即清除暂存的认证材料（密码/passphrase 不驻留内存）。
