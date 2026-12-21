@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "minimal",
+  "description": "Minimal capability for the main window. No shell, filesystem, HTTP, dialog, opener or updater permissions.",
+  "windows": ["main"],
+  "permissions": []
+}

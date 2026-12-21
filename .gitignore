@@ -1,0 +1,24 @@
+# macOS
+.DS_Store
+
+# Rust / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+.pnpm-store/
+
+# Logs and local env
+*.log
+.env
+.env.local
+
+# Release artifacts (produced by CI, not committed)
+*.dmg
+*.msi
+*.deb
+*.rpm

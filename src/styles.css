@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 2rem;
+}
+
+#app h1 {
+  font-size: 1.5rem;
+}
+
+#app p {
+  opacity: 0.85;
+}
+
+.hosts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+
+.hosts-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.hosts-table th,
+.hosts-table td {
+  padding: 0.5rem;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+  text-align: left;
+}
+
+.fav-toggle {
+  cursor: pointer;
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+}
+
+.selection-bar {
+  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2rem;
+}
+
+.selection-bar .error {
+  color: #c62828;
+}

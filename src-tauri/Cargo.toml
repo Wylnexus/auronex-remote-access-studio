@@ -1,0 +1,45 @@
+[package]
+name = "auronex-remote-access-studio"
+version = "0.1.0"
+description = "Cross-platform SSH desktop client"
+authors = ["Auronex"]
+edition = "2021"
+rust-version = "1.92"
+
+[lib]
+name = "auronex_remote_access_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# `custom-protocol` enables serving the embedded frontend assets in release
+# builds (standard Tauri release configuration). Debug builds without it use
+# the devUrl from tauri.conf.json instead.
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+# tauri-build uses its own version line (latest stable 2.8.1 on 2026-12-17);
+# it is intentionally not the same number as the `tauri` crate.
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+# No `devtools` feature: development debugging is disabled in production.
+# No shell / fs / http / updater plugins: minimal IPC surface.
+tauri = { version = "2.13.1", features = [] }
+# Candidate selection pending approval (ADR-004 / DEPENDENCY_REVIEW §3.3).
+# v1 feature covers macOS Keychain / Windows Credential Manager / Linux Secret Service.
+keyring = { version = "4.2.0", features = ["v1"] }
+
+# Candidate selection pending approval (ADR-005 / DEPENDENCY_REVIEW §6).
+# Exact versions already resolved transitively by tauri in Cargo.lock; the
+# backup export/restore format (stage 2) serializes through them.
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+# Candidate selection pending approval (DEPENDENCY_REVIEW §6, 2026-12-18 entry;
+# ADR-001 covers russh only and does not record these two).
+# Already resolved transitively by tauri; used only to compute the
+# OpenSSH-style SHA-256 host key fingerprint (PRD §6 / RT-06-05).
+sha2 = "0.11.3"
+base64 = "0.23.1"
+# Candidate selection pending approval (ADR-005 / DEPENDENCY_REVIEW §3.6).
+rusqlite = { version = "0.44.0", features = ["bundled"] }

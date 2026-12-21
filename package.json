@@ -1,0 +1,29 @@
+{
+  "name": "auronex-remote-access-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Cross-platform SSH desktop client (Rust + Tauri + system WebView)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0"
+  },
+  "devDependencies": {
+    "@rolldown/binding-wasm32-wasi": "1.5.0",
+    "@tauri-apps/cli": "2.13.1",
+    "@types/node": "^24.19.5",
+    "lightningcss-wasm": "^1.33.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@11.28.5"
+}
