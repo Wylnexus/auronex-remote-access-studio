@@ -6,6 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -55,16 +56,18 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -v
 
   build:
-    name: Build ${{ matrix.os }}
+    name: Build ${{ matrix.os }} (${{ matrix.target }})
     needs: static
     strategy:
       fail-fast: false
       matrix:
         include:
+          # macos-latest 是 arm64 runner；Intel 目标必须用 macos-15-intel
+          # （GitHub 最后一代 x86_64 macOS 镜像，2027 秋退役）。
           - os: macos-latest
             target: aarch64-apple-darwin
             artifact: "*.dmg"
-          - os: macos-latest
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             artifact: "*.dmg"
           - os: windows-latest
