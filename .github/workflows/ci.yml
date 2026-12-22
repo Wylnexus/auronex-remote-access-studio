@@ -100,15 +100,26 @@ jobs:
       - name: Measure artifact size and enforce 50 MB gate
         shell: bash
         run: |
-          python3 scripts/check_package_size.py \
-            $(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '${{ matrix.artifact }}') \
-            --unit "$PACKAGE_SIZE_UNIT" --limit "$PACKAGE_SIZE_LIMIT"
+          set -e
+          # 产物文件名含空格（"Auronex Remote Access Studio_..."），不能依赖
+          # 未加引号的 $(find ...) 拆词；用 -print0 + read -d '' 逐文件处理。
+          found=0
+          while IFS= read -r -d '' file; do
+            found=1
+            python3 scripts/check_package_size.py "$file" \
+              --unit "$PACKAGE_SIZE_UNIT" --limit "$PACKAGE_SIZE_LIMIT"
+          done < <(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '${{ matrix.artifact }}' -print0)
+          if [ "$found" -eq 0 ]; then
+            echo "::error::no artifact matching ${{ matrix.artifact }} under bundle/"
+            exit 1
+          fi
       - name: SHA-256 of actual artifact
         shell: bash
         run: |
-          for f in $(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '${{ matrix.artifact }}'); do
-            shasum -a 256 "$f" || sha256sum "$f"
-          done
+          set -e
+          while IFS= read -r -d '' file; do
+            shasum -a 256 "$file" || sha256sum "$file"
+          done < <(find src-tauri/target/${{ matrix.target }}/release/bundle -type f -name '${{ matrix.artifact }}' -print0)
       - uses: actions/upload-artifact@v4
         with:
           name: artifact-${{ matrix.target }}-${{ strategy.job-index }}

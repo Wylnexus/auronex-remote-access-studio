@@ -712,55 +712,7 @@ impl SshManager {
                     })
                 }
             }
-            ConnectAuth::Agent => {
-                let mut agent = AgentClient::connect_env()
-                    .await
-                    .map_err(|_| SshError::AgentUnavailable)?;
-                let identities = agent
-                    .request_identities()
-                    .await
-                    .map_err(|_| SshError::AgentUnavailable)?;
-                if identities.is_empty() {
-                    return Err(SshError::AgentUnavailable);
-                }
-                let rsa_hash = handle
-                    .best_supported_rsa_hash()
-                    .await
-                    .map_err(|_| SshError::Protocol)?
-                    .flatten();
-                let mut last_error = SshError::AgentUnavailable;
-                for identity in &identities {
-                    // Certificates are not accepted as host identity;
-                    // skip agent-held certificates rather than guessing.
-                    if !matches!(
-                        identity,
-                        russh::keys::agent::AgentIdentity::PublicKey { .. }
-                    ) {
-                        continue;
-                    }
-                    let public = identity.public_key().into_owned();
-                    let hash = if matches!(public.algorithm(), russh::keys::Algorithm::Rsa { .. }) {
-                        rsa_hash
-                    } else {
-                        None
-                    };
-                    match handle
-                        .authenticate_publickey_with(user.clone(), public, hash, &mut agent)
-                        .await
-                    {
-                        Ok(result) if result.success() => return Ok(()),
-                        Ok(_) => {
-                            last_error = SshError::AuthenticationFailed {
-                                remaining_attempts: 0,
-                            };
-                        }
-                        Err(_) => {
-                            last_error = SshError::AgentUnavailable;
-                        }
-                    }
-                }
-                Err(last_error)
-            }
+            ConnectAuth::Agent => authenticate_with_agent(handle, &user).await,
             ConnectAuth::KeyboardInteractive => {
                 let mut response = handle
                     .authenticate_keyboard_interactive_start(user, None)
@@ -986,6 +938,95 @@ impl SshManager {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+}
+
+/// Connects to the local SSH agent for the current platform and tries each
+/// offered identity (RT-06-02: SSH Agent authentication).
+///
+/// Unix: `SSH_AUTH_SOCK`. Windows: OpenSSH agent named pipe (Windows 10+),
+/// falling back to Pageant.
+async fn authenticate_with_agent(
+    handle: &mut client::Handle<SshClientHandler>,
+    user: &str,
+) -> Result<(), SshError> {
+    #[cfg(unix)]
+    {
+        let mut agent = AgentClient::connect_env()
+            .await
+            .map_err(|_| SshError::AgentUnavailable)?;
+        return authenticate_with_agent_client(handle, user, &mut agent).await;
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(mut agent) = AgentClient::connect_named_pipe(r"\\.\pipe\openssh-ssh-agent").await
+        {
+            return authenticate_with_agent_client(handle, user, &mut agent).await;
+        }
+        let mut agent = AgentClient::connect_pageant()
+            .await
+            .map_err(|_| SshError::AgentUnavailable)?;
+        return authenticate_with_agent_client(handle, user, &mut agent).await;
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (handle, user);
+        Err(SshError::AgentUnavailable)
+    }
+}
+
+/// Tries the identities exposed by an agent client until one authenticates.
+async fn authenticate_with_agent_client<S>(
+    handle: &mut client::Handle<SshClientHandler>,
+    user: &str,
+    agent: &mut AgentClient<S>,
+) -> Result<(), SshError>
+where
+    S: russh::keys::agent::client::AgentStream + Send + Unpin,
+{
+    let identities = agent
+        .request_identities()
+        .await
+        .map_err(|_| SshError::AgentUnavailable)?;
+    if identities.is_empty() {
+        return Err(SshError::AgentUnavailable);
+    }
+    let rsa_hash = handle
+        .best_supported_rsa_hash()
+        .await
+        .map_err(|_| SshError::Protocol)?
+        .flatten();
+    let mut last_error = SshError::AgentUnavailable;
+    for identity in &identities {
+        // Certificates are not accepted as host identity; skip agent-held
+        // certificates rather than guessing.
+        if !matches!(
+            identity,
+            russh::keys::agent::AgentIdentity::PublicKey { .. }
+        ) {
+            continue;
+        }
+        let public = identity.public_key().into_owned();
+        let hash = if matches!(public.algorithm(), russh::keys::Algorithm::Rsa { .. }) {
+            rsa_hash
+        } else {
+            None
+        };
+        match handle
+            .authenticate_publickey_with(user.to_string(), public, hash, agent)
+            .await
+        {
+            Ok(result) if result.success() => return Ok(()),
+            Ok(_) => {
+                last_error = SshError::AuthenticationFailed {
+                    remaining_attempts: 0,
+                };
+            }
+            Err(_) => {
+                last_error = SshError::AgentUnavailable;
+            }
+        }
+    }
+    Err(last_error)
 }
 
 fn state_label(state: &ConnectionState) -> &'static str {
