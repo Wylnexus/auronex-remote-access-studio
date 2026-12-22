@@ -1,6 +1,7 @@
 //! 集中式 SFTP IPC 封装（唯一允许 invoke 的 SFTP 位置）。
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export interface SftpEntry {
   name: string;
@@ -58,11 +59,11 @@ export async function sftpRename(sessionId: string, oldName: string, newName: st
 export function sftpDelete(sessionId: string, name: string, isDir?: boolean): Promise<string> {
   return invoke<string>("sftp_delete", { sessionId, name, isDir: isDir ?? false }).catch(normalizeErrorThrow);
 }
-export function sftpUpload(hostId: string, remotePath: string, localPath: string): Promise<string> {
-  return invoke<string>("sftp_upload", { hostId, remotePath, localPath }).catch(normalizeErrorThrow);
+export function sftpUpload(sessionId: string, hostId: string, remotePath: string, localPath: string): Promise<string> {
+  return invoke<string>("sftp_upload", { sessionId, hostId, remotePath, localPath }).catch(normalizeErrorThrow);
 }
-export function sftpDownload(hostId: string, remotePath: string, localPath: string): Promise<string> {
-  return invoke<string>("sftp_download", { hostId, remotePath, localPath }).catch(normalizeErrorThrow);
+export function sftpDownload(sessionId: string, hostId: string, remotePath: string, localPath: string): Promise<string> {
+  return invoke<string>("sftp_download", { sessionId, hostId, remotePath, localPath }).catch(normalizeErrorThrow);
 }
 export function sftpTasks(): Promise<SftpTask[]> {
   return invoke<SftpTask[]>("sftp_tasks").catch(normalizeErrorThrow);
@@ -73,6 +74,10 @@ export async function sftpCancelTask(taskId: string): Promise<void> {
 export function sftpStartNext(): Promise<string | null> {
   return invoke<string | null>("sftp_start_next").catch(normalizeErrorThrow);
 }
+/** 驱动队列执行真实传输；返回 true 表示执行了一个任务。 */
+export function sftpPump(): Promise<boolean> {
+  return invoke<boolean>("sftp_pump").catch(normalizeErrorThrow);
+}
 export function sftpPutFile(sessionId: string, remotePath: string, contentBase64: string): Promise<number> {
   return invoke<number>("sftp_put_file", { sessionId, remotePath, contentBase64 }).catch(normalizeErrorThrow);
 }
@@ -82,4 +87,19 @@ export function sftpGetFile(sessionId: string, remotePath: string): Promise<stri
 
 function normalizeErrorThrow(value: unknown): never {
   throw normalize(value);
+}
+
+/** SFTP 进度/终态事件（sftp://event）。 */
+export type SftpProgressEvent = {
+  type?: "finished";
+  taskId: string;
+  transferred?: number;
+  total?: number | null;
+  percent?: number | null;
+  status?: string;
+};
+
+/** 订阅 SFTP 事件；返回取消订阅函数。 */
+export function listenSftpEvents(handler: (event: SftpProgressEvent) => void) {
+  return listen<SftpProgressEvent>("sftp://event", (event) => handler(event.payload));
 }

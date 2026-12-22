@@ -7,12 +7,20 @@
 
 import type { HostView } from "../../services/tauri_api/hosts";
 import {
+  listenSftpEvents,
+  sftpCancelTask,
   sftpConnect,
   sftpDelete,
+  sftpDownload,
   sftpListDir,
   sftpMkdir,
+  sftpPump,
   sftpRename,
+  sftpTasks,
+  sftpUpload,
   type SftpEntry,
+  type SftpProgressEvent,
+  type SftpTask,
 } from "../../services/tauri_api/sftp";
 
 export class SftpPage {
@@ -22,6 +30,8 @@ export class SftpPage {
   private showHidden = false;
   private stale = false;
   private busy = false;
+  private unlisten: (() => void) | null = null;
+  private tasks: SftpTask[] = [];
   private readonly root: HTMLElement;
   private readonly host: HostView;
   private readonly onExit: () => void;
@@ -34,9 +44,11 @@ export class SftpPage {
 
   async init(password: string): Promise<void> {
     this.renderShell();
+    this.unlisten = await listenSftpEvents((event) => this.handleTransferEvent(event));
     try {
       this.sessionId = await sftpConnect(this.host.id, password);
       await this.refresh();
+      await this.loadTasks();
     } catch (value) {
       const error = value as { code: string; message: string };
       this.reportError(`SFTP 连接失败（${error.code}）：${error.message}`);
@@ -53,6 +65,11 @@ export class SftpPage {
           <button id="sftp-up" type="button" aria-label="上级目录">↑ 上级</button>
           <label><input id="sftp-hidden" type="checkbox" aria-label="显示隐藏文件" /> 隐藏文件</label>
           <button id="sftp-mkdir" type="button" aria-label="创建目录">+ 目录</button>
+          <button id="sftp-upload" type="button" aria-label="上传文件">↑ 上传</button>
+          <button id="sftp-download" type="button" aria-label="下载文件">↓ 下载</button>
+        </div>
+        <div class="sftp-tasks" aria-label="传输任务">
+          <div id="sftp-task-list" role="list"></div>
         </div>
         <table class="sftp-table">
           <thead><tr>
@@ -79,6 +96,12 @@ export class SftpPage {
     });
     this.root.querySelector("#sftp-mkdir")!.addEventListener("click", () => {
       this.showMkdirDialog();
+    });
+    this.root.querySelector("#sftp-upload")!.addEventListener("click", () => {
+      this.requestUpload();
+    });
+    this.root.querySelector("#sftp-download")!.addEventListener("click", () => {
+      this.requestDownload();
     });
   }
 
@@ -249,6 +272,108 @@ export class SftpPage {
       .catch((value) => this.reportError(describe(value)));
   }
 
+  /** WebView 无文件选择器（capabilities 为空）：用 prompt 输入本地路径。 */
+  private requestUpload(): void {
+    if (!this.sessionId || this.stale) {
+      this.reportError("列表已过期或未连接：请先刷新");
+      return;
+    }
+    const local = window.prompt("本地文件路径（上传）：");
+    if (!local) return;
+    const remoteName = window.prompt("远端文件名（留在当前目录）：", local.split("/").pop() ?? "file");
+    if (!remoteName) return;
+    const remotePath = joinRemote(this.currentPath, remoteName);
+    void sftpUpload(this.sessionId, this.host.id, remotePath, local)
+      .then(() => this.pump())
+      .catch((value) => this.reportError(describe(value)));
+  }
+
+  /** 下载：远端文件名 + 本地保存路径。 */
+  private requestDownload(): void {
+    if (!this.sessionId || this.stale) {
+      this.reportError("列表已过期或未连接：请先刷新");
+      return;
+    }
+    const name = window.prompt("要下载的远端文件名（当前目录）：");
+    if (!name) return;
+    const local = window.prompt("本地保存路径：", `/tmp/${name}`);
+    if (!local) return;
+    const remotePath = joinRemote(this.currentPath, name);
+    void sftpDownload(this.sessionId, this.host.id, remotePath, local)
+      .then(() => this.pump())
+      .catch((value) => this.reportError(describe(value)));
+  }
+
+  /** 驱动队列：反复调用直到无任务，进度由 sftp://event 推送。 */
+  private async pump(): Promise<void> {
+    try {
+      let more = true;
+      while (more) {
+        more = await sftpPump();
+        await this.loadTasks();
+      }
+    } catch (value) {
+      this.reportError(describe(value));
+    }
+  }
+
+  private async loadTasks(): Promise<void> {
+    try {
+      this.tasks = await sftpTasks();
+      this.renderTasks();
+    } catch {
+      // 任务列表失败不影响目录操作。
+    }
+  }
+
+  private handleTransferEvent(event: SftpProgressEvent): void {
+    if (event.type === "finished") {
+      void this.loadTasks();
+      if (event.status === "completed") this.reportStatus("传输完成");
+      else if (event.status === "integrity_failed") this.reportError("校验失败：文件未标记为完整");
+      else if (event.status === "cancelled") this.reportStatus("传输已取消");
+      else if (event.status === "unknown") this.reportError("传输结果未知（未自动重试）");
+      return;
+    }
+    if (typeof event.transferred === "number") {
+      const percent = event.percent !== null && event.percent !== undefined ? `${event.percent}%` : "";
+      this.reportStatus(`传输中：${formatSize(event.transferred)} ${percent}`);
+      void this.loadTasks();
+    }
+  }
+
+  private renderTasks(): void {
+    const host = this.root.querySelector<HTMLElement>("#sftp-task-list");
+    if (!host) return;
+    host.innerHTML = this.tasks
+      .map(
+        (task) => `
+        <div class="sftp-task" role="listitem" data-task-id="${escapeAttr(task.id)}">
+          <span>${task.kind} · ${escapeHtml(task.remotePath)}</span>
+          <span>${task.status}</span>
+          <span>${task.transferred}${task.total !== null ? ` / ${task.total}` : ""}</span>
+          ${task.status === "queued" || task.status === "running"
+            ? `<button type="button" class="sftp-task-cancel" aria-label="取消任务">取消</button>`
+            : ""}
+        </div>`,
+      )
+      .join("");
+    host.querySelectorAll<HTMLButtonElement>(".sftp-task-cancel").forEach((button) => {
+      button.addEventListener("click", () => {
+        const id = button.closest<HTMLElement>(".sftp-task")?.dataset.taskId;
+        if (!id) return;
+        void sftpCancelTask(id)
+          .then(() => this.loadTasks())
+          .catch((value) => this.reportError(describe(value)));
+      });
+    });
+  }
+
+  private reportStatus(message: string): void {
+    const bar = this.root.querySelector<HTMLElement>("#sftp-status");
+    if (bar) bar.textContent = message;
+  }
+
   private reportError(message: string): void {
     const bar = this.root.querySelector<HTMLElement>("#sftp-status");
     if (bar) {
@@ -257,6 +382,8 @@ export class SftpPage {
   }
 
   dispose(): void {
+    this.unlisten?.();
+    this.unlisten = null;
     this.root.innerHTML = "";
   }
 }
@@ -296,4 +423,10 @@ function escapeHtml(value: string): string {
 
 function escapeAttr(value: string): string {
   return escapeHtml(value);
+}
+
+/** POSIX 路径拼接（当前目录 + 名称），只读展示用。 */
+function joinRemote(base: string, name: string): string {
+  if (name.startsWith("/")) return name;
+  return `${base.replace(/\/$/, "")}/${name}`;
 }

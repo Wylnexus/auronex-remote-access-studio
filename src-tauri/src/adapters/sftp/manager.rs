@@ -88,7 +88,7 @@ impl std::fmt::Display for SftpError {
 impl std::error::Error for SftpError {}
 
 /// 把 russh-sftp 错误映射为稳定的 SftpError（不含路径等敏感细节）。
-fn map_sftp_error(error: &russh_sftp::client::error::Error) -> SftpError {
+pub(crate) fn map_sftp_error(error: &russh_sftp::client::error::Error) -> SftpError {
     use russh_sftp::client::error::Error as E;
     use russh_sftp::protocol::StatusCode;
     match error {
@@ -115,6 +115,8 @@ pub struct SftpManager {
     db: Arc<Database>,
     sessions: Mutex<HashMap<String, Arc<SftpConnection>>>,
     pub queue: Mutex<SftpTaskQueue>,
+    /// 每任务取消令牌（前端取消命令置位，worker 协作式检查）。
+    pub transfer_tokens: Mutex<HashMap<String, super::transfer::TransferCancelToken>>,
     next_id: std::sync::atomic::AtomicU64,
 }
 
@@ -124,6 +126,7 @@ impl SftpManager {
             db,
             sessions: Mutex::new(HashMap::new()),
             queue: Mutex::new(SftpTaskQueue::new()),
+            transfer_tokens: Mutex::new(HashMap::new()),
             next_id: std::sync::atomic::AtomicU64::new(1),
         }
     }
@@ -408,11 +411,13 @@ impl SftpManager {
     /// 入队上传任务（阶段 8 调度；实际 I/O 由 worker 执行）。
     pub fn enqueue_upload(
         &self,
+        session_id: &str,
         host_id: &str,
         remote_path: &str,
         local_path: String,
     ) -> Result<String, SftpError> {
-        self.queue
+        let id = self
+            .queue
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .enqueue(
@@ -422,17 +427,21 @@ impl SftpManager {
                 Some(local_path),
                 None,
             )
-            .map_err(queue_err)
+            .map_err(queue_err)?;
+        self.bind_task(&id, session_id);
+        Ok(id)
     }
 
     /// 入队下载任务。
     pub fn enqueue_download(
         &self,
+        session_id: &str,
         host_id: &str,
         remote_path: &str,
         local_path: String,
     ) -> Result<String, SftpError> {
-        self.queue
+        let id = self
+            .queue
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .enqueue(
@@ -442,7 +451,42 @@ impl SftpManager {
                 Some(local_path),
                 None,
             )
-            .map_err(queue_err)
+            .map_err(queue_err)?;
+        self.bind_task(&id, session_id);
+        Ok(id)
+    }
+
+    /// 绑定任务到会话并预置取消令牌。
+    fn bind_task(&self, task_id: &str, session_id: &str) {
+        let _ = self
+            .queue
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .bind_session(task_id, session_id);
+        self.transfer_tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(
+                task_id.to_string(),
+                super::transfer::TransferCancelToken::default(),
+            );
+    }
+
+    /// 取消任务：置位令牌（worker 协作式停止）+ 队列状态机变更。
+    pub fn cancel_task(&self, task_id: &str) -> Result<(), SftpError> {
+        if let Some(token) = self
+            .transfer_tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(task_id)
+        {
+            token.cancel();
+        }
+        self.queue
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .cancel(task_id)
+            .map_err(|_| SftpError::Protocol("cancel transition".to_string()))
     }
 
     /// 任务列表快照（序列化给前端）。

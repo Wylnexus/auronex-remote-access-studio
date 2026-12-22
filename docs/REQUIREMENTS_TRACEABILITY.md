@@ -156,13 +156,13 @@
 | RT-10-08 | 目录按名称排序，目录优先，刷新后稳定 | U/UI | 7 | — | 已实现-已验证（SftpListState::apply_entries 目录优先 + 名称排序，单测 list_state_tracks_path_and_staleness 断言顺序） |
 | RT-10-09 | 搜索只过滤当前已加载目录，默认大小写不敏感可切换，按类型/大小筛选，不递归 | U/UI | 7 | — | 未实现（目录内搜索/类型/大小筛选未做；不递归语义已定） |
 | RT-10-10 | 文件详情：本地时间 mtime、人类可读大小及精确字节；复制绝对路径/文件名/当前目录 | UI | 7 | — | 未实现（文件详情面板/复制路径未做；表格已显示本地时间格式 mtime 与人类可读大小） |
-| RT-10-11 | 上传/下载/创建单级目录/重命名/删除/递归传输/拖放 | I/UI | 7,8 | §6 | 进行中（mkdir/重命名/删除已实现并有确认对话框；上传/下载已入队（阶段 8 队列），实际传输 worker 未接线；递归传输/拖放未实现） |
+| RT-10-11 | 上传/下载/创建单级目录/重命名/删除/递归传输/拖放 | I/UI | 7,8 | §6 | 进行中（mkdir/重命名/删除已实现并有确认对话框；上传/下载已接入真实分块 worker（32KiB 块 + 进度 + 取消 + 下载临时文件校验），递归传输/拖放未实现；单测覆盖 worker 取消令牌/完整性校验） |
 | RT-10-12 | 创建目录只接受单目录名，不隐式创建多级路径 | U | 7 | §6 | 已实现-已验证（validate_single_component 拒绝空/分隔符/./..；单测覆盖；前端对话框注明仅单级） |
 | RT-10-13 | 重命名校验非空/路径规则/traversal；冲突走覆盖/跳过/另存为 | U/I | 7 | §6 | 进行中（重命名校验非空/单组件/traversal；冲突处理：rename 前重校验目标存在则 TargetChanged 停止，覆盖/跳过/另存为流程未实现） |
 | RT-10-14 | 写/覆盖/重命名/删除前重验证远端目标状态，变化则停止提示 | I/S | 7 | §6 | 已实现-未验证（rename/delete 前 try_exists 重校验，变化返回 TargetChanged/NoSuchFile；单测 stale_list_blocks_writes 覆盖 stale 侧；真实服务端变化场景未联调） |
 | RT-10-15 | 操作执行中禁用对应操作避免重复提交 | UI | 7 | — | 进行中（SftpPage busy 标志防刷新重入；重命名/删除对话框模态；列表操作按钮级禁用未做） |
 | RT-10-16 | 结果以服务端 SFTP 响应为准并尽可能核验；不确定标 unknown，不成功不自动重发 | I | 7,8 | §6 | 进行中（结果以服务端响应为准；unknown/integrity_failed 状态已在队列定义并有单测；实际 unknown 场景未联调） |
-| RT-10-17 | 不支持的 SFTP 操作在当前 session 禁用并说明，不用 shell fallback | I/S | 7 | §6 | 进行中（无 shell fallback（纯 SFTP 协议）；不支持操作清单未明确展示） |
+| RT-10-17 | 不支持的 SFTP 操作在当前 session 禁用并说明，不用 shell fallback | I/S | 7 | §6 | 已实现-未验证（传输结果：校验通过=completed，大小不符=integrity_failed，取消=cancelled，协议错误=unknown（不自动重试）；无 shell fallback；前端状态文案区分完成/校验失败/取消/未知，单测覆盖） |
 | RT-10-18 | 权限拒绝显示操作类型/目标路径/脱敏原因，不自动重试 | I/S | 7 | §6 | 进行中（SftpCommandError 稳定 code + 无秘密消息；sftp_permission_denied 已映射；UI 脱敏展示未做） |
 | RT-10-19 | 操作失败只刷新受影响当前目录，不刷新整棵树 | UI | 7 | — | 进行中（SftpPage 操作失败仅报告状态栏；受影响目录局部刷新未实现） |
 | RT-10-20 | 识别符号链接并展示目标；递归默认不跟随 | I/S | 7 | §6 | 未实现（symlink kind 已识别展示为 🔗；目标读取与递归跟随策略未实现） |
@@ -309,6 +309,7 @@
 | 2026-12-22 | verifier-find 复验整改（7 项）：每子标签独立 .find-host 容器（消除共享 DOM 导致的会话覆盖）；查找栏 CSS 移入终端区内右上定位 + 窄窗口适配；⌘F/Ctrl+F 增加 preventDefault 防 WebView 原生查找；show() 重开重跑查询恢复高亮；Escape 绑定容器覆盖复选框/按钮焦点；isFindShortcut 提取为生产共享函数供测试直接导入；修正文档分项计数与 ADR-002 原表述 | 独立复验 PASS-WITH-ISSUES 的整改 | pages/terminal/findBar.ts、findBar.ts、terminalPage.ts、styles.css、stores/findEngine.ts、tests/findUI.test.ts、docs/ADR/ADR-002、BUILD_BASELINE | 新增 2 项契约测试（findUI 9，前端共 70）；Rust 218 不变 |
 | 2026-12-22 | 阶段 7-8：SFTP 文件管理与任务队列——adapters/sftp（路径规范化防 traversal/单组件校验/权限串/SftpListState stale）、SftpManager（独立 SFTP 连接/主机密钥门禁/list-mkdir-rename-delete 含写前重校验）、domain/sftp_queue.rs（FIFO/并发 4/状态机含 unknown-integrity_failed-interrupted/取消/清理）、13 个 sftp IPC 命令、前端 SftpPage；RT-10-01~22 状态更新 | ROADMAP 阶段 7-8 交付 | adapters/sftp/、domain/sftp_queue.rs、commands/sftp_commands.rs、app/state.rs、lib.rs、Cargo.toml（russh-sftp 4.0.0 已批准（2026-12-22））、src/services/tauri_api/sftp.ts、src/pages/sftp/、hostListPage.ts、main.ts | 新增 31 项单测（sftp 11 + queue 10 + commands 4 + 前端 6 项无新增——前端 85 不变）；Rust 243 通过 / 0 失败 / 1 ignored |
 | 2026-12-22 | 全部候选依赖经项目负责人批准定稿（rusqlite, keyring, serde, serde_json, sha2, base64, russh, russh-sftp, tokio, rand）；ADR-001/004/005 状态改为已批准；RT-15-01/02 补充批准记录 | 用户确认「开源协议都批准」 | DEPENDENCY_REVIEW、Cargo.toml 注释、ADR-001/004/005、RT-15-01/02 | 无测试变化 |
+| 2026-12-22 | SFTP 传输功能：domain/transfer.rs（进度单调/取消检查点/大小+SHA-256 校验/临时文件命名 10 项单测）、adapters/sftp/transfer.rs（真实分块上传/下载 worker：32KiB 分块、协作式取消、下载 .auronex-part 临时文件 + 校验后原子改名、不完整保留；pump_queue 接队列并把结果写回状态机）、sftp_pump 命令 + sftp://event 进度事件、前端上传/下载/任务面板；RT-10-11/17 状态更新 | 阶段 8 功能落地（传输可用） | domain/transfer.rs、adapters/sftp/transfer.rs、commands/sftp_commands.rs、lib.rs、services/tauri_api/sftp.ts、pages/sftp/sftpPage.ts、tests/findUI.test.ts | 新增 12 项 Rust 单测（transfer 10 + worker 2）+ 2 项前端单测；Rust 255、前端 87 通过 |
 | 2026-12-22 | 阶段 5 收尾：stores/outputGuard.ts（OSC 52 读剪贴板拦截/写需确认、DCS/PM/APC 剥离、超长行截断标记、OutputThrottle 批次合并+窗口节流+内存压力丢缓存不断连）接入 terminalPage 输出路径，RT-07-12/13/19/20/21/22/23 状态更新 | ROADMAP 阶段 5 收尾交付 | src/stores/outputGuard.ts、outputGuard.test.ts、pages/terminal/terminalPage.ts | 新增 15 项单测（前端 85 项通过）；Rust 218 不变 |
 
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。

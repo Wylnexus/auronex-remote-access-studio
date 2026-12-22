@@ -15,7 +15,7 @@ use app::AppState;
 use commands::{
     batch_hosts, create_host, delete_hosts, duplicate_host, host_key_forget, host_key_trust,
     list_hosts, search_hosts, set_host_favorite, sftp_cancel_task, sftp_connect, sftp_delete,
-    sftp_download, sftp_get_file, sftp_list_dir, sftp_mkdir, sftp_put_file, sftp_rename,
+    sftp_download, sftp_get_file, sftp_list_dir, sftp_mkdir, sftp_pump, sftp_put_file, sftp_rename,
     sftp_start_next, sftp_tasks, sftp_upload, ssh_auth_respond, ssh_connect, ssh_disconnect,
     ssh_resize, ssh_send_input, update_host, TauriEventSink,
 };
@@ -68,6 +68,7 @@ pub fn run() {
             sftp_tasks,
             sftp_cancel_task,
             sftp_start_next,
+            sftp_pump,
             sftp_put_file,
             sftp_get_file,
         ])

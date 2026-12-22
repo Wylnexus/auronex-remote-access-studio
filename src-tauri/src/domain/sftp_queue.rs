@@ -60,6 +60,8 @@ pub const CANDIDATE_MAX_CONCURRENT_TASKS: usize = 4;
 pub struct SftpTask {
     pub id: String,
     pub host_id: String,
+    /// 执行该任务的 SFTP 会话 id（由命令层入队后设置）。
+    pub session_id: Option<String>,
     pub kind: SftpTaskKind,
     pub remote_path: String,
     pub local_path: Option<String>,
@@ -83,6 +85,7 @@ impl SftpTask {
         SftpTask {
             id,
             host_id,
+            session_id: None,
             kind,
             remote_path,
             local_path,
@@ -91,6 +94,11 @@ impl SftpTask {
             transferred: 0,
             total: None,
         }
+    }
+
+    /// 绑定执行任务的 SFTP 会话（入队后由命令层设置）。
+    pub fn set_session(&mut self, session_id: &str) {
+        self.session_id = Some(session_id.to_string());
     }
 }
 
@@ -258,6 +266,13 @@ impl SftpTaskQueue {
 
     pub fn get(&self, id: &str) -> Option<&SftpTask> {
         self.tasks.get(id)
+    }
+
+    /// 绑定任务到 SFTP 会话（入队后由命令层调用）。
+    pub fn bind_session(&mut self, id: &str, session_id: &str) -> Result<(), QueueError> {
+        let task = self.tasks.get_mut(id).ok_or(QueueError::UnknownTask)?;
+        task.set_session(session_id);
+        Ok(())
     }
 
     /// 所有任务，按入队顺序。

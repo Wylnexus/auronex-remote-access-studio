@@ -354,3 +354,5 @@ mod tests {
 
 pub mod manager;
 pub use manager::{SftpConnection, SftpError, SftpManager};
+
+pub mod transfer;

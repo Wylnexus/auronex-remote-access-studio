@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use russh_sftp::protocol::OpenFlags;
-use tauri::State;
+use tauri::{Emitter, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::adapters::sftp::manager::SftpError;
@@ -129,12 +129,13 @@ pub async fn sftp_delete(
 #[tauri::command(rename_all = "camelCase")]
 pub async fn sftp_upload(
     state: State<'_, AppState>,
+    session_id: String,
     host_id: String,
     remote_path: String,
     local_path: String,
 ) -> Result<String, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    sftp.enqueue_upload(&host_id, &remote_path, local_path)
+    sftp.enqueue_upload(&session_id, &host_id, &remote_path, local_path)
         .map_err(Into::into)
 }
 
@@ -142,12 +143,13 @@ pub async fn sftp_upload(
 #[tauri::command(rename_all = "camelCase")]
 pub async fn sftp_download(
     state: State<'_, AppState>,
+    session_id: String,
     host_id: String,
     remote_path: String,
     local_path: String,
 ) -> Result<String, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    sftp.enqueue_download(&host_id, &remote_path, local_path)
+    sftp.enqueue_download(&session_id, &host_id, &remote_path, local_path)
         .map_err(Into::into)
 }
 
@@ -167,14 +169,11 @@ pub fn sftp_cancel_task(
     task_id: String,
 ) -> Result<(), SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    let mut queue = sftp
-        .queue
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    queue.cancel(&task_id).map_err(|error| SftpCommandError {
-        code: "sftp_cancel_failed".to_string(),
-        message: format!("{error:?}"),
-    })
+    sftp.cancel_task(&task_id)
+        .map_err(|error| SftpCommandError {
+            code: error.code().to_string(),
+            message: error.message(),
+        })
 }
 
 /// 启动队列中下一个任务（前端轮询或在完成时调用；并发上限 4）。
@@ -186,6 +185,41 @@ pub fn sftp_start_next(state: State<'_, AppState>) -> Result<Option<String>, Sft
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     Ok(queue.start_next())
+}
+
+/// SFTP 进度事件名（与 `ssh://event` 分离，前端分别订阅）。
+pub const SFTP_EVENT: &str = "sftp://event";
+
+/// 驱动队列执行传输任务：取出下一个 queued 任务、执行真实分块
+/// 上传/下载、更新进度与终态，并向前端推送进度事件。
+/// 前端可循环调用直到返回 None（队列空/并发满）。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn sftp_pump(
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<bool, SftpCommandError> {
+    let sftp = Arc::clone(&state.sftp);
+    let result =
+        crate::adapters::sftp::transfer::pump_queue(&sftp, &sftp.transfer_tokens, |event| {
+            let _ = app.emit(SFTP_EVENT, event);
+        })
+        .await;
+    match result {
+        Ok(Some((task_id, status))) => {
+            // 终态事件：前端据此刷新列表/提示。
+            let _ = app.emit(
+                SFTP_EVENT,
+                serde_json::json!({
+                    "taskId": task_id,
+                    "status": status,
+                    "type": "finished",
+                }),
+            );
+            Ok(true)
+        }
+        Ok(None) => Ok(false),
+        Err(error) => Err(SftpCommandError::from(error)),
+    }
 }
 
 /// 直接上传小文件（不经队列；单次 IPC 完成，供小文件场景）。

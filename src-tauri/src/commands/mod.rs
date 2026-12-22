@@ -14,7 +14,7 @@ pub use host_commands::{
 };
 pub use sftp_commands::{
     sftp_cancel_task, sftp_connect, sftp_delete, sftp_download, sftp_get_file, sftp_list_dir,
-    sftp_mkdir, sftp_put_file, sftp_rename, sftp_start_next, sftp_tasks, sftp_upload,
+    sftp_mkdir, sftp_pump, sftp_put_file, sftp_rename, sftp_start_next, sftp_tasks, sftp_upload,
     SftpCommandError, SftpDirListing, SftpEntry,
 };
 pub use ssh_commands::{

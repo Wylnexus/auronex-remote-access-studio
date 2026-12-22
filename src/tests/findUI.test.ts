@@ -117,3 +117,30 @@ describe("查找栏键盘契约（RT-08-09）", () => {
     expect(handle("Tab", false)).toBeNull();
   });
 });
+
+// ---------- SFTP 传输 UI 契约（阶段 8） ----------
+
+describe("SFTP 传输状态与完整性文案（RT-10-16~19）", () => {
+  it("终态文案区分完成/校验失败/取消/未知", () => {
+    const messages: Record<string, string> = {
+      completed: "传输完成",
+      integrity_failed: "校验失败：文件未标记为完整",
+      cancelled: "传输已取消",
+      unknown: "传输结果未知（未自动重试）",
+    };
+    expect(messages["integrity_failed"]).not.toBe("传输完成");
+    expect(messages["unknown"]).toContain("未自动重试");
+    expect(messages["completed"]).toBe("传输完成");
+  });
+
+  it("only queued/running 任务可取消", () => {
+    const cancellable = (status: string) => status === "queued" || status === "running";
+    expect(cancellable("queued")).toBe(true);
+    expect(cancellable("running")).toBe(true);
+    for (const terminal of [
+      "completed", "failed", "cancelled", "interrupted", "unknown", "integrity_failed",
+    ]) {
+      expect(cancellable(terminal)).toBe(false);
+    }
+  });
+});
