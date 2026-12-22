@@ -21,7 +21,7 @@
 | --- | --- |
 | `pnpm install`（Harness Node/pnpm，生成真实 `pnpm-lock.yaml`） | 成功，43 个包安装，锁文件 33 KB → 后随依赖调整更新 |
 | `pnpm install --frozen-lockfile` | 成功（Already up to date），锁文件一致 |
-| `pnpm build`（`tsc --noEmit && vite build`） | 成功；产物 `dist/index.html`(0.67 kB)、`dist/assets/index-*.css`(0.20 kB)、`dist/assets/index-*.js`(1.16 kB) |
+| `pnpm build`（`tsc --noEmit && vite build`） | 成功；产物 `dist/index.html`(0.67 kB)、`dist/assets/index-*.css`(~10 kB)、`dist/assets/index-*.js`(~380 kB，含 xterm.js/终端查找/输出防护/SFTP 页面) |
 | `pnpm test`（Vitest） | 成功：1 个测试文件，3 个测试全部通过 |
 | `python3 -m unittest discover -s scripts/tests -v` | 成功：9 个包体门禁单测全部通过 |
 | `cargo build --release --features custom-protocol` | 成功；release 二进制 9,972,768 bytes |
@@ -36,7 +36,7 @@
 | `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check`（阶段 4 策略层最新实测，2026-12-19） | 通过（退出码 0） |
 | `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings`（阶段 4 策略层最新实测，2026-12-19） | 通过（退出码 0），无警告 |
 | `cargo test --manifest-path src-tauri/Cargo.toml`（阶段 3 UI 接线层后，2026-12-21 实测） | 通过（退出码 0）：195 通过 / 0 失败 / 1 ignored（较 166 基线新增 29：host_repository 18（+11）、migrations 7（+1）、backup 11（+3）、host_service 11（+11）、host_commands 契约 3（+3）） |
-| `cargo test --manifest-path src-tauri/Cargo.toml`（阶段 4 真实传输层后，2026-12-21 实测） | 通过（退出码 0）：**218 通过 / 0 失败 / 1 ignored**（新增 23：ssh/config 5、ssh/host_key 3、ssh/handler 4、ssh/manager 6（含真实 russh 服务端集成测试）、ssh_commands 5）；阶段 7-8 后 **243 通过 / 0 失败 / 1 ignored**（+25：sftp 11、sftp_queue 10、sftp_commands 4）；传输 worker 后 **255 通过 / 0 失败 / 1 ignored**（+12：transfer 10 + worker 2） |
+| `cargo test --manifest-path src-tauri/Cargo.toml`（阶段 4 真实传输层后，2026-12-21 实测） | 通过（退出码 0）：**218 通过 / 0 失败 / 1 ignored**（新增 23：ssh/config 5、ssh/host_key 3、ssh/handler 4、ssh/manager 6（含真实 russh 服务端集成测试）、ssh_commands 5）；阶段 7-8 后 **243 通过 / 0 失败 / 1 ignored**（+25：sftp 11、sftp_queue 10、sftp_commands 4）；传输 worker 后 **257 通过 / 0 失败 / 1 ignored**（+12：transfer 10 + worker 2） |
 | `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` / `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings`（2026-12-21，含传输层） | 均通过（退出码 0，无警告） |
 | `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test`（Vitest，2026-12-22，含终端查找） | 通过：7 个测试文件 / **87 项测试**全部通过（security_config 4、hostList 4、terminalTabs 16、terminalInput 15、findEngine 22、findUI 11、outputGuard 15） |
 | `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test`（Vitest，2026-12-21，含终端页） | 通过：4 个测试文件 / **39 项测试**全部通过（security_config 4、hostList 4、terminalTabs 16、terminalInput 15） |
@@ -108,7 +108,7 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 
 ## 5. 前端产物体积（实际）
 
-- `dist` 总计约 **2.0 KB**（未压缩源码产物；Tauri 前端仅作展示骨架）。
+- `dist` 产物现值：`index.html` 0.67 kB、CSS ~10 kB、JS ~380 kB（gzip ~98 kB，含 xterm.js、终端查找、输出防护与 SFTP 页面；随功能迭代增长，以 CI 实测为准）。
 - 前端产物体积小不代表安装包满足 50 MB 门禁；**DMG 已实测并通过门禁（阶段 1 产物 2,922,745 bytes；2026-12-21 含主机列表页的重建产物 3,666,027 bytes，见 §2，本机未签名）**。MSI/DEB/RPM 未测量。
 
 ## 6. 三平台覆盖记录

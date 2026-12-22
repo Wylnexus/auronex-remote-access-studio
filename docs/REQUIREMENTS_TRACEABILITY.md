@@ -170,7 +170,7 @@
 | RT-10-22 | 递归删除展示完整路径与影响并确认，不跟随符号链接 | I/S | 7 | §6 | 未实现（递归删除未实现） |
 | RT-10-23 | 覆盖前显示目标路径和文件信息，逐文件确认 | I/UI | 7 | §6 | 未实现 |
 | RT-10-24 | 默认只传文件内容，不复制权限和 mtime | I | 7 | §6 | 未实现 |
-| RT-10-25 | 优先临时文件写入，校验通过后安全 rename；rename 失败保留并标记临时文件 | I/S | 8 | §6 | 未实现 |
+| RT-10-25 | 优先临时文件写入，校验通过后安全 rename；rename 失败保留并标记临时文件 | I/S | 8 | §6 | 已实现-未验证（上传/下载均先写 `.auronex-part` 临时文件，大小校验通过后原子改名；取消/校验失败保留临时文件并标记，单测覆盖路径与校验逻辑；真实服务端 rename 失败场景未联调） |
 | RT-10-26 | 文件名与本地 OS 不兼容时拒绝并展示原名/路径/原因，不自动改名 | I/S | 7 | §6 | 未实现 |
 | RT-10-27 | 大小写冲突暂停受影响文件，用户选替代名或跳过 | I/UI | 7 | §6 | 未实现 |
 | RT-10-28 | Windows 保留名/非法尾空格或句点拒绝，不自动改名 | U/S | 7 | §6 | 未实现 |
@@ -310,6 +310,7 @@
 | 2026-12-22 | 阶段 7-8：SFTP 文件管理与任务队列——adapters/sftp（路径规范化防 traversal/单组件校验/权限串/SftpListState stale）、SftpManager（独立 SFTP 连接/主机密钥门禁/list-mkdir-rename-delete 含写前重校验）、domain/sftp_queue.rs（FIFO/并发 4/状态机含 unknown-integrity_failed-interrupted/取消/清理）、13 个 sftp IPC 命令、前端 SftpPage；RT-10-01~22 状态更新 | ROADMAP 阶段 7-8 交付 | adapters/sftp/、domain/sftp_queue.rs、commands/sftp_commands.rs、app/state.rs、lib.rs、Cargo.toml（russh-sftp 4.0.0 已批准（2026-12-22））、src/services/tauri_api/sftp.ts、src/pages/sftp/、hostListPage.ts、main.ts | 新增 31 项单测（sftp 11 + queue 10 + commands 4 + 前端 6 项无新增——前端 85 不变）；Rust 243 通过 / 0 失败 / 1 ignored |
 | 2026-12-22 | 全部候选依赖经项目负责人批准定稿（rusqlite, keyring, serde, serde_json, sha2, base64, russh, russh-sftp, tokio, rand）；ADR-001/004/005 状态改为已批准；RT-15-01/02 补充批准记录 | 用户确认「开源协议都批准」 | DEPENDENCY_REVIEW、Cargo.toml 注释、ADR-001/004/005、RT-15-01/02 | 无测试变化 |
 | 2026-12-22 | SFTP 传输功能：domain/transfer.rs（进度单调/取消检查点/大小+SHA-256 校验/临时文件命名 10 项单测）、adapters/sftp/transfer.rs（真实分块上传/下载 worker：32KiB 分块、协作式取消、下载 .auronex-part 临时文件 + 校验后原子改名、不完整保留；pump_queue 接队列并把结果写回状态机）、sftp_pump 命令 + sftp://event 进度事件、前端上传/下载/任务面板；RT-10-11/17 状态更新 | 阶段 8 功能落地（传输可用） | domain/transfer.rs、adapters/sftp/transfer.rs、commands/sftp_commands.rs、lib.rs、services/tauri_api/sftp.ts、pages/sftp/sftpPage.ts、tests/findUI.test.ts | 新增 12 项 Rust 单测（transfer 10 + worker 2）+ 2 项前端单测；Rust 255、前端 87 通过 |
+| 2026-12-22 | verifier-transfer 复验整改：pump_queue 取消安全（已 Cancelled 幂等写回，不再 InvalidTransition）、进度回写队列（任务面板可见字节）、全部错误映射终态（无 Running 僵尸）、上传改临时文件+校验后原子改名（残留带标记）、前端补 failed/interrupted 文案、RT-10-25/dist 体积文档纠正 | 独立复验 PASS-WITH-ISSUES 的 4 项中高问题 | adapters/sftp/transfer.rs、pages/sftp/sftpPage.ts、tests/findUI.test.ts、docs/REQUIREMENTS_TRACEABILITY.md、docs/BUILD_BASELINE.md | 新增 2 项 Rust 单测（错误映射/取消幂等）；Rust 257、前端 87 通过；CI 全绿 |
 | 2026-12-22 | 阶段 5 收尾：stores/outputGuard.ts（OSC 52 读剪贴板拦截/写需确认、DCS/PM/APC 剥离、超长行截断标记、OutputThrottle 批次合并+窗口节流+内存压力丢缓存不断连）接入 terminalPage 输出路径，RT-07-12/13/19/20/21/22/23 状态更新 | ROADMAP 阶段 5 收尾交付 | src/stores/outputGuard.ts、outputGuard.test.ts、pages/terminal/terminalPage.ts | 新增 15 项单测（前端 85 项通过）；Rust 218 不变 |
 
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。

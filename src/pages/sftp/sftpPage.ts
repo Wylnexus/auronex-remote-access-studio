@@ -333,6 +333,8 @@ export class SftpPage {
       else if (event.status === "integrity_failed") this.reportError("校验失败：文件未标记为完整");
       else if (event.status === "cancelled") this.reportStatus("传输已取消");
       else if (event.status === "unknown") this.reportError("传输结果未知（未自动重试）");
+      else if (event.status === "failed") this.reportError("传输失败（未自动重试）");
+      else if (event.status === "interrupted") this.reportError("传输已中断（未完成，不自动续传）");
       return;
     }
     if (typeof event.transferred === "number") {

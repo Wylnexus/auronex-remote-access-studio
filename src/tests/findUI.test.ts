@@ -127,6 +127,8 @@ describe("SFTP 传输状态与完整性文案（RT-10-16~19）", () => {
       integrity_failed: "校验失败：文件未标记为完整",
       cancelled: "传输已取消",
       unknown: "传输结果未知（未自动重试）",
+      failed: "传输失败（未自动重试）",
+      interrupted: "传输已中断（未完成，不自动续传）",
     };
     expect(messages["integrity_failed"]).not.toBe("传输完成");
     expect(messages["unknown"]).toContain("未自动重试");

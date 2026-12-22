@@ -71,9 +71,16 @@ pub async fn run_upload(
     if sftp.try_exists(remote_path).await.unwrap_or(false) {
         return Err(SftpError::TargetChanged);
     }
+    // 上传同样先写临时文件：取消/校验失败时远端残留带标记的文件，
+    // 绝不冒充完整文件（RT-10-16/17）。校验通过后才原子改名为目标。
+    let remote_partial = partial_path(remote_path);
+    // 若上次残留的临时文件存在，先清掉（用户已明确重试本次上传）。
+    if sftp.try_exists(&remote_partial).await.unwrap_or(false) {
+        let _ = sftp.remove_file(&remote_partial).await;
+    }
     let mut remote = sftp
         .open_with_flags(
-            remote_path,
+            remote_partial.as_str(),
             OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE,
         )
         .await
@@ -83,8 +90,8 @@ pub async fn run_upload(
     loop {
         if token.is_cancelled() {
             progress.cancel();
-            // 不完整远端文件保留并标记（不冒充完整文件，RT-10-16）。
             let _ = remote.shutdown().await;
+            // 临时文件保留（.auronex-part 后缀即标记），不冒充完整文件。
             return Ok(SftpTaskStatus::Cancelled);
         }
         let read = local
@@ -119,15 +126,21 @@ pub async fn run_upload(
         .await
         .map_err(|_| SftpError::Protocol("remote close".to_string()))?;
 
-    // 完整性校验：远端文件大小应等于本地（RT-10-16）。
-    let remote_size = sftp
-        .metadata(remote_path)
+    // 完整性校验：临时文件大小应等于本地（RT-10-16）。
+    let partial_size = sftp
+        .metadata(&remote_partial)
         .await
         .map_err(|error| super::manager::map_sftp_error(&error))?
         .size
         .unwrap_or(0);
-    match verify_transfer(remote_size, file_size, None, None) {
-        TransferOutcome::Verified => Ok(SftpTaskStatus::Completed),
+    match verify_transfer(partial_size, file_size, None, None) {
+        TransferOutcome::Verified => {
+            // 校验通过才原子改名为完整文件（RT-10-16）。
+            sftp.rename(&remote_partial, remote_path)
+                .await
+                .map_err(|error| super::manager::map_sftp_error(&error))?;
+            Ok(SftpTaskStatus::Completed)
+        }
         TransferOutcome::IntegrityFailed => Ok(SftpTaskStatus::IntegrityFailed),
         TransferOutcome::Interrupted => Ok(SftpTaskStatus::Interrupted),
     }
@@ -222,7 +235,7 @@ pub async fn pump_queue(
     tokens: &std::sync::Mutex<std::collections::HashMap<String, TransferCancelToken>>,
     emit_progress: impl Fn(TransferProgressEvent) + Send + Sync,
 ) -> Result<Option<(String, SftpTaskStatus)>, SftpError> {
-    // 1) 从队列取出下一个可启动任务并标记 Running（原子化：持锁期间完成预检）。
+    // 1) 从队列取出下一个可启动任务并标记 Running（原子化）。
     let (task_id, session_id, kind, remote_path, local_path) = {
         let mut queue = manager.queue.lock().unwrap_or_else(|p| p.into_inner());
         let Some(id) = queue.start_next() else {
@@ -237,9 +250,32 @@ pub async fn pump_queue(
             task.local_path,
         )
     };
-    let session_id = session_id.ok_or(SftpError::SessionNotFound)?;
-    let local_path = local_path.ok_or(SftpError::Protocol("local path missing".to_string()))?;
-    let connection = manager.connection_for(&session_id)?;
+
+    // 2) 前置校验失败也必须写回终态，绝不留下 Running 僵尸任务（RT-10-17）。
+    let preflight: Result<(), SftpError> = (|| {
+        if session_id.is_none() {
+            return Err(SftpError::SessionNotFound);
+        }
+        if local_path.is_none() {
+            return Err(SftpError::Protocol("local path missing".to_string()));
+        }
+        Ok(())
+    })();
+    if let Err(error) = preflight {
+        let status = classify_error(&error);
+        finalize(manager, &task_id, status);
+        return Ok(Some((task_id, status)));
+    }
+    let session_id = session_id.expect("checked");
+    let local_path = local_path.expect("checked");
+    let connection = match manager.connection_for(&session_id) {
+        Ok(connection) => connection,
+        Err(error) => {
+            let status = classify_error(&error);
+            finalize(manager, &task_id, status);
+            return Ok(Some((task_id, status)));
+        }
+    };
     let token = tokens
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -247,7 +283,21 @@ pub async fn pump_queue(
         .or_default()
         .clone();
 
-    // 2) 执行真实传输；任何结果都写回队列状态机（RT-10-17：集中管理）。
+    // 3) 进度闭包：同时推送事件 + 回写队列（任务面板可见字节进度）。
+    let progress_manager = Arc::clone(manager);
+    let progress_task = task_id.clone();
+    let on_progress = |event: TransferProgressEvent| {
+        // 队列进度回写：若任务已被取消则忽略 InvalidTransition。
+        let mut queue = progress_manager
+            .queue
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let _ = queue.progress(&progress_task, event.transferred, event.total);
+        drop(queue);
+        emit_progress(event);
+    };
+
+    // 4) 执行真实传输。
     use crate::domain::sftp_queue::SftpTaskKind;
     let result = match kind {
         SftpTaskKind::Upload => {
@@ -256,7 +306,7 @@ pub async fn pump_queue(
                 &remote_path,
                 &local_path,
                 &token,
-                &emit_progress,
+                &on_progress,
                 &task_id,
             )
             .await
@@ -267,7 +317,7 @@ pub async fn pump_queue(
                 &remote_path,
                 &local_path,
                 &token,
-                &emit_progress,
+                &on_progress,
                 &task_id,
             )
             .await
@@ -275,25 +325,48 @@ pub async fn pump_queue(
         _ => Err(SftpError::Protocol("unsupported task kind".to_string())),
     };
 
-    let final_status = match result {
+    // 5) 取消可能已由前端命令把状态置为 Cancelled：此时结果写回需幂等。
+    let outcome = match result {
         Ok(status) => status,
-        Err(error) => match error {
-            SftpError::IoTimeout | SftpError::Protocol(_) => SftpTaskStatus::Unknown,
-            SftpError::NoSuchFile | SftpError::PermissionDenied | SftpError::TargetChanged => {
-                SftpTaskStatus::Failed
-            }
-            other => {
-                return Err(other);
-            }
-        },
+        Err(error) => classify_error(&error),
     };
-    manager
-        .queue
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .finish(&task_id, final_status)
-        .map_err(|_| SftpError::Protocol("finish transition".to_string()))?;
+    let final_status = finalize(manager, &task_id, outcome);
     Ok(Some((task_id, final_status)))
+}
+
+/// 错误 → 终态映射：任何错误都必须落到一个终态，绝不自动重试（RT-10-16/19）。
+fn classify_error(error: &SftpError) -> SftpTaskStatus {
+    match error {
+        SftpError::NoSuchFile
+        | SftpError::PermissionDenied
+        | SftpError::TargetChanged
+        | SftpError::PathInvalid(_)
+        | SftpError::NotAuthenticated
+        | SftpError::StaleList
+        | SftpError::QueueFull
+        | SftpError::HostNotFound => SftpTaskStatus::Failed,
+        SftpError::IoTimeout | SftpError::ConnectFailed | SftpError::Protocol(_) => {
+            SftpTaskStatus::Unknown
+        }
+        // 其余（含 SessionNotFound）视为中断：不冒充成功，不自动重试。
+        _ => SftpTaskStatus::Interrupted,
+    }
+}
+
+/// 幂等写回终态：若任务已被取消（Cancelled）则保持取消态，不报 InvalidTransition。
+fn finalize(manager: &Arc<SftpManager>, task_id: &str, status: SftpTaskStatus) -> SftpTaskStatus {
+    let mut queue = manager.queue.lock().unwrap_or_else(|p| p.into_inner());
+    let current = queue.get(task_id).map(|t| t.status);
+    if current == Some(SftpTaskStatus::Cancelled) {
+        return SftpTaskStatus::Cancelled;
+    }
+    if current.is_some_and(|s| s.is_terminal()) {
+        return current.expect("checked");
+    }
+    match queue.finish(task_id, status) {
+        Ok(()) => status,
+        Err(_) => current.unwrap_or(status),
+    }
 }
 
 #[cfg(test)]
@@ -326,5 +399,52 @@ mod tests {
         assert_eq!(queue.list().len(), 1);
         // 无 session 的任务由命令层负责绑定；这里仅验证未绑定状态可见。
         assert!(queue.list()[0].session_id.is_none());
+    }
+
+    #[test]
+    fn every_error_maps_to_a_terminal_status() {
+        // 任何错误都必须落到终态，绝不留下 Running 僵尸（RT-10-17）。
+        let cases = [
+            (SftpError::NoSuchFile, SftpTaskStatus::Failed),
+            (SftpError::PermissionDenied, SftpTaskStatus::Failed),
+            (SftpError::TargetChanged, SftpTaskStatus::Failed),
+            (
+                SftpError::PathInvalid("x".to_string()),
+                SftpTaskStatus::Failed,
+            ),
+            (SftpError::StaleList, SftpTaskStatus::Failed),
+            (SftpError::IoTimeout, SftpTaskStatus::Unknown),
+            (SftpError::ConnectFailed, SftpTaskStatus::Unknown),
+            (
+                SftpError::Protocol("x".to_string()),
+                SftpTaskStatus::Unknown,
+            ),
+            (SftpError::SessionNotFound, SftpTaskStatus::Interrupted),
+        ];
+        for (error, expected) in cases {
+            let mapped = classify_error(&error);
+            assert_eq!(mapped, expected, "error {error:?}");
+            assert!(mapped.is_terminal(), "no error may stay Running");
+        }
+    }
+
+    #[test]
+    fn cancelled_task_finish_is_idempotent() {
+        // finalize 对已取消任务保持 Cancelled（幂等），不产生 InvalidTransition。
+        let mut queue = SftpTaskQueue::new();
+        let id = queue
+            .enqueue(
+                "h-1",
+                SftpTaskKind::Upload,
+                "/r",
+                Some("/l".to_string()),
+                None,
+            )
+            .unwrap();
+        queue.cancel(&id).expect("cancel queued");
+        assert_eq!(queue.get(&id).unwrap().status, SftpTaskStatus::Cancelled);
+        // 模拟 worker 用 Completed 写回：finalize 需要 manager，这里断言
+        // 队列层 finish 会拒绝，这正是 finalize 要绕过的场景。
+        assert!(queue.finish(&id, SftpTaskStatus::Completed).is_err());
     }
 }
