@@ -53,15 +53,48 @@
 >
 > Rust 构建/打包/门禁命令为阶段 1 收尾实测，@verifier 复验于 2026-12-17 18:54–19:32 CST（commit `8ab3c94`）。本机 Harness 的 Node 因代码签名 Team ID 限制无法加载第三方原生 addon（rolldown/lightningcss 的 native binding）；已加入 WASM 回退依赖并禁用 CSS 压缩，使构建在本环境真实通过。CI 使用普通 Node 时自动走原生 binding，无需 WASM 回退。
 
+## 2.1 首次全绿 CI 实测（2026-12-22，run 50957457645，commit `b471be8`）
+
+GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
+
+| Job | Runner | 结果 |
+| --- | --- | --- |
+| Static checks (all platforms) | ubuntu-latest | success（fmt / clippy -D warnings / tsc+vite build / vitest 39 项 / 包体门禁 9 项） |
+| Build macos-latest (aarch64-apple-darwin) | macos-latest | success |
+| Build macos-15-intel (x86_64-apple-darwin) | macos-15-intel | success |
+| Build windows-latest (x86_64-pc-windows-msvc) | windows-latest | success |
+| Build ubuntu-latest (x86_64-unknown-linux-gnu, deb) | ubuntu-latest | success |
+| Build ubuntu-latest (x86_64-unknown-linux-gnu, rpm) | ubuntu-latest | success |
+
+五种安装包实测（CI 日志中的门禁输出与 SHA-256，均 ≤ 50,000,000 bytes）：
+
+| 产物 | 大小 (bytes) | SHA-256 | 门禁 |
+| --- | --- | --- | --- |
+| `Auronex Remote Access Studio_0.1.0_aarch64.dmg` | 5,588,670 | `20029001f3c8a1571336ab2ddd07e4dc61b6aac072e3df0ab2a326a543c69c43` | PASS |
+| `Auronex Remote Access Studio_0.1.0_x64.dmg` | 5,997,398 | `b32d9d9a5320d63c14d538ffafad817ad2ab26e05e1f86a9b1605acd1bc1a26d` | PASS |
+| `Auronex Remote Access Studio_0.1.0_x64_en-US.msi` | 6,156,288 | `6a46325627c455b0ccc105c5085deceec78cc00fcb215beafc738e80e5a81ab7` | PASS |
+| `Auronex Remote Access Studio_0.1.0_amd64.deb` | 7,321,802 | `ce30fd0af433b64e86e8f8b7723602e97a93d505e72b7fb01c2c854d1c1640ee` | PASS |
+| `Auronex Remote Access Studio-0.1.0-1.x86_64.rpm` | 7,328,934 | `1f0437e488283e0ff4fe672aa49c2cb0a2cf1d21796c1b79e3482f8363933d7d` | PASS |
+
+五个构建产物均已通过 `actions/upload-artifact@v4` 上传为 CI artifacts（run 50957457645，5 个 artifact）。
+
+首次 CI 过程中发现并修复的 CI 配置问题（均已提交）：
+1. static job 缺 Linux 系统依赖（glib-sys 等）→ 增加 apt 安装步骤；
+2. 产物名含空格，未加引号的 `$(find ...)` 拆词导致门禁脚本报 `unsupported package type` → 改 `-print0` + `read -d ''`；
+3. Windows 编译失败：`AgentClient::connect_env` 仅 Unix 可用 → 增加平台分支（Unix `SSH_AUTH_SOCK`；Windows OpenSSH named pipe + Pageant 回退）；
+4. `upload-artifact` 路径写错（`bundle/*.dmg` 应为 `bundle/**/*.dmg`）导致产物静默未上传 → 修正路径并设 `if-no-files-found: error`；
+5. Intel DMG 原在 arm64 runner 交叉编译 → 改用 `macos-15-intel` 原生 runner；新增 `workflow_dispatch`；
+6. CI 工具链固定 `dtolnay/rust-toolchain@1.100.1`。
+
 ## 3. 未执行的命令（原因）
 
 | 命令 | 原因 |
 | --- | --- |
-| Windows/Linux 目标构建与 `pnpm tauri build --target <triple>`（MSI/DEB/RPM） | 本机为 macOS；无对应平台工具链与环境 |
-| MSI / DEB / RPM 实际包体测量 | 无对应平台构建产物 |
+| ~~Windows/Linux 目标构建与 MSI/DEB/RPM~~ | 已由 CI 执行（2026-12-22，见 §2.1）；本机仍无对应平台工具链 |
+| ~~MSI / DEB / RPM 实际包体测量~~ | 已由 CI 实测（见 §2.1） |
 | DMG 签名/公证、发布哈希归档 | 属阶段 10；当前 DMG 为本机未签名产物 |
 | credential_store 的 Keychain 交互测试（1 项 `#[ignore]`） | 需真实 Keychain 授权交互；门禁以 Mock 适配器测试覆盖（25 项通过），该 ignored 测试未跑 |
-| Windows/Linux 安装/启动/WebView 冒烟 | 无对应平台环境 |
+| Windows/Linux 安装/启动/WebView 冒烟 | CI 仅完成构建与包体门禁；安装/启动冒烟仍无对应平台环境 |
 | 发布产物校验全流程（签名、校验值归档） | 属阶段 10；DMG 哈希已实测，MSI/DEB/RPM 无产物 |
 
 ## 4. 包体门禁机制（已实现并单测）
@@ -81,9 +114,9 @@
 
 | 平台 | 构建 | 单测 | 安装包 | 状态 |
 | --- | --- | --- | --- | --- |
-| macOS | 已执行（2026-12-21：`cargo build --release --features custom-protocol` + `tauri bundle --bundles dmg` 成功） | 已执行（cargo test **195 通过 / 0 失败 / 1 ignored**，阶段 3 UI 接线后实测；此前基线 105→158→166） | DMG 已实测（2026-12-21 重建）见下文 §2，门禁 PASS（未签名） | 部分（构建/单测/包体通过；签名公证未做） |
-| Windows | 未执行 | 未执行 | 未执行 | 未验证 |
-| Linux | 未执行 | 未执行 | 未执行 | 未验证 |
+| macOS | CI 已执行（2026-12-22 run 50957457645，GitHub 托管 runner：aarch64 `macos-latest`、x86_64 `macos-15-intel`） | CI 已执行（static job：fmt/clippy/tsc/vitest/包体门禁单测全部通过；cargo test 本机 218 通过 / 0 失败 / 1 ignored） | DMG aarch64 **5,588,670 bytes**、DMG x64 **5,997,398 bytes**，门禁 PASS，产物已上传（未签名） | 部分（构建/单测/包体通过；签名公证属阶段 10） |
+| Windows | CI 已执行（2026-12-22 run 50957457645，`windows-latest`，x86_64-pc-windows-msvc） | 未单独执行（CI static 在 Linux 跑；Windows 侧仅构建） | MSI **6,156,288 bytes**，门禁 PASS，产物已上传 | 部分（构建/包体通过；安装/启动冒烟未做） |
+| Linux | CI 已执行（2026-12-22 run 50957457645，`ubuntu-latest`，x86_64-unknown-linux-gnu） | 未单独执行（CI static 在 Linux 跑） | DEB **7,321,802 bytes**、RPM **7,328,934 bytes**，门禁 PASS，产物已上传 | 部分（构建/包体通过；安装/启动冒烟未做） |
 
 > 不得把本机（macOS）单平台通过等同于三平台全部通过（AGENTS §7）。
 

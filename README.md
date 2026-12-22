@@ -32,7 +32,7 @@
 ## 当前状态
 
 - 阶段 0（需求与工程基线）：已完成。
-- 阶段 1（仓库、Tauri 安全配置和跨平台 CI）：macOS 收尾实测完成——`cargo build --release` 与 DMG 打包通过，DMG 实测通过 50 MB 门禁（阶段 1 产物 2,922,745 bytes；2026-12-21 含主机列表页的重建产物 3,666,027 bytes）（未签名，签名/公证属阶段 10），本机挂载启动冒烟通过；Windows/Linux 构建与 MSI/DEB/RPM 测量未执行，阶段 1 未整体关闭。
+- 阶段 1（仓库、Tauri 安全配置和跨平台 CI）：**已由 CI 完成三平台构建与四格式包体实测**（2026-12-22 run 50957457645 全绿）：macOS DMG（arm64 5,588,670 / x64 5,997,398 bytes）、Windows MSI（6,156,288）、Linux DEB（7,321,802）/ RPM（7,328,934），全部 ≤ 50 MB 门禁且产物已上传（未签名，签名/公证属阶段 10）；本机挂载启动冒烟通过；Windows/Linux 安装/启动冒烟未做，阶段 1 未整体关闭。
 - 阶段 2（存储/凭据/日志）已起步：`src-tauri` 新增 `storage/`（SQLite + 版本化迁移）、`adapters/credential_store/`（OS 凭据适配器，无明文回退）、`telemetry/`（日志字段白名单与脱敏）；全量 `cargo test` 218 通过 / 0 失败 / 1 ignored，fmt/clippy 门禁通过。
 - 阶段 3（领域层）已完成策略与规则层：分组管理、连接 profile 与不可变快照、SSH config 导入导出解析器（含迁移 v2）。
 - 阶段 3（UI 接线层）已实现：主机列表页（搜索/排序/收藏/多选批量确认/复制），后端 8 个白名单 IPC 命令（`commands/host_commands.rs`）、领域服务（`domain/host_service.rs`）、迁移 v4（`favorite`/`last_connected_at`）；DTO 不含任何秘密字段，批量操作只作用于显式选择、不被搜索结果或分组扩大。Rust 全量 `cargo test` **195 通过 / 0 失败 / 1 ignored**（传输层后 218），前端 Vitest 39 项通过（含终端标签/输入 31 项），`pnpm build` 通过。
@@ -41,6 +41,6 @@
 - 依赖：rusqlite 0.44.0 / keyring 4.2.0 / serde 1.0.230 / serde_json 1.0.157 / sha2 0.11.3 / base64 0.23.1 / russh 0.66.2 / tokio 1.x 已固定于 Cargo.lock（均为候选待批准；rand 0.10 仅测试）。
 - 许可证：Rust 依赖树 527 包已完成初步审计（[docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md)：0 阻断 / 13 组合许可待复核）；CI 工具链已固定 1.100.1。
 - 本机 `rustc/cargo` 1.100.1 可用；系统 `node/pnpm` 仍使用 Harness 自带运行时。
-- 三平台构建、启动、签名、安装包体积与发布测试必须在具备工具链与平台环境后执行，未执行前一律标记「未执行」。
+- 三平台**构建**与四种安装包体积已由 CI 实测通过（2026-12-22）；**启动/安装冒烟、签名、公证、发布测试**仍未执行，未执行前一律标记「未执行」。
 
 > 本 README 仅描述现状，不把任何未实现、未运行或未验证的内容声明为已完成。阶段 1/2 实测详情见 [docs/BUILD_BASELINE.md](docs/BUILD_BASELINE.md)。

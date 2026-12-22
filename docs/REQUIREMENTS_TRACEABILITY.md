@@ -23,11 +23,11 @@
 | RT-HARD-01 | 后端使用 Rust | PRD §3.1 / AGENTS §1 | 静态检查 Cargo.toml | 1 | 未实现 |
 | RT-HARD-02 | 桌面框架 Tauri | PRD §3.1 / AGENTS §1 | 静态检查 tauri.conf.json | 1 | 未实现 |
 | RT-HARD-03 | 使用系统 WebView，不默认捆绑浏览器运行时 | PRD §3.1 | 构建产物检查 / PKG | 1 | 未实现 |
-| RT-HARD-04 | 首发支持 macOS、Windows、Linux | PRD §3.1 | CP 三平台构建 | 1 | 未实现 |
-| RT-HARD-05 | macOS DMG ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 进行中（DMG 已实测 2,922,745 bytes，通过 50 MB 门禁；本机未签名产物；MSI/DEB/RPM 未测） |
-| RT-HARD-06 | Windows MSI ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 未实现 |
-| RT-HARD-07 | Linux DEB ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 未实现 |
-| RT-HARD-08 | Linux RPM ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 未实现 |
+| RT-HARD-04 | 首发支持 macOS、Windows、Linux | PRD §3.1 | CP 三平台构建 | 1 | 进行中（三平台构建已由 CI 实测通过 2026-12-22 run 50957457645：macOS arm64/x64、Windows MSVC、Linux GNU；Windows/Linux 安装与启动冒烟未做） |
+| RT-HARD-05 | macOS DMG ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（CI 实测 2026-12-22：aarch64 DMG 5,588,670 bytes、x64 DMG 5,997,398 bytes，均 ≤ 50,000,000 且产物已上传；未签名，签名/公证属阶段 10） |
+| RT-HARD-06 | Windows MSI ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（CI 实测 2026-12-22：MSI 6,156,288 bytes ≤ 50,000,000，门禁 PASS，产物已上传；安装/启动冒烟未做） |
+| RT-HARD-07 | Linux DEB ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（CI 实测 2026-12-22：DEB 7,321,802 bytes ≤ 50,000,000，门禁 PASS，产物已上传；安装/启动冒烟未做） |
+| RT-HARD-08 | Linux RPM ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（CI 实测 2026-12-22：RPM 7,328,934 bytes ≤ 50,000,000，门禁 PASS，产物已上传；安装/启动冒烟未做） |
 | RT-HARD-09 | 目标架构：macOS ARM64+x86_64、Windows x86_64、Linux x86_64；其他需单独验证 | PRD §3.1 | CP / PKG | 待确认 | 未实现 |
 | RT-HARD-10 | 只发布稳定正式版，不发布预览版 | PRD §3.3 / RELEASE §1 | 发布门禁 | 11 | 未实现 |
 | RT-HARD-11 | 任一硬门禁失败阻断对应平台包发布 | PRD §3.3 / TEST_PLAN §11 | 发布门禁 | 10,11 | 未实现 |
@@ -304,6 +304,7 @@
 | 2026-12-21 | 阶段 4 真实 SSH 传输层 + 阶段 5 终端起步：russh 0.66.2/tokio 引入（候选待批准）；`adapters/ssh/`（config 算法映射/handler 主机密钥门禁/manager 连接编排：四种认证+PTY+有界输入队列+认证退避+终态管理）；`commands/ssh_commands.rs`（7 个命令 + 事件桥 + ConnectAuth 秘密打码）；RT-06-01/02/03/09/11、RT-07-08/24 状态更新；前端终端页（xterm.js 标签模型/连接对话框/指纹确认/粘贴确认） | ROADMAP 阶段 4 真实传输交付 + 阶段 5 起步；硬规则：未知键确认/变更键阻断/不自动重连/秘密不泄露 | src-tauri/src/adapters/ssh/、commands/ssh_commands.rs、app/state.rs、lib.rs、Cargo.toml（russh/tokio/rand）；src/services/tauri_api/ssh.ts、stores/terminalTabs.ts、stores/terminalInput.ts、pages/terminal/、pages/hosts/hostListPage.ts、main.ts、styles.css、tests/*；DEPENDENCY_REVIEW、OPEN_QUESTIONS、BUILD_BASELINE、README | 新增 Rust 23 项（ssh/config 5 + host_key 3 + handler 4 + manager 6 + ssh_commands 5，含真实 russh 服务端集成测试）；前端新增 32 项（terminalTabs 16 + terminalInput 15 + security_config +1）；全量 Rust 218 通过 / 0 失败 / 1 ignored；前端 39 项通过 |
 | 2026-12-21 | verifier8 复验整改（4 项低危）：传输层 probe 缺失 Trusted 观察即拒绝（不再 None 放行）；`disconnect` 队列满时同步终结会话（用户关闭不被吞）；前端连接成功后立即清除暂存认证材料、指纹确认后重试取走即清；标签模型加终态守卫（disconnected/failed 不可回退，重连只能新建子标签） | 独立复验 PASS-WITH-ISSUES 的整改 | adapters/ssh/manager.rs、pages/terminal/terminalPage.ts、stores/terminalTabs.ts、tests/terminalTabs.test.ts | 前端新增 3 项守卫测试（39 项通过）；Rust 218 通过 / 0 失败 / 1 ignored 不变；clippy 干净 |
 | 2026-12-21 | 发布前置风险收口：间接依赖许可证初步审计（`docs/LICENSE_AUDIT.md`：527 包 0 阻断 / 13 组合许可复核，RT-15-01/02 推进）；CI 工具链固定 1.100.1（Q-09 大部分确认）；前端 colors256 改为显式能力常量（RT-07-08） | 上轮报告风险项 2/4 的解决 | docs/LICENSE_AUDIT.md、.github/workflows/ci.yml、OPEN_QUESTIONS、pages/terminal/terminalPage.ts | 无测试数量变化（前端 39 / Rust 218 不变，构建实测通过） |
+| 2026-12-22 | 首次全绿 CI 实测（run 50957457645）：三平台构建 + 四格式安装包实测通过并上传产物（DMG arm64 5,588,670 / x64 5,997,398、MSI 6,156,288、DEB 7,321,802、RPM 7,328,934 bytes）；CI 修复 6 项（Linux 系统依赖、空格路径、Windows agent 平台分支、artifact 上传路径、Intel runner、工具链固定）；RT-HARD-04~08 状态更新 | 首次 CI 触发的实测与整改；阶段 1 完成条件补齐 | .github/workflows/ci.yml、adapters/ssh/manager.rs（Windows agent）、docs/BUILD_BASELINE.md、README.md | 无单测数量变化（Rust 218 / 前端 39）；CI 全 job success |
 
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。
 
