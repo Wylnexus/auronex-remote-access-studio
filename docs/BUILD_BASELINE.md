@@ -38,7 +38,7 @@
 | `cargo test --manifest-path src-tauri/Cargo.toml`（阶段 3 UI 接线层后，2026-12-21 实测） | 通过（退出码 0）：195 通过 / 0 失败 / 1 ignored（较 166 基线新增 29：host_repository 18（+11）、migrations 7（+1）、backup 11（+3）、host_service 11（+11）、host_commands 契约 3（+3）） |
 | `cargo test --manifest-path src-tauri/Cargo.toml`（阶段 4 真实传输层后，2026-12-21 实测） | 通过（退出码 0）：**218 通过 / 0 失败 / 1 ignored**（新增 23：ssh/config 5、ssh/host_key 3、ssh/handler 4、ssh/manager 6（含真实 russh 服务端集成测试）、ssh_commands 5） |
 | `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` / `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings`（2026-12-21，含传输层） | 均通过（退出码 0，无警告） |
-| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test`（Vitest，2026-12-22，含终端查找） | 通过：6 个测试文件 / **68 项测试**全部通过（security_config 4、hostList 4、terminalTabs 16、terminalInput 15、findEngine 19、findUI 10） |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test`（Vitest，2026-12-22，含终端查找） | 通过：6 个测试文件 / **70 项测试**全部通过（security_config 4、hostList 4、terminalTabs 16、terminalInput 15、findEngine 22、findUI 9） |
 | `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test`（Vitest，2026-12-21，含终端页） | 通过：4 个测试文件 / **39 项测试**全部通过（security_config 4、hostList 4、terminalTabs 16、terminalInput 15） |
 | `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build`（2026-12-21，含 xterm.js 终端页） | 成功；产物 `dist/index-*.js` 360.35 kB（gzip 92.49 kB，含 xterm.js） |
 | `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` / `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings`（2026-12-21） | 均通过（退出码 0，无警告） |

@@ -49,7 +49,7 @@ export function emptyResult(generation = 0): FindResult {
 }
 
 /**
- * 在快照的单行中查找所有字面匹配（不重叠）。
+ * 在快照的单行中查找所有字面匹配（允许重叠）。
  *
  * 对 `query` 中的正则元字符不做任何解释（字面匹配，RT-08-02）。
  * 大小写折叠使用 `toLowerCase()`，与 xterm 显示文本一致。
@@ -120,3 +120,14 @@ export function statusText(result: FindResult, options: FindOptions): string {
   return `${result.currentIndex + 1}/${result.matches.length}`;
 }
 
+
+/** 判定是否为查找快捷键（⌘F / Ctrl+F）。供 findBar 与测试共用同一实现。 */
+export function isFindShortcut(event: {
+  type: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  key: string;
+}): boolean {
+  const meta = event.metaKey || event.ctrlKey;
+  return event.type === "keydown" && meta && event.key.toLowerCase() === "f";
+}

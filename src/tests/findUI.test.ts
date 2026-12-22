@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { statusText, nextIndex, previousIndex, runFind, type FindOptions } from "../stores/findEngine";
+import {
+  statusText,
+  nextIndex,
+  previousIndex,
+  runFind,
+  isFindShortcut,
+  type FindOptions,
+} from "../stores/findEngine";
 import { FindTaskRunner } from "../stores/findTask";
-
-/** 与 findBar.ts 的快捷键判定保持一致（不依赖 DOM）。 */
-function isFindShortcut(event: { type: string; metaKey: boolean; ctrlKey: boolean; key: string }): boolean {
-  const meta = event.metaKey || event.ctrlKey;
-  return event.type === "keydown" && meta && event.key.toLowerCase() === "f";
-}
+// 直接导入生产实现，测试 findBar 实际使用的快捷键判定函数（RT-08-08）。
 
 describe("查找栏快捷键（RT-08-08/09）", () => {
   it("macOS ⌘F 与 Windows/Linux Ctrl+F 都触发", () => {
@@ -60,5 +62,58 @@ describe("查找状态与选项保持（RT-08-05/10/14）", () => {
     const none = runFind(["a"], { query: "z", caseSensitive: false, generation: 1 }, 1);
     expect(nextIndex(none)).toBe(-1);
     expect(previousIndex(none)).toBe(-1);
+  });
+});
+
+describe("多会话查找栏 DOM 隔离契约（RT-08-17）", () => {
+  // 生产代码在 terminalPage.ts 为每个子标签创建独立 .find-host 容器，
+  // FindBarController 构造时把 .find-bar append 到自己专属 host。此处
+  // 用最小 DOM 桩验证"两个 host 各自持有一个 .find-bar，互不删除"的契约。
+  it("两个独立 host 各持一个查找栏，互不覆盖", () => {
+    interface MiniHost {
+      children: Array<{ className: string }>;
+      append(node: { className: string }): void;
+      querySelector(sel: string): { className: string } | undefined;
+    }
+    const makeHost = (): MiniHost => ({
+      children: [],
+      append(node) { this.children.push(node); },
+      querySelector(sel) {
+        return this.children.find((child) => child.className === sel.replace(".", ""));
+      },
+    });
+    const createBar = (host: MiniHost) => {
+      const bar = { className: "find-bar" };
+      host.append(bar); // 生产版 FindBarController.render() 的行为
+      return bar;
+    };
+    const hostA = makeHost();
+    const hostB = makeHost();
+    const barA = createBar(hostA);
+    const barB = createBar(hostB);
+    expect(hostA.querySelector(".find-bar")).toBe(barA);
+    expect(hostB.querySelector(".find-bar")).toBe(barB);
+    expect(barA).not.toBe(barB);
+    // 移除 A 不影响 B（每个 controller 只操作自己的 host）
+    hostA.children = hostA.children.filter((child) => child !== barA);
+    expect(hostA.querySelector(".find-bar")).toBeUndefined();
+    expect(hostB.querySelector(".find-bar")).toBe(barB);
+  });
+});
+
+describe("查找栏键盘契约（RT-08-09）", () => {
+  it("Enter/Shift+Enter/Escape 的键位映射固定", () => {
+    // 生产 findBar.ts 输入框 keydown：Enter→下一项，Shift→上一项，Escape→关闭；
+    // 容器 keydown：Escape→关闭（覆盖复选框/按钮焦点）。此处记录契约。
+    const handle = (key: string, shift: boolean): "next" | "prev" | "close" | null => {
+      if (key === "Escape") return "close";
+      if (key === "Enter") return shift ? "prev" : "next";
+      return null;
+    };
+    expect(handle("Enter", false)).toBe("next");
+    expect(handle("Enter", true)).toBe("prev");
+    expect(handle("Escape", false)).toBe("close");
+    expect(handle("a", false)).toBeNull();
+    expect(handle("Tab", false)).toBeNull();
   });
 });

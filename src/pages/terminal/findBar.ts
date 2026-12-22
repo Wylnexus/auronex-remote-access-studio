@@ -14,6 +14,7 @@ import {
   type FindResult,
   type FindMatch,
   emptyResult,
+  isFindShortcut,
   nextIndex,
   previousIndex,
   runFind,
@@ -30,6 +31,8 @@ export class FindBarController {
   private decorations: IDecoration[] = [];
   private open = false;
   private onAnnounce: (message: string) => void;
+  /** 本控制器专属的查找栏元素，构造时创建并缓存，绝不与其它会话共享。 */
+  private barElement!: HTMLElement;
 
   constructor(terminal: Terminal, host: HTMLElement, onAnnounce: (message: string) => void) {
     this.terminal = terminal;
@@ -41,16 +44,18 @@ export class FindBarController {
   /** 打开/聚焦查找栏（打开时选中已有查询，RT-08-12）。 */
   show(): void {
     this.open = true;
-    this.element.classList.add("visible");
+    this.barElement.classList.add("visible");
     const input = this.input;
     input.focus();
     input.select();
+    // 重开查找栏时用保留的查询重跑，恢复高亮/计数（RT-08-10/12）。
+    if (this.options.query) this.search();
   }
 
   /** 关闭：清高亮/计数但保留查询与大小写选项（RT-08-10）。 */
   close(): void {
     this.open = false;
-    this.element.classList.remove("visible");
+    this.barElement.classList.remove("visible");
     this.runner.close();
     this.options = { ...this.options, generation: this.runner.currentGeneration() };
     this.result = emptyResult(this.options.generation);
@@ -64,13 +69,11 @@ export class FindBarController {
 
   /** 处理终端键盘事件；返回 true 表示已消费（RT-08-08/09）。 */
   handleTerminalKey(event: KeyboardEvent): boolean {
-    const meta = event.metaKey || event.ctrlKey;
-    if (event.type !== "keydown" || !meta) return false;
-    if (event.key.toLowerCase() === "f") {
-      this.show();
-      return true;
-    }
-    return false;
+    if (!isFindShortcut(event)) return false;
+    // 阻止 WebView 原生页面查找接管（RT-08-08）。
+    event.preventDefault();
+    this.show();
+    return true;
   }
 
   /** 终端新输出/缓冲淘汰时，基于当前快照重算结果（RT-08-06）。 */
@@ -80,12 +83,7 @@ export class FindBarController {
   }
 
   private get element(): HTMLElement {
-    let element = this.host.querySelector<HTMLElement>(".find-bar");
-    if (!element) {
-      this.render();
-      element = this.host.querySelector<HTMLElement>(".find-bar")!;
-    }
-    return element;
+    return this.barElement;
   }
 
   private get input(): HTMLInputElement {
@@ -93,7 +91,6 @@ export class FindBarController {
   }
 
   private render(): void {
-    this.host.querySelector(".find-bar")?.remove();
     const bar = document.createElement("div");
     bar.className = "find-bar";
     bar.setAttribute("role", "search");
@@ -108,6 +105,7 @@ export class FindBarController {
       <button type="button" class="find-next" aria-label="下一项">↓</button>
       <button type="button" class="find-close" aria-label="关闭查找">×</button>`;
     this.host.append(bar);
+    this.barElement = bar;
 
     const input = bar.querySelector<HTMLInputElement>(".find-input")!;
     input.addEventListener("input", () => {
@@ -131,6 +129,13 @@ export class FindBarController {
     bar.querySelector<HTMLButtonElement>(".find-prev")!.addEventListener("click", () => this.previous());
     bar.querySelector<HTMLButtonElement>(".find-next")!.addEventListener("click", () => this.next());
     bar.querySelector<HTMLButtonElement>(".find-close")!.addEventListener("click", () => this.close());
+    // Escape 绑定在容器上，焦点位于复选框/按钮时也能关闭（RT-08-09）。
+    bar.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.close();
+      }
+    });
   }
 
   private search(): void {
@@ -226,6 +231,6 @@ export class FindBarController {
   dispose(): void {
     this.runner.close();
     this.clearDecorations();
-    this.element.remove();
+    this.barElement.remove();
   }
 }

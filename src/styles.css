@@ -205,14 +205,21 @@ body {
 /* ---------- 终端查找栏（阶段 6） ---------- */
 
 .find-host {
-  position: relative;
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   height: 0;
+  pointer-events: none;
 }
 
 .find-bar {
   position: absolute;
   top: 0.25rem;
   right: 1rem;
+  max-width: calc(100% - 2rem);
+  flex-wrap: wrap;
+  pointer-events: auto;
   z-index: 10;
   display: none;
   align-items: center;

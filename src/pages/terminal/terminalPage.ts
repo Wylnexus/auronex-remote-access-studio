@@ -192,7 +192,6 @@ export class TerminalPage {
       <section class="terminal-page" aria-label="终端">
         <div id="host-tabs" class="host-tabs" role="tablist" aria-label="主机标签"></div>
         <div id="terminal-area" class="terminal-area"></div>
-        <div id="find-host" class="find-host"></div>
         <div id="terminal-status" class="terminal-status" role="status" aria-live="polite"></div>
         <dialog id="terminal-dialog" class="terminal-dialog"></dialog>
       </section>`;
@@ -296,8 +295,10 @@ export class TerminalPage {
       const fit = new FitAddon();
       terminal.loadAddon(fit);
       terminal.open(container);
-      const findHost = this.root.querySelector<HTMLElement>("#find-host");
-      if (!findHost) throw new Error("missing find host");
+      // 每个子标签的查找栏挂在自己的容器内（RT-08-17：DOM 级会话隔离）。
+      const findHost = document.createElement("div");
+      findHost.className = "find-host";
+      container.append(findHost);
       const findBar = new FindBarController(terminal, findHost, (message) =>
         this.reportStatus(message),
       );
