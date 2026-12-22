@@ -48,6 +48,9 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 # Pure-Rust SSH-2 client; used by the stage 4 transport adapter. Default
 # features include the aws-lc-rs crypto backend (see ADR-001 影响).
 russh = "0.66.2"
+# Candidate selection pending approval (ADR-001 / DEPENDENCY_REVIEW §3.2).
+# SFTP v3 client over a russh channel; stage 7 file management.
+russh-sftp = "4.0.0"
 # Async runtime required by russh. Candidate selection pending approval.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
 

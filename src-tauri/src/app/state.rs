@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use crate::adapters::sftp::SftpManager;
 use crate::adapters::ssh::SshManager;
 use crate::storage::Database;
 
@@ -16,10 +17,11 @@ pub struct AppState {
     /// `Arc` so async command handlers can move a handle into the spawned
     /// futures without borrowing Tauri state across await points.
     pub ssh: Arc<SshManager>,
+    pub sftp: Arc<SftpManager>,
 }
 
 impl AppState {
-    pub fn new(db: Arc<Database>, ssh: Arc<SshManager>) -> Self {
-        AppState { db, ssh }
+    pub fn new(db: Arc<Database>, ssh: Arc<SshManager>, sftp: Arc<SftpManager>) -> Self {
+        AppState { db, ssh, sftp }
     }
 }

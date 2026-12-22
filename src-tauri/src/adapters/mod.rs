@@ -6,4 +6,5 @@
 //! separately by their owners.
 
 pub mod credential_store;
+pub mod sftp;
 pub mod ssh;

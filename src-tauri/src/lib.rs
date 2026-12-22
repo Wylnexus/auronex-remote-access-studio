@@ -14,7 +14,9 @@ use adapters::ssh::{SessionEventSink, SshManager};
 use app::AppState;
 use commands::{
     batch_hosts, create_host, delete_hosts, duplicate_host, host_key_forget, host_key_trust,
-    list_hosts, search_hosts, set_host_favorite, ssh_auth_respond, ssh_connect, ssh_disconnect,
+    list_hosts, search_hosts, set_host_favorite, sftp_cancel_task, sftp_connect, sftp_delete,
+    sftp_download, sftp_get_file, sftp_list_dir, sftp_mkdir, sftp_put_file, sftp_rename,
+    sftp_start_next, sftp_tasks, sftp_upload, ssh_auth_respond, ssh_connect, ssh_disconnect,
     ssh_resize, ssh_send_input, update_host, TauriEventSink,
 };
 
@@ -56,6 +58,18 @@ pub fn run() {
             ssh_auth_respond,
             host_key_trust,
             host_key_forget,
+            sftp_connect,
+            sftp_list_dir,
+            sftp_mkdir,
+            sftp_rename,
+            sftp_delete,
+            sftp_upload,
+            sftp_download,
+            sftp_tasks,
+            sftp_cancel_task,
+            sftp_start_next,
+            sftp_put_file,
+            sftp_get_file,
         ])
         .setup(|_app| {
             let handle = _app.handle();
@@ -66,7 +80,8 @@ pub fn run() {
             );
             let events: Arc<dyn SessionEventSink> = Arc::new(TauriEventSink::new(handle.clone()));
             let ssh = Arc::new(SshManager::new(Arc::clone(&db), events));
-            _app.manage(AppState::new(db, ssh));
+            let sftp = Arc::new(crate::adapters::sftp::SftpManager::new(Arc::clone(&db)));
+            _app.manage(AppState::new(db, ssh, sftp));
             // Defensive check: production builds must not ship a devtools
             // enabled configuration. The `devtools` cargo feature is not
             // enabled in Cargo.toml, and this assertion documents intent.

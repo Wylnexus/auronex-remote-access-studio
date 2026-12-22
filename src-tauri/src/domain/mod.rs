@@ -11,6 +11,7 @@ pub mod host_config;
 pub mod host_service;
 pub mod keepalive;
 pub mod session;
+pub mod sftp_queue;
 pub mod ssh_config;
 
 pub use auth_policy::{AuthAttemptPolicy, AuthAttemptTracker};
@@ -22,4 +23,5 @@ pub use session::{
     ConnectionSession, ConnectionState, DisconnectReason, TransitionError,
     CANDIDATE_INPUT_QUEUE_CAPACITY,
 };
+pub use sftp_queue::{QueueError, SftpTask, SftpTaskKind, SftpTaskQueue, SftpTaskStatus};
 pub use ssh_config::{parse_ssh_config, serialize_ssh_config, SshConfigEntry};

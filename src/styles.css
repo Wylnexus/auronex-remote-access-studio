@@ -279,3 +279,56 @@ body {
   background: rgba(255, 120, 0, 0.75);
   color: #fff;
 }
+
+/* ---------- SFTP 页面（阶段 7-8） ---------- */
+
+.sftp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.sftp-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  flex: 1;
+  word-break: break-all;
+}
+
+.sftp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.sftp-table th,
+.sftp-table td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+  text-align: left;
+}
+
+.sftp-name {
+  word-break: break-all;
+  max-width: 24rem;
+}
+
+.sftp-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.sftp-form menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.sftp-hint {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}

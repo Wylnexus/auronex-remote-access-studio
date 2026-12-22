@@ -32,6 +32,7 @@ const SORT_FIELDS: Array<{ value: SortField; label: string }> = [
 /** 主机列表页对外回调：连接主机、数据刷新通知。 */
 export interface HostListCallbacks {
   onConnect?: (host: HostView) => void;
+  onSftp?: (host: HostView) => void;
   onHostsChanged?: (hosts: HostView[]) => void;
 }
 
@@ -148,7 +149,10 @@ export class HostListPage {
           <td>${host.port}</td>
           <td>${escapeHtml(host.username)}</td>
           <td>${formatLastConnected(host.lastConnectedAt)}</td>
-          <td><button type="button" class="host-connect" aria-label="连接 ${escapeAttr(host.name)}">连接</button></td>
+          <td>
+            <button type="button" class="host-connect" aria-label="连接 ${escapeAttr(host.name)}">连接</button>
+            <button type="button" class="host-sftp" aria-label="SFTP ${escapeAttr(host.name)}">SFTP</button>
+          </td>
           <td><button type="button" class="fav-toggle" aria-label="收藏 ${escapeAttr(host.name)}"
                aria-pressed="${host.favorite}">${host.favorite ? "★" : "☆"}</button></td>
         </tr>`,
@@ -179,6 +183,13 @@ export class HostListPage {
         const id = button.closest("tr")?.dataset.hostId;
         const host = this.hosts.find((entry) => entry.id === id);
         if (host) this.callbacks.onConnect?.(host);
+      });
+    });
+    tbody.querySelectorAll<HTMLButtonElement>(".host-sftp").forEach((button) => {
+      button.addEventListener("click", () => {
+        const id = button.closest("tr")?.dataset.hostId;
+        const host = this.hosts.find((entry) => entry.id === id);
+        if (host) this.callbacks.onSftp?.(host);
       });
     });
   }

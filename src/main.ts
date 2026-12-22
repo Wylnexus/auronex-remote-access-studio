@@ -3,6 +3,7 @@
 
 import "./styles.css";
 import { HostListPage } from "./pages/hosts/hostListPage";
+import { SftpPage } from "./pages/sftp/sftpPage";
 import { TerminalPage } from "./pages/terminal/terminalPage";
 import { listHosts, type HostView } from "./services/tauri_api/hosts";
 
@@ -36,12 +37,23 @@ function showHostList(): void {
   pageRoot.innerHTML = "";
   hostListPage = new HostListPage(pageRoot, {
     onConnect: (host) => showTerminal(host),
+    onSftp: (host) => showSftp(host, window.prompt("输入主机密码（SFTP）") ?? ""),
     onHostsChanged: (view) => {
       hostView = view;
       terminalPage?.setHosts(view);
     },
   });
   void hostListPage.init();
+}
+
+function showSftp(host: HostView, password: string): void {
+  hostListPage = null;
+  pageRoot.innerHTML = "";
+  terminalPage = null;
+  const sftpPage = new SftpPage(pageRoot, host, () => {
+    void refreshHosts().then(() => showHostList());
+  });
+  void sftpPage.init(password);
 }
 
 function showTerminal(host: HostView): void {
