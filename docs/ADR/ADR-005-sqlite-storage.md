@@ -1,6 +1,6 @@
 # ADR-005：SQLite 存储、迁移与并发策略
 
-- 状态：候选（需人工批准；schema 字段与迁移版本待定）
+- 状态：已批准（2026-12-22，rusqlite 0.44.0 bundled）（需人工批准；schema 字段与迁移版本待定）
 - 日期：2026-12-17
 - 关联需求：RT-11-01/02/03/05/09/10/11/12/13/21/22、PROJECT_STRUCTURE §7
 
@@ -32,7 +32,7 @@ schema 变更须新增迁移步骤与测试，保留旧库升级路径；旧版�
 
 ### 版本锁定与实现情况（2026-12-18）
 
-- rusqlite 0.44.0 (bundled) 已锁定于 Cargo.lock；serde 1.0.230 (derive)/serde_json 1.0.157 已引入为直接依赖（备份 JSON 白名单 schema），均标注候选待批准。
+- rusqlite 0.44.0 (bundled) 已锁定于 Cargo.lock；serde 1.0.230 (derive)/serde_json 1.0.157 已引入为直接依赖（备份 JSON 白名单 schema），均标注已批准（2026-12-22）。
 - `storage/repositories/host_repository.rs` 已实现：事务 CRUD、`updated_at` 乐观锁冲突检测（RT-11-10/RT-05-09）、commit 成功才算保存（RT-11-05）。
 - `storage/backup.rs` 已实现：导出白名单 JSON（不含秘密，RT-11-12）、恢复单事务失败回滚保留原数据（RT-11-13）；应用层接线（命令/UI）未实现。
 - 冲突检测机制已定为 `updated_at` 单调版本（unix 秒），代替原待定的"版本号/时间戳二选一"；仍属候选。

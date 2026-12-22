@@ -1,6 +1,6 @@
 # ADR-001：SSH/SFTP 库选型
 
-- 状态：候选（需人工批准后方可定稿）
+- 状态：已批准（2026-12-22，项目负责人批准 russh 0.66.2 + russh-sftp 4.0.0 及 tokio 运行时）
 - 日期：2026-12-17
 - 关联需求：RT-06-01/02、RT-08（会话）、RT-10-01/16、RT-HARD-01
 
@@ -35,4 +35,4 @@
 - russh 0.66.2 与 russh-sftp 4.0.0 的实际 API 兼容性（待 cargo 编译验证）。
 - 异步运行时（tokio 等）配套选型。
 - MSRV 与 CI 工具链固定版本。
-- 版本锁定情况（2026-12-17）：russh 候选未引入（Cargo.lock 中无 russh）；rusqlite 0.44.0 / keyring 4.2.0 已引入并标注 pending approval。
+- 版本锁定（2026-12-22 更新）：russh 0.66.2 / russh-sftp 4.0.0 已引入并经项目负责人批准；rusqlite 0.44.0 / keyring 4.2.0 / serde / serde_json / sha2 / base64 / tokio 同批批准。
