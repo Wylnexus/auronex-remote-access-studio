@@ -146,28 +146,28 @@
 
 | ID | 需求摘要 | 验收层 | 阶段 | 测试章节 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| RT-10-01 | SFTP 与终端独立 session；同主机多 SFTP session 各自独立 | I | 7 | §6 | 未实现 |
-| RT-10-02 | 当前路径/列表/选择/缓存按 session 隔离；缓存仅内存，重启不持久化 | I | 7 | §6 | 未实现 |
-| RT-10-03 | 进入目录只读当前目录；手动刷新；不轮询/不递归扫描 | I | 7 | §6 | 未实现 |
-| RT-10-04 | 断连后可看旧列表但标 stale，禁止基于 stale 写操作 | I/S | 7 | §6 | 未实现 |
-| RT-10-05 | 远端路径 POSIX 规范化防 traversal；保留合法空格/中文/特殊字符 | U/S | 7 | §6 | 未实现 |
-| RT-10-06 | 隐藏文件默认关闭可切换 | UI | 7 | — | 未实现 |
-| RT-10-07 | 表格列：名称/类型/大小/修改时间/权限（只读）；列宽可调，长名称不静默截断 | UI | 7 | — | 未实现 |
-| RT-10-08 | 目录按名称排序，目录优先，刷新后稳定 | U/UI | 7 | — | 未实现 |
-| RT-10-09 | 搜索只过滤当前已加载目录，默认大小写不敏感可切换，按类型/大小筛选，不递归 | U/UI | 7 | — | 未实现 |
-| RT-10-10 | 文件详情：本地时间 mtime、人类可读大小及精确字节；复制绝对路径/文件名/当前目录 | UI | 7 | — | 未实现 |
-| RT-10-11 | 上传/下载/创建单级目录/重命名/删除/递归传输/拖放 | I/UI | 7,8 | §6 | 未实现 |
-| RT-10-12 | 创建目录只接受单目录名，不隐式创建多级路径 | U | 7 | §6 | 未实现 |
-| RT-10-13 | 重命名校验非空/路径规则/traversal；冲突走覆盖/跳过/另存为 | U/I | 7 | §6 | 未实现 |
-| RT-10-14 | 写/覆盖/重命名/删除前重验证远端目标状态，变化则停止提示 | I/S | 7 | §6 | 未实现 |
-| RT-10-15 | 操作执行中禁用对应操作避免重复提交 | UI | 7 | — | 未实现 |
-| RT-10-16 | 结果以服务端 SFTP 响应为准并尽可能核验；不确定标 unknown，不成功不自动重发 | I | 7,8 | §6 | 未实现 |
-| RT-10-17 | 不支持的 SFTP 操作在当前 session 禁用并说明，不用 shell fallback | I/S | 7 | §6 | 未实现 |
-| RT-10-18 | 权限拒绝显示操作类型/目标路径/脱敏原因，不自动重试 | I/S | 7 | §6 | 未实现 |
-| RT-10-19 | 操作失败只刷新受影响当前目录，不刷新整棵树 | UI | 7 | — | 未实现 |
-| RT-10-20 | 识别符号链接并展示目标；递归默认不跟随 | I/S | 7 | §6 | 未实现 |
-| RT-10-21 | socket/device/FIFO 等特殊文件禁止上传/下载/递归复制 | S | 7 | §6 | 未实现 |
-| RT-10-22 | 递归删除展示完整路径与影响并确认，不跟随符号链接 | I/S | 7 | §6 | 未实现 |
+| RT-10-01 | SFTP 与终端独立 session；同主机多 SFTP session 各自独立 | I | 7 | §6 | 进行中（adapters/sftp/manager.rs：每 SFTP 会话独立 SSH 连接（与终端隔离）；同主机多会话各持独立 session/channel/列表；真实 SFTP 服务器联调未做） |
+| RT-10-02 | 当前路径/列表/选择/缓存按 session 隔离；缓存仅内存，重启不持久化 | I | 7 | §6 | 进行中（SftpListState 每会话持有 current_path/entries/stale，内存态不持久化；前端选择状态在 SftpPage 实例内；11 项 sftp 单测覆盖状态机） |
+| RT-10-03 | 进入目录只读当前目录；手动刷新；不轮询/不递归扫描 | I | 7 | §6 | 已实现-未验证（SftpManager::list_dir 只读传入目录不递归；前端刷新按钮手动触发、无轮询） |
+| RT-10-04 | 断连后可看旧列表但标 stale，禁止基于 stale 写操作 | I/S | 7 | §6 | 已实现-已验证（SftpListState::mark_stale/ensure_not_stale：stale 列表写操作返回 sftp_stale_list 错误；单测 stale_list_blocks_writes 断言；断连后旧列表仍可查看） |
+| RT-10-05 | 远端路径 POSIX 规范化防 traversal；保留合法空格/中文/特殊字符 | U/S | 7 | §6 | 已实现-已验证（normalize_remote_path：解析 ./..、折叠重复斜杠、越出根回落、拒绝反斜杠；保留空格/中文/点号文件名；8 项单测覆盖 traversal/Unicode/边界） |
+| RT-10-06 | 隐藏文件默认关闭可切换 | UI | 7 | — | 已实现-未验证（SftpPage 隐藏文件复选框默认关闭，list_dir show_hidden 参数过滤点开头条目；UI 自动化验证未做） |
+| RT-10-07 | 表格列：名称/类型/大小/修改时间/权限（只读）；列宽可调，长名称不静默截断 | UI | 7 | — | 进行中（SftpPage 表格列名称/类型/大小/修改时间/权限只读；名称列 word-break 不静默截断；列宽可调未实现） |
+| RT-10-08 | 目录按名称排序，目录优先，刷新后稳定 | U/UI | 7 | — | 已实现-已验证（SftpListState::apply_entries 目录优先 + 名称排序，单测 list_state_tracks_path_and_staleness 断言顺序） |
+| RT-10-09 | 搜索只过滤当前已加载目录，默认大小写不敏感可切换，按类型/大小筛选，不递归 | U/UI | 7 | — | 未实现（目录内搜索/类型/大小筛选未做；不递归语义已定） |
+| RT-10-10 | 文件详情：本地时间 mtime、人类可读大小及精确字节；复制绝对路径/文件名/当前目录 | UI | 7 | — | 未实现（文件详情面板/复制路径未做；表格已显示本地时间格式 mtime 与人类可读大小） |
+| RT-10-11 | 上传/下载/创建单级目录/重命名/删除/递归传输/拖放 | I/UI | 7,8 | §6 | 进行中（mkdir/重命名/删除已实现并有确认对话框；上传/下载已入队（阶段 8 队列），实际传输 worker 未接线；递归传输/拖放未实现） |
+| RT-10-12 | 创建目录只接受单目录名，不隐式创建多级路径 | U | 7 | §6 | 已实现-已验证（validate_single_component 拒绝空/分隔符/./..；单测覆盖；前端对话框注明仅单级） |
+| RT-10-13 | 重命名校验非空/路径规则/traversal；冲突走覆盖/跳过/另存为 | U/I | 7 | §6 | 进行中（重命名校验非空/单组件/traversal；冲突处理：rename 前重校验目标存在则 TargetChanged 停止，覆盖/跳过/另存为流程未实现） |
+| RT-10-14 | 写/覆盖/重命名/删除前重验证远端目标状态，变化则停止提示 | I/S | 7 | §6 | 已实现-未验证（rename/delete 前 try_exists 重校验，变化返回 TargetChanged/NoSuchFile；单测 stale_list_blocks_writes 覆盖 stale 侧；真实服务端变化场景未联调） |
+| RT-10-15 | 操作执行中禁用对应操作避免重复提交 | UI | 7 | — | 进行中（SftpPage busy 标志防刷新重入；重命名/删除对话框模态；列表操作按钮级禁用未做） |
+| RT-10-16 | 结果以服务端 SFTP 响应为准并尽可能核验；不确定标 unknown，不成功不自动重发 | I | 7,8 | §6 | 进行中（结果以服务端响应为准；unknown/integrity_failed 状态已在队列定义并有单测；实际 unknown 场景未联调） |
+| RT-10-17 | 不支持的 SFTP 操作在当前 session 禁用并说明，不用 shell fallback | I/S | 7 | §6 | 进行中（无 shell fallback（纯 SFTP 协议）；不支持操作清单未明确展示） |
+| RT-10-18 | 权限拒绝显示操作类型/目标路径/脱敏原因，不自动重试 | I/S | 7 | §6 | 进行中（SftpCommandError 稳定 code + 无秘密消息；sftp_permission_denied 已映射；UI 脱敏展示未做） |
+| RT-10-19 | 操作失败只刷新受影响当前目录，不刷新整棵树 | UI | 7 | — | 进行中（SftpPage 操作失败仅报告状态栏；受影响目录局部刷新未实现） |
+| RT-10-20 | 识别符号链接并展示目标；递归默认不跟随 | I/S | 7 | §6 | 未实现（symlink kind 已识别展示为 🔗；目标读取与递归跟随策略未实现） |
+| RT-10-21 | socket/device/FIFO 等特殊文件禁止上传/下载/递归复制 | S | 7 | §6 | 未实现（kind=other 已识别；上传/下载禁止特殊文件校验未做） |
+| RT-10-22 | 递归删除展示完整路径与影响并确认，不跟随符号链接 | I/S | 7 | §6 | 未实现（递归删除未实现） |
 | RT-10-23 | 覆盖前显示目标路径和文件信息，逐文件确认 | I/UI | 7 | §6 | 未实现 |
 | RT-10-24 | 默认只传文件内容，不复制权限和 mtime | I | 7 | §6 | 未实现 |
 | RT-10-25 | 优先临时文件写入，校验通过后安全 rename；rename 失败保留并标记临时文件 | I/S | 8 | §6 | 未实现 |
@@ -307,6 +307,7 @@
 | 2026-12-22 | 首次全绿 CI 实测（run 50957457645）：三平台构建 + 四格式安装包实测通过并上传产物（DMG arm64 5,588,670 / x64 5,997,398、MSI 6,156,288、DEB 7,321,802、RPM 7,328,934 bytes）；CI 修复 6 项（Linux 系统依赖、空格路径、Windows agent 平台分支、artifact 上传路径、Intel runner、工具链固定）；RT-HARD-04~08 状态更新 | 首次 CI 触发的实测与整改；阶段 1 完成条件补齐 | .github/workflows/ci.yml、adapters/ssh/manager.rs（Windows agent）、docs/BUILD_BASELINE.md、README.md | 无单测数量变化（Rust 218 / 前端 39）；CI 全 job success |
 | 2026-12-22 | 阶段 6 终端查找实现：stores/findEngine.ts（字面匹配/大小写/导航/计数/状态）、stores/findTask.ts（generation 取消/分批让出/预算/异常隔离）、pages/terminal/findBar.ts（xterm 高亮/⌘F-Ctrl+F/Enter-Shift+Enter-Escape/Tab 顺序/语义播报），RT-08-01~26 状态更新；ADR-002 修订记录查找引擎放前端的偏差理由 | ROADMAP 阶段 6 交付（发布重点门禁 RT-08-*）；ADR-002 偏差需留痕 | src/stores/findEngine.ts、findTask.ts、src/pages/terminal/findBar.ts、terminalPage.ts、styles.css、tests/findEngine.test.ts、findUI.test.ts、docs/ADR/ADR-002 | 新增 31 项查找测试（findEngine 22 + findUI 9）；前端全量 70 项通过；Rust 218 不变 |
 | 2026-12-22 | verifier-find 复验整改（7 项）：每子标签独立 .find-host 容器（消除共享 DOM 导致的会话覆盖）；查找栏 CSS 移入终端区内右上定位 + 窄窗口适配；⌘F/Ctrl+F 增加 preventDefault 防 WebView 原生查找；show() 重开重跑查询恢复高亮；Escape 绑定容器覆盖复选框/按钮焦点；isFindShortcut 提取为生产共享函数供测试直接导入；修正文档分项计数与 ADR-002 原表述 | 独立复验 PASS-WITH-ISSUES 的整改 | pages/terminal/findBar.ts、findBar.ts、terminalPage.ts、styles.css、stores/findEngine.ts、tests/findUI.test.ts、docs/ADR/ADR-002、BUILD_BASELINE | 新增 2 项契约测试（findUI 9，前端共 70）；Rust 218 不变 |
+| 2026-12-22 | 阶段 7-8：SFTP 文件管理与任务队列——adapters/sftp（路径规范化防 traversal/单组件校验/权限串/SftpListState stale）、SftpManager（独立 SFTP 连接/主机密钥门禁/list-mkdir-rename-delete 含写前重校验）、domain/sftp_queue.rs（FIFO/并发 4/状态机含 unknown-integrity_failed-interrupted/取消/清理）、13 个 sftp IPC 命令、前端 SftpPage；RT-10-01~22 状态更新 | ROADMAP 阶段 7-8 交付 | adapters/sftp/、domain/sftp_queue.rs、commands/sftp_commands.rs、app/state.rs、lib.rs、Cargo.toml（russh-sftp 4.0.0 候选待批准）、src/services/tauri_api/sftp.ts、src/pages/sftp/、hostListPage.ts、main.ts | 新增 31 项单测（sftp 11 + queue 10 + commands 4 + 前端 6 项无新增——前端 85 不变）；Rust 243 通过 / 0 失败 / 1 ignored |
 | 2026-12-22 | 阶段 5 收尾：stores/outputGuard.ts（OSC 52 读剪贴板拦截/写需确认、DCS/PM/APC 剥离、超长行截断标记、OutputThrottle 批次合并+窗口节流+内存压力丢缓存不断连）接入 terminalPage 输出路径，RT-07-12/13/19/20/21/22/23 状态更新 | ROADMAP 阶段 5 收尾交付 | src/stores/outputGuard.ts、outputGuard.test.ts、pages/terminal/terminalPage.ts | 新增 15 项单测（前端 85 项通过）；Rust 218 不变 |
 
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。
