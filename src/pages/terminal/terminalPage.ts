@@ -14,6 +14,11 @@ import "@xterm/xterm/css/xterm.css";
 import type { HostView } from "../../services/tauri_api/hosts";
 import { FindBarController } from "./findBar";
 import {
+  OutputThrottle,
+  stripDangerousSequences,
+  truncateLongLine,
+} from "../../stores/outputGuard";
+import {
   hostKeyForget,
   hostKeyTrust,
   listenSshEvents,
@@ -57,6 +62,8 @@ interface TerminalRuntime {
   rows: number;
   /** 每子标签独立查找栏（RT-08-10/17）。 */
   findBar?: FindBarController;
+  /** 输出节流器（RT-07-21/22）：洪泛时合并批次并丢弃显示缓存。 */
+  throttle: OutputThrottle;
 }
 
 /**
@@ -146,7 +153,30 @@ export class TerminalPage {
         const tabId = this.tabIdBySession(event.sessionId);
         if (!tabId) return;
         const runtime = this.runtimes.get(tabId);
-        runtime?.terminal.write(decodeOutput(event.dataBase64));
+        if (!runtime) return;
+        // 1) 始终接收：进节流器的待渲染队列（不丢 SSH 数据，RT-07-21）。
+        runtime.throttle.push(event.dataBase64);
+        // 2) 节流写出：窗口内限额，超限继续接收（RT-07-21）。
+        let batch: string | null;
+        let written = false;
+        while ((batch = runtime.throttle.takeBatch(Date.now())) !== null) {
+          // 3) 危险序列剥离 + OSC 52 防护（RT-07-12/13）。
+          const { text, osc52Blocked } = stripDangerousSequences(batch);
+          if (osc52Blocked > 0) this.reportStatus(`已拦截 ${osc52Blocked} 个远端剪贴板请求`);
+          // 4) 超长行截断并标记（RT-07-19/20/23）。
+          runtime.terminal.write(truncateLongLine(text));
+          written = true;
+        }
+        // 5) 渲染积压超限（内存压力）：丢弃显示缓存并警告，不断连（RT-07-22）。
+        if (runtime.throttle.pendingCount() > 64) {
+          const dropped = runtime.throttle.dropPendingForMemoryPressure();
+          if (dropped > 0) {
+            this.reportStatus(`输出过快，已丢弃 ${dropped} 块待显示数据（连接保持）`);
+          }
+        } else if (!written) {
+          // 窗口配额用尽：提示节流中（RT-07-21 警告）。
+          this.reportStatus("输出过快，正在节流显示（连接保持，数据继续接收）");
+        }
         // 新输出到达时更新查找结果（RT-08-06）。
         runtime?.findBar?.refreshSnapshot();
         break;
@@ -302,7 +332,7 @@ export class TerminalPage {
       const findBar = new FindBarController(terminal, findHost, (message) =>
         this.reportStatus(message),
       );
-      runtime = { terminal, fit, container, cols: 80, rows: 24, findBar };
+      runtime = { terminal, fit, container, cols: 80, rows: 24, findBar, throttle: new OutputThrottle() };
       this.runtimes.set(tab.id, runtime);
       this.wireTerminal(tab, runtime);
       this.observeResize(tab.id, runtime);

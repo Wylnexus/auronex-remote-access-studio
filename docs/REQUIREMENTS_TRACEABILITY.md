@@ -85,18 +85,18 @@
 | RT-07-09 | 16 色/256 色/TrueColor；尊重 ANSI 与系统高对比度 | UI | 5 | §4 | 未实现 |
 | RT-07-10 | Unicode 宽度计算；系统等宽字体+fallback，不捆绑字体 | UI | 5 | §4 | 未实现 |
 | RT-07-11 | 禁止 ligatures 和双向文本重排；emoji 系统 fallback | UI | 5 | — | 未实现 |
-| RT-07-12 | 禁止远端 OSC 52 读剪贴板；远端写剪贴板需确认 | S | 5 | §4 | 未实现 |
-| RT-07-13 | 超链接先展示目标并确认；过滤危险控制序列 | S | 5 | §4 | 未实现 |
+| RT-07-12 | 禁止远端 OSC 52 读剪贴板；远端写剪贴板需确认 | S | 5 | §4 | 已实现-未验证（stores/outputGuard.ts::parseOsc52：OSC 52 读请求一律忽略并计数，写请求返回 needs-confirm 由 UI 征求同意，非法 base64 忽略；stripDangerousSequences 剥离整块并保留无害占位；12 项单测覆盖。终端未注册 link provider，远端超链接不自动打开） |
+| RT-07-13 | 超链接先展示目标并确认；过滤危险控制序列 | S | 5 | §4 | 进行中（stripDangerousSequences 剥离 DCS/PM/APC 整块与未终止 OSC 残片，普通 CSI/OSC 标题原样保留；超链接确认对话框未实现——当前策略是不渲染超链接，链接确认流程待启用） |
 | RT-07-14 | 清屏仅清可见画面，保留 scrollback | I | 5 | §4 | 未实现 |
 | RT-07-15 | 多行/大粘贴确认；Bracketed Paste 正确 | UI | 5 | §4 | 未实现 |
 | RT-07-16 | 高风险命令二次确认（删除/提权/系统/磁盘/网络，非简单字符串匹配） | UI/S | 5 | — | 未实现 |
 | RT-07-17 | 输入队列有界保序；队列满明确提示，不静默丢弃 | I/ST | 5 | §4 | 进行中（策略层：`ConnectionSession` 有界 FIFO 输入队列，容量候选 1024 `CANDIDATE_INPUT_QUEUE_CAPACITY`，满队列返回 `InputQueueFull` 不静默丢弃，3 项单测覆盖；终端/UI 接线未实现） |
 | RT-07-18 | 默认 scrollback 10,000 行，可调整 | I/ST | 5 | §4 | 未实现 |
-| RT-07-19 | 限制行长/总缓冲/解析缓存/渲染批次/待处理数据 | U/ST | 5 | §4 | 未实现 |
-| RT-07-20 | 超限明确提示并安全截断，不因此断开 SSH | I | 5 | §4 | 未实现 |
-| RT-07-21 | 输出洪泛节流+批处理；继续接收并警告 | ST | 5 | §4 | 未实现 |
-| RT-07-22 | 内存压力优先释放显示缓存并隔离会话，不主动断连 | ST | 5 | — | 未实现 |
-| RT-07-23 | 未显示/截断内容明确标记，不冒充完整记录 | I/UI | 5 | §4 | 未实现 |
+| RT-07-19 | 限制行长/总缓冲/解析缓存/渲染批次/待处理数据 | U/ST | 5 | §4 | 进行中（行长上限候选 4096 CANDIDATE_MAX_LINE_LENGTH enforced（RT-07-19 部分行）；scrollback 10,000 已由 xterm 配置；总缓冲/解析缓存/渲染批次/待处理数据的数值待 Q-10/ADR-007 确认） |
+| RT-07-20 | 超限明确提示并安全截断，不因此断开 SSH | I | 5 | §4 | 进行中（超长行安全截断加标记且不断连（truncateLongLine + 单测）；其余超限类别待 Q-10 数值确认） |
+| RT-07-21 | 输出洪泛节流+批处理；继续接收并警告 | ST | 5 | §4 | 已实现-未验证（OutputThrottle：批次合并 32KB + 250ms 窗口 24 块配额，SSH 数据始终进 pending 不丢失；窗口耗尽提示节流中；terminalPage 输出路径已接入；洪泛压力测试未跑） |
+| RT-07-22 | 内存压力优先释放显示缓存并隔离会话，不主动断连 | ST | 5 | — | 已实现-未验证（pending>64 块时 dropPendingForMemoryPressure 丢弃显示缓存并警告，绝不主动断连；terminalPage 已接入；真实内存压力场景未压测） |
+| RT-07-23 | 未显示/截断内容明确标记，不冒充完整记录 | I/UI | 5 | §4 | 已实现-未验证（截断行加 …[已截断] 标记；丢弃块数 takeDropWarning 供 UI 警告；不冒充完整记录；UI 端到端验证未做） |
 | RT-07-24 | resize 更新 PTY 行列，允许时重排 scrollback | I | 5 | §4 | 已实现-未验证（`SshManager::resize` 将 cols/rows 限制到 1..1000 后经 `ssh_resize` 命令调用 `ChannelWriteHalf::window_change` 更新 PTY 行列；scrollback 重排由 xterm 实例负责，待前端接线） |
 | RT-07-25 | 字体缩放快捷键，设合理上下限 | UI | 5 | — | 未实现 |
 
@@ -307,6 +307,7 @@
 | 2026-12-22 | 首次全绿 CI 实测（run 50957457645）：三平台构建 + 四格式安装包实测通过并上传产物（DMG arm64 5,588,670 / x64 5,997,398、MSI 6,156,288、DEB 7,321,802、RPM 7,328,934 bytes）；CI 修复 6 项（Linux 系统依赖、空格路径、Windows agent 平台分支、artifact 上传路径、Intel runner、工具链固定）；RT-HARD-04~08 状态更新 | 首次 CI 触发的实测与整改；阶段 1 完成条件补齐 | .github/workflows/ci.yml、adapters/ssh/manager.rs（Windows agent）、docs/BUILD_BASELINE.md、README.md | 无单测数量变化（Rust 218 / 前端 39）；CI 全 job success |
 | 2026-12-22 | 阶段 6 终端查找实现：stores/findEngine.ts（字面匹配/大小写/导航/计数/状态）、stores/findTask.ts（generation 取消/分批让出/预算/异常隔离）、pages/terminal/findBar.ts（xterm 高亮/⌘F-Ctrl+F/Enter-Shift+Enter-Escape/Tab 顺序/语义播报），RT-08-01~26 状态更新；ADR-002 修订记录查找引擎放前端的偏差理由 | ROADMAP 阶段 6 交付（发布重点门禁 RT-08-*）；ADR-002 偏差需留痕 | src/stores/findEngine.ts、findTask.ts、src/pages/terminal/findBar.ts、terminalPage.ts、styles.css、tests/findEngine.test.ts、findUI.test.ts、docs/ADR/ADR-002 | 新增 31 项查找测试（findEngine 22 + findUI 9）；前端全量 70 项通过；Rust 218 不变 |
 | 2026-12-22 | verifier-find 复验整改（7 项）：每子标签独立 .find-host 容器（消除共享 DOM 导致的会话覆盖）；查找栏 CSS 移入终端区内右上定位 + 窄窗口适配；⌘F/Ctrl+F 增加 preventDefault 防 WebView 原生查找；show() 重开重跑查询恢复高亮；Escape 绑定容器覆盖复选框/按钮焦点；isFindShortcut 提取为生产共享函数供测试直接导入；修正文档分项计数与 ADR-002 原表述 | 独立复验 PASS-WITH-ISSUES 的整改 | pages/terminal/findBar.ts、findBar.ts、terminalPage.ts、styles.css、stores/findEngine.ts、tests/findUI.test.ts、docs/ADR/ADR-002、BUILD_BASELINE | 新增 2 项契约测试（findUI 9，前端共 70）；Rust 218 不变 |
+| 2026-12-22 | 阶段 5 收尾：stores/outputGuard.ts（OSC 52 读剪贴板拦截/写需确认、DCS/PM/APC 剥离、超长行截断标记、OutputThrottle 批次合并+窗口节流+内存压力丢缓存不断连）接入 terminalPage 输出路径，RT-07-12/13/19/20/21/22/23 状态更新 | ROADMAP 阶段 5 收尾交付 | src/stores/outputGuard.ts、outputGuard.test.ts、pages/terminal/terminalPage.ts | 新增 15 项单测（前端 85 项通过）；Rust 218 不变 |
 
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。
 
