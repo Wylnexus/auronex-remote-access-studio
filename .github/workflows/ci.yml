@@ -126,4 +126,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: artifact-${{ matrix.target }}-${{ strategy.job-index }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.artifact }}
+          # Tauri v2 产物位于 bundle/<type>/ 子目录（dmg/msi/deb/rpm）。
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/**/${{ matrix.artifact }}
+          # 未找到产物必须报错，避免门禁通过但产物静默缺失。
+          if-no-files-found: error
