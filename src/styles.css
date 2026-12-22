@@ -201,3 +201,74 @@ body {
   font-size: 0.85rem;
   opacity: 0.8;
 }
+
+/* ---------- 终端查找栏（阶段 6） ---------- */
+
+.find-host {
+  position: relative;
+  height: 0;
+}
+
+.find-bar {
+  position: absolute;
+  top: 0.25rem;
+  right: 1rem;
+  z-index: 10;
+  display: none;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid rgba(128, 128, 128, 0.6);
+  border-radius: 6px;
+  background: rgba(250, 250, 250, 0.97);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.find-bar.visible {
+  display: flex;
+}
+
+@media (prefers-color-scheme: dark) {
+  .find-bar {
+    background: rgba(30, 30, 30, 0.97);
+    color: #eee;
+  }
+}
+
+.find-input {
+  width: 12rem;
+  padding: 0.2rem 0.35rem;
+}
+
+.find-case {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+}
+
+.find-count {
+  min-width: 4.5rem;
+  font-size: 0.8rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.find-bar button {
+  padding: 0.1rem 0.45rem;
+  cursor: pointer;
+}
+
+.find-bar :focus-visible {
+  outline: 2px solid #4070ff;
+  outline-offset: 1px;
+}
+
+.xterm-decoration.find-highlight {
+  background: rgba(255, 200, 0, 0.35);
+}
+
+.xterm-decoration.find-highlight-current {
+  background: rgba(255, 120, 0, 0.75);
+  color: #fff;
+}

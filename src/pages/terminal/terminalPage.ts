@@ -12,6 +12,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import type { HostView } from "../../services/tauri_api/hosts";
+import { FindBarController } from "./findBar";
 import {
   hostKeyForget,
   hostKeyTrust,
@@ -54,6 +55,8 @@ interface TerminalRuntime {
   /** 估算/记忆的行列，连接时与 resize 时使用。 */
   cols: number;
   rows: number;
+  /** 每子标签独立查找栏（RT-08-10/17）。 */
+  findBar?: FindBarController;
 }
 
 /**
@@ -144,6 +147,8 @@ export class TerminalPage {
         if (!tabId) return;
         const runtime = this.runtimes.get(tabId);
         runtime?.terminal.write(decodeOutput(event.dataBase64));
+        // 新输出到达时更新查找结果（RT-08-06）。
+        runtime?.findBar?.refreshSnapshot();
         break;
       }
       case "authPrompt": {
@@ -187,6 +192,7 @@ export class TerminalPage {
       <section class="terminal-page" aria-label="终端">
         <div id="host-tabs" class="host-tabs" role="tablist" aria-label="主机标签"></div>
         <div id="terminal-area" class="terminal-area"></div>
+        <div id="find-host" class="find-host"></div>
         <div id="terminal-status" class="terminal-status" role="status" aria-live="polite"></div>
         <dialog id="terminal-dialog" class="terminal-dialog"></dialog>
       </section>`;
@@ -290,7 +296,12 @@ export class TerminalPage {
       const fit = new FitAddon();
       terminal.loadAddon(fit);
       terminal.open(container);
-      runtime = { terminal, fit, container, cols: 80, rows: 24 };
+      const findHost = this.root.querySelector<HTMLElement>("#find-host");
+      if (!findHost) throw new Error("missing find host");
+      const findBar = new FindBarController(terminal, findHost, (message) =>
+        this.reportStatus(message),
+      );
+      runtime = { terminal, fit, container, cols: 80, rows: 24, findBar };
       this.runtimes.set(tab.id, runtime);
       this.wireTerminal(tab, runtime);
       this.observeResize(tab.id, runtime);
@@ -325,6 +336,8 @@ export class TerminalPage {
     });
     terminal.attachCustomKeyEventHandler((event) => {
       const meta = event.metaKey || event.ctrlKey;
+      // ⌘F / Ctrl+F 打开查找栏（RT-08-08）；仅在有查找栏时消费。
+      if (runtime.findBar?.handleTerminalKey(event)) return false;
       if (event.type === "keydown" && meta && event.key.toLowerCase() === "v") {
         void this.handlePaste(tab, runtime);
         return false; // 阻止 xterm 默认处理，走确认流程
@@ -735,6 +748,7 @@ export class TerminalPage {
   private disposeRuntime(tabId: string): void {
     const runtime = this.runtimes.get(tabId);
     if (!runtime) return;
+    runtime.findBar?.dispose();
     runtime.terminal.dispose();
     runtime.container.remove();
     this.runtimes.delete(tabId);

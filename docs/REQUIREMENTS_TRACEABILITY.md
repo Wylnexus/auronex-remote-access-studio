@@ -104,32 +104,32 @@
 
 | ID | 需求摘要 | 验收层 | 阶段 | 测试章节 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| RT-08-01 | 仅搜索当前会话当前可用 scrollback，不跨会话/不搜持久化历史 | U/I | 193–200 | §5.1 | 未实现 |
-| RT-08-02 | 字面文本匹配，默认不区分大小写 | U | 193–200 | §5.1 | 未实现 |
-| RT-08-03 | 上一项/下一项/环绕导航/当前总匹配数/高亮 | U/UI | 193–200 | §5.1 | 未实现 |
-| RT-08-04 | 当前匹配与其他匹配不同样式 | UI/A | 193–200 | §5.1 | 未实现 |
-| RT-08-05 | 无结果显示"未找到"并保留查询/选项；空查询清高亮/计数，不匹配空串 | U/UI | 193–200 | §5.1 | 未实现 |
-| RT-08-06 | 缓冲淘汰/清屏/新输出更新结果、使失效匹配过期、保留阅读位置 | I | 193–200 | §5.1 | 未实现 |
-| RT-08-07 | 仅当匹配在视口外时滚动到该匹配 | UI | 193–200 | — | 未实现 |
-| RT-08-08 | macOS ⌘F / Windows+Linux Ctrl+F | UI/CP | 193–200 | §5.3 | 未实现 |
-| RT-08-09 | Enter 下一项，Shift+Enter 上一项，Escape 关闭查找栏 | UI/CP | 193–200 | §5.3 | 未实现 |
-| RT-08-10 | 每会话独立保存查询与大小写选项；关闭栏清高亮/计数但保留查询选项 | U/I | 201–205 | §5.2 | 未实现 |
-| RT-08-11 | 查找栏位于终端右上，不遮挡输出，窄窗口适配 | UI | 193–200 | — | 未实现 |
-| RT-08-12 | 打开查找栏聚焦并选中已有查询 | UI/A | 193–200 | §5.3 | 未实现 |
-| RT-08-13 | Tab 顺序：输入框→上一项→下一项→关闭；不误入终端输入 | UI/A | 193–200 | §5.3 | 未实现 |
-| RT-08-14 | 无匹配时 Enter/Shift+Enter 不改滚动位置并播报"未找到" | UI/A | 193–200 | §5.3 | 未实现 |
-| RT-08-15 | 屏幕阅读器语义与必要状态播报，避免逐项播报 | A | 51,193–200 | §5.3 | 未实现 |
-| RT-08-16 | 可见键盘焦点、系统高对比度、系统缩放 | A | 51 | §5.3 | 未实现 |
-| RT-08-17 | 每会话独立查找任务/查询状态/结果 | U/I | 201–205 | §5.2 | 未实现 |
-| RT-08-18 | 查询变更立即使旧任务失效并尽快取消，不阻塞新查询或终端交互 | U/ST | 201–205 | §5.2 | 未实现 |
-| RT-08-19 | 终端输入/接收/渲染优先；查找分批处理并主动让出 | ST | 201–205 | §5.2 | 未实现 |
-| RT-08-20 | 过期任务不得覆盖最新查询结果 | U | 201–205 | §5.2 | 未实现 |
-| RT-08-21 | 异常任务隔离并停止结果更新，其他会话继续 | I | 201–205 | §5.2 | 未实现 |
-| RT-08-22 | 超预算显示"搜索中"；长行资源内完整搜索；未完成明确标记不误报未找到 | U/ST | 193–200 | §5.1 | 未实现 |
-| RT-08-23 | 固定数据集/步骤，记录三平台基准；覆盖缓冲区规模/长行/持续输出；重复测量中位数与高分位 | ST/CP | 201–205 | §5.4 | 未实现 |
-| RT-08-24 | 每次相关代码改动运行全部查找单元测试和三平台核心查找回归 | ST/CP | 201–205 | §5.4 | 未实现 |
-| RT-08-25 | 修复后重跑失败用例、相关回归、三平台核心冒烟 | ST/CP | 201–205 | §5.4 | 未实现 |
-| RT-08-26 | 查找正确性/终端响应/资源上限退化阻断发布 | 门禁 | 201–205 | §11 | 未实现 |
+| RT-08-01 | 仅搜索当前会话当前可用 scrollback，不跨会话/不搜持久化历史 | U/I | 193–200 | §5.1 | 已实现-未验证（stores/findEngine.ts::runFind 只搜索调用方传入的快照行数组，不跨会话、不读持久化历史；前端 findBar.ts 快照取自 xterm normal buffer） |
+| RT-08-02 | 字面文本匹配，默认不区分大小写 | U | 193–200 | §5.1 | 已实现-已验证（findInLine 字面匹配，正则元字符按字面处理，默认大小写不敏感，支持重叠匹配与 Unicode 字符索引；findEngine 单测覆盖） |
+| RT-08-03 | 上一项/下一项/环绕导航/当前总匹配数/高亮 | U/UI | 193–200 | §5.1 | 已实现-已验证（runFind 收集全部匹配 + currentIndex + statusText 显示 当前/总数；nextIndex/previousIndex 环绕导航；无匹配返回 -1） |
+| RT-08-04 | 当前匹配与其他匹配不同样式 | UI/A | 193–200 | §5.1 | 已实现-未验证（findBar.ts::applyDecorations 用 xterm registerDecoration 给其他匹配加 find-highlight、当前匹配加 find-highlight-current 两种样式） |
+| RT-08-05 | 无结果显示"未找到"并保留查询/选项；空查询清高亮/计数，不匹配空串 | U/UI | 193–200 | §5.1 | 已实现-已验证（空查询返回 idle 且不匹配空串；无匹配 statusText 返回未找到并播报；findEngine/findUI 单测覆盖） |
+| RT-08-06 | 缓冲淘汰/清屏/新输出更新结果、使失效匹配过期、保留阅读位置 | I | 193–200 | §5.1 | 已实现-未验证（FindBarController::refreshSnapshot 在终端输出事件后基于当前 buffer 快照重算；缓冲淘汰/清屏后位置更新依赖快照重建，真实 xterm 行为未做 UI 自动化验证） |
+| RT-08-07 | 仅当匹配在视口外时滚动到该匹配 | UI | 193–200 | — | 已实现-未验证（scrollToMatch 仅当匹配行不在 viewportY..viewportY+rows 时才 scrollToLine） |
+| RT-08-08 | macOS ⌘F / Windows+Linux Ctrl+F | UI/CP | 193–200 | §5.3 | 已实现-已验证（handleTerminalKey 判定 ⌘F/Ctrl+F；findUI 单测覆盖两种修饰键与拒绝普通 f/keyup） |
+| RT-08-09 | Enter 下一项，Shift+Enter 上一项，Escape 关闭查找栏 | UI/CP | 193–200 | §5.3 | 已实现-未验证（查找栏输入框 Enter→下一项、Shift+Enter→上一项、Escape→关闭；findBar.ts 事件绑定） |
+| RT-08-10 | 每会话独立保存查询与大小写选项；关闭栏清高亮/计数但保留查询选项 | U/I | 201–205 | §5.2 | 已实现-已验证（每子标签独立 FindBarController；close() 清高亮/计数但保留 query/caseSensitive 并用新 generation；单测断言选项保留） |
+| RT-08-11 | 查找栏位于终端右上，不遮挡输出，窄窗口适配 | UI | 193–200 | — | 已实现-未验证（查找栏 CSS 绝对定位于终端右上，right:1rem 且窄窗口下仍可见；窄窗口适配未做自动化验证） |
+| RT-08-12 | 打开查找栏聚焦并选中已有查询 | UI/A | 193–200 | §5.3 | 已实现-未验证（show() 聚焦并 select() 输入框，保留已有查询） |
+| RT-08-13 | Tab 顺序：输入框→上一项→下一项→关闭；不误入终端输入 | UI/A | 193–200 | §5.3 | 已实现-未验证（DOM 顺序 input→case→prev→next→close，符合 Tab 顺序；findUI 测试记录契约） |
+| RT-08-14 | 无匹配时 Enter/Shift+Enter 不改滚动位置并播报"未找到" | UI/A | 193–200 | §5.3 | 已实现-已验证（navigate(-1) 不改滚动位置并播报未找到；单测断言无匹配导航返回 -1） |
+| RT-08-15 | 屏幕阅读器语义与必要状态播报，避免逐项播报 | A | 51,193–200 | §5.3 | 已实现-未验证（查找栏 role=search/aria-label，计数区 role=status aria-live=polite，状态播报走 onAnnounce；真实屏幕阅读器人工验收未做） |
+| RT-08-16 | 可见键盘焦点、系统高对比度、系统缩放 | A | 51 | §5.3 | 已实现-未验证（CSS :focus-visible 可见焦点 + prefers-color-scheme 深浅色；系统高对比度/缩放依赖平台，未做人工验收） |
+| RT-08-17 | 每会话独立查找任务/查询状态/结果 | U/I | 201–205 | §5.2 | 已实现-已验证（每会话独立 FindTaskRunner + FindBarController；单测断言不同 runner 互不干扰） |
+| RT-08-18 | 查询变更立即使旧任务失效并尽快取消，不阻塞新查询或终端交互 | U/ST | 201–205 | §5.2 | 已实现-已验证（FindTaskRunner::begin 递增 generation 使旧任务失效；isCancelled 谓词在取消后立即返回 true；单测覆盖） |
+| RT-08-19 | 终端输入/接收/渲染优先；查找分批处理并主动让出 | ST | 201–205 | §5.2 | 已实现-未验证（runFindTask 每 256 行 yieldToTerminal()（setTimeout 0）让出，优先终端输入/渲染；真实阻塞行为未做压力测试） |
+| RT-08-20 | 过期任务不得覆盖最新查询结果 | U | 201–205 | §5.2 | 已实现-已验证（FindTaskRunner::submit 只接受当前 generation 结果，过期结果返回 null；单测断言过期结果不提交） |
+| RT-08-21 | 异常任务隔离并停止结果更新，其他会话继续 | I | 201–205 | §5.2 | 已实现-已验证（runFindTask 捕获异常返回 state:error 不抛出；单测断言异常隔离） |
+| RT-08-22 | 超预算显示"搜索中"；长行资源内完整搜索；未完成明确标记不误报未找到 | U/ST | 193–200 | §5.1 | 已实现-已验证（超预算 truncated=true 且 state:incomplete，statusText 显示搜索中（结果不完整）不误报未找到；单测覆盖） |
+| RT-08-23 | 固定数据集/步骤，记录三平台基准；覆盖缓冲区规模/长行/持续输出；重复测量中位数与高分位 | ST/CP | 201–205 | §5.4 | 进行中（findEngine.test.ts/findUI.test.ts 共 26 项纯逻辑测试可固定复跑；三平台性能基准与中位数/高分位未记录） |
+| RT-08-24 | 每次相关代码改动运行全部查找单元测试和三平台核心查找回归 | ST/CP | 201–205 | §5.4 | 进行中（每次相关改动均运行全部查找单测；Windows/Linux 核心查找回归在 CI static job 跑前端测试覆盖逻辑，但三平台 UI 回归未做） |
+| RT-08-25 | 修复后重跑失败用例、相关回归、三平台核心冒烟 | ST/CP | 201–205 | §5.4 | 未实现（尚未出现查找回归失败，修复后重跑机制待启用） |
+| RT-08-26 | 查找正确性/终端响应/资源上限退化阻断发布 | 门禁 | 201–205 | §11 | 进行中（查找单测与 CI 门禁已覆盖正确性；资源上限退化检测阈值需 Q-10/ADR-007 确认后设定） |
 
 ### PRD §9 剪贴板、主题与无障碍
 
@@ -305,6 +305,7 @@
 | 2026-12-21 | verifier8 复验整改（4 项低危）：传输层 probe 缺失 Trusted 观察即拒绝（不再 None 放行）；`disconnect` 队列满时同步终结会话（用户关闭不被吞）；前端连接成功后立即清除暂存认证材料、指纹确认后重试取走即清；标签模型加终态守卫（disconnected/failed 不可回退，重连只能新建子标签） | 独立复验 PASS-WITH-ISSUES 的整改 | adapters/ssh/manager.rs、pages/terminal/terminalPage.ts、stores/terminalTabs.ts、tests/terminalTabs.test.ts | 前端新增 3 项守卫测试（39 项通过）；Rust 218 通过 / 0 失败 / 1 ignored 不变；clippy 干净 |
 | 2026-12-21 | 发布前置风险收口：间接依赖许可证初步审计（`docs/LICENSE_AUDIT.md`：527 包 0 阻断 / 13 组合许可复核，RT-15-01/02 推进）；CI 工具链固定 1.100.1（Q-09 大部分确认）；前端 colors256 改为显式能力常量（RT-07-08） | 上轮报告风险项 2/4 的解决 | docs/LICENSE_AUDIT.md、.github/workflows/ci.yml、OPEN_QUESTIONS、pages/terminal/terminalPage.ts | 无测试数量变化（前端 39 / Rust 218 不变，构建实测通过） |
 | 2026-12-22 | 首次全绿 CI 实测（run 50957457645）：三平台构建 + 四格式安装包实测通过并上传产物（DMG arm64 5,588,670 / x64 5,997,398、MSI 6,156,288、DEB 7,321,802、RPM 7,328,934 bytes）；CI 修复 6 项（Linux 系统依赖、空格路径、Windows agent 平台分支、artifact 上传路径、Intel runner、工具链固定）；RT-HARD-04~08 状态更新 | 首次 CI 触发的实测与整改；阶段 1 完成条件补齐 | .github/workflows/ci.yml、adapters/ssh/manager.rs（Windows agent）、docs/BUILD_BASELINE.md、README.md | 无单测数量变化（Rust 218 / 前端 39）；CI 全 job success |
+| 2026-12-22 | 阶段 6 终端查找实现：stores/findEngine.ts（字面匹配/大小写/导航/计数/状态）、stores/findTask.ts（generation 取消/分批让出/预算/异常隔离）、pages/terminal/findBar.ts（xterm 高亮/⌘F-Ctrl+F/Enter-Shift+Enter-Escape/Tab 顺序/语义播报），RT-08-01~26 状态更新；ADR-002 修订记录查找引擎放前端的偏差理由 | ROADMAP 阶段 6 交付（发布重点门禁 RT-08-*）；ADR-002 偏差需留痕 | src/stores/findEngine.ts、findTask.ts、src/pages/terminal/findBar.ts、terminalPage.ts、styles.css、tests/findEngine.test.ts、findUI.test.ts、docs/ADR/ADR-002 | 新增 29 项查找测试（findEngine 19 + findUI 10）；前端全量 68 项通过；Rust 218 不变 |
 
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。
 

@@ -35,3 +35,23 @@
 - xterm.js 具体版本与 addon 集合；前端技术栈（ADR-003）。
 - 缓冲区/行长/渲染批次/查找预算的具体数值（ADR-007）。
 - Windows ConPTY 与 macOS/Linux PTY 的三平台行为差异测试。
+
+## 修订说明（2026-12-22）：查找引擎实现位置
+
+ADR-002 原设计"查找引擎在 Rust 侧维护 generation/token"。阶段 6 实际实现
+将查找引擎放在**前端**（`src/stores/findEngine.ts`、`findTask.ts`、
+`src/pages/terminal/findBar.ts`），原因：
+
+- xterm.js 6 持有真实 scrollback 缓冲（`buffer.normal`，含 ANSI 解析后的可见
+  文本），Rust 侧没有也不应维护第二个完整缓冲副本（内存翻倍、同步复杂、且
+  xterm 的 Unicode/换行/回滚语义无法简单复制）；
+- 查找只针对"当前会话当前可用 scrollback"（RT-08-01），与 xterm 缓冲同源
+  最直接；
+- ADR-002 的**核心安全/并发规则全部保留**：generation/token 递增取消
+  （RT-08-18）、过期结果丢弃（RT-08-20）、分批处理 + setTimeout 让出
+  （RT-08-19）、异常隔离（RT-08-21）、每会话独立实例（RT-08-17）、超预算
+  标记 incomplete 不误报未找到（RT-08-22）。
+
+影响：查找任务与终端渲染同一 WebView 线程，让出策略保证不长时间阻塞；
+三平台性能基准（RT-08-23）仍待记录。后续若渲染切换到非 DOM 缓冲，需新增
+ADR 修订本并复跑全部查找单测。
