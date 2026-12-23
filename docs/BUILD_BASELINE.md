@@ -21,7 +21,7 @@
 | --- | --- |
 | `pnpm install`（Harness Node/pnpm，生成真实 `pnpm-lock.yaml`） | 成功，43 个包安装，锁文件 33 KB → 后随依赖调整更新 |
 | `pnpm install --frozen-lockfile` | 成功（Already up to date），锁文件一致 |
-| `pnpm build`（`tsc --noEmit && vite build`） | 成功；产物 `dist/index.html`(0.67 kB)、`dist/assets/index-*.css`(~10 kB)、`dist/assets/index-*.js`(~380 kB，含 xterm.js/终端查找/输出防护/SFTP 页面) |
+| `pnpm build`（`tsc --noEmit && vite build`） | 成功；产物 `dist/index.html`(0.67 kB)、`dist/assets/index-*.css`(~12.5 kB)、`dist/assets/index-*.js`(~380 kB，含 xterm.js/终端查找/输出防护/SFTP 页面) |
 | `pnpm test`（Vitest） | 成功：1 个测试文件，3 个测试全部通过 |
 | `python3 -m unittest discover -s scripts/tests -v` | 成功：9 个包体门禁单测全部通过 |
 | `cargo build --release --features custom-protocol` | 成功；release 二进制 9,972,768 bytes |
@@ -108,7 +108,7 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 
 ## 5. 前端产物体积（实际）
 
-- `dist` 产物现值：`index.html` 0.67 kB、CSS ~10 kB、JS ~380 kB（gzip ~98 kB，含 xterm.js、终端查找、输出防护与 SFTP 页面；随功能迭代增长，以 CI 实测为准）。
+- `dist` 产物现值：`index.html` 0.67 kB、CSS ~12.5 kB、JS ~380 kB（gzip ~98 kB，含 xterm.js、终端查找、输出防护与 SFTP 页面；随功能迭代增长，以 CI 实测为准）。
 - 前端产物体积小不代表安装包满足 50 MB 门禁；**DMG 已实测并通过门禁（阶段 1 产物 2,922,745 bytes；2026-12-21 含主机列表页的重建产物 3,666,027 bytes，见 §2，本机未签名）**。MSI/DEB/RPM 未测量。
 
 ## 6. 三平台覆盖记录

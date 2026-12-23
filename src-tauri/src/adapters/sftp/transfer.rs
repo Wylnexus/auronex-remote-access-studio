@@ -373,6 +373,7 @@ fn finalize(manager: &Arc<SftpManager>, task_id: &str, status: SftpTaskStatus) -
 mod tests {
     use super::*;
     use crate::domain::sftp_queue::{SftpTaskKind, SftpTaskQueue};
+    use crate::storage::Database;
 
     #[test]
     fn cancel_token_is_atomic() {
@@ -428,11 +429,16 @@ mod tests {
         }
     }
 
-    #[test]
-    fn cancelled_task_finish_is_idempotent() {
-        // finalize 对已取消任务保持 Cancelled（幂等），不产生 InvalidTransition。
-        let mut queue = SftpTaskQueue::new();
-        let id = queue
+    #[tokio::test]
+    async fn finalize_keeps_cancelled_status_idempotently() {
+        // 直接调用 finalize：已取消任务保持 Cancelled（幂等），
+        // 不返回 InvalidTransition、不把终态覆盖为 Completed（RT-10-18）。
+        let db = Arc::new(Database::open_in_memory().expect("db"));
+        let manager = Arc::new(SftpManager::new(db));
+        let id = manager
+            .queue
+            .lock()
+            .unwrap()
             .enqueue(
                 "h-1",
                 SftpTaskKind::Upload,
@@ -440,11 +446,42 @@ mod tests {
                 Some("/l".to_string()),
                 None,
             )
-            .unwrap();
-        queue.cancel(&id).expect("cancel queued");
-        assert_eq!(queue.get(&id).unwrap().status, SftpTaskStatus::Cancelled);
-        // 模拟 worker 用 Completed 写回：finalize 需要 manager，这里断言
-        // 队列层 finish 会拒绝，这正是 finalize 要绕过的场景。
-        assert!(queue.finish(&id, SftpTaskStatus::Completed).is_err());
+            .expect("enqueue");
+        manager.cancel_task(&id).expect("cancel queued");
+        assert_eq!(
+            manager.queue.lock().unwrap().get(&id).unwrap().status,
+            SftpTaskStatus::Cancelled
+        );
+        // 即使 worker 认为传输已完成，也不能覆盖用户取消。
+        assert_eq!(
+            finalize(&manager, &id, SftpTaskStatus::Completed),
+            SftpTaskStatus::Cancelled
+        );
+        assert_eq!(
+            manager.queue.lock().unwrap().get(&id).unwrap().status,
+            SftpTaskStatus::Cancelled
+        );
+        // 正常未取消任务可正常写回终态。
+        let id2 = manager
+            .queue
+            .lock()
+            .unwrap()
+            .enqueue(
+                "h-1",
+                SftpTaskKind::Download,
+                "/r",
+                Some("/l".to_string()),
+                None,
+            )
+            .expect("enqueue");
+        manager.queue.lock().unwrap().start(&id2).expect("start");
+        assert_eq!(
+            finalize(&manager, &id2, SftpTaskStatus::Completed),
+            SftpTaskStatus::Completed
+        );
+        assert_eq!(
+            manager.queue.lock().unwrap().get(&id2).unwrap().status,
+            SftpTaskStatus::Completed
+        );
     }
 }
