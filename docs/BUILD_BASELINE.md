@@ -143,19 +143,20 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 
 | 命令 | 结果 |
 | --- | --- |
-| `cargo test --manifest-path src-tauri/Cargo.toml` | 退出码 0；**416 passed / 0 failed / 1 ignored**（ignored 为既有 Keychain 真实交互测试；含复验整改新增 1 项恢复部分删除测试） |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | 退出码 0；**419 passed / 0 failed / 1 ignored**（ignored 为既有 Keychain 真实交互测试；含两轮复验整改新增测试） |
 | `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings` | 退出码 0（无警告） |
 | `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` | 退出码 0 |
-| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 退出码 0；**12 文件 / 339 tests passed / 0 failed** |
-| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 退出码 0；`dist/index.html` 0.69 kB、CSS **35.35 kB**（gzip 8.39 kB）、JS **441.52 kB**（gzip 117.26 kB） |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 退出码 0；**12 文件 / 340 tests passed / 0 failed** |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 退出码 0；`dist/index.html` 0.69 kB、CSS **35.35 kB**（gzip 8.39 kB）、JS **445.63 kB**（gzip 118.34 kB）（`9b4fde2` 时为 441.52 kB；复验整改后增长） |
 | `git diff --check` | 退出码 0（无空白错误） |
 | GitHub Actions CI（[run 51251525357](https://github.com/Wylnexus/auronex-remote-access-studio/actions/runs/51251525357)，commit `9b4fde2`） | **completed / success**：`Static checks (all platforms)` + 5 个构建 job（macOS aarch64/x86_64、Windows MSVC、Linux DEB/RPM）全部 success；四种安装包体积门禁在 CI 内 PASS（具体字节数本阶段未重新逐项记录；此前 run 50957457645 基线见 §2.1） |
+| GitHub Actions CI（[run 51262693700](https://github.com/Wylnexus/auronex-remote-access-studio/actions/runs/51262693700)，commit `67f9fa3`，第一轮复验整改后） | **completed / success**：`Static checks` + 5 个构建 job 全部 success；包体门禁在 CI 内 PASS。此前 `7383467` 的 run 51256971304 因 `macos-latest` runner 基础设施取消（无步骤执行）记为 failure，重跑后的 `67f9fa3` 全绿；最终 R1–R9 整改提交的 CI run 在推送后由 Lead 确认并记录于最终汇报 |
 | `curl -sS -o /tmp/gh_release.json -w "HTTP %{http_code}" --max-time 15 https://api.github.com/repos/Wylnexus/auronex-remote-access-studio/releases/latest` | HTTP **403**（响应为 GitHub 未认证 API 限流：`API rate limit exceeded for <共享出口 IP>`）；`.../repos/Wylnexus/auronex-remote-access-studio` HTTP 200。**仅证明 API 可达与限流分支的真实响应**；因共享出口 IP 被限流，未验证线上 200/404 响应体，更新检查的 200/404 路径由 mock 单测覆盖 |
 
-测试构成（阶段 9 新增 159 项 Rust 单测，基线 257 → 416；前端新增 252 项，基线 87 → 339）：
+测试构成（阶段 9 新增 162 项 Rust 单测，基线 257 → 419；前端新增 253 项，基线 87 → 340）：
 
-- Rust 新增/扩展（158 项初始 + 1 项整改）：`commands::app_commands` 28、`telemetry::log_store` 25、`platform::preflight` 19、`storage::recovery` 20（含部分删除 1 项）、`telemetry::exit_marker` 15、`storage::database` +6（总 13）、`adapters::sftp::inflight` 12、`security::url_policy` 12、`storage::error` +3（总 8）、`sftp_commands` +5（总 9）、`platform::browser` 4、`ssh_commands` +4（总 9）、`telemetry::startup` 2、`app::runtime` 2、`sftp::transfer` +2（总 6）、`host_commands` +0（总 3）。
-- 前端新增：`updateCheck.test.ts` 158、`helpContent.test.ts` 30、`stage9Ui.test.ts` 26（含完整性文案与帮助页检查入口 2 项）、`theme.test.ts` 19、`clipboardPolicy.test.ts` 14、`security_config.test.ts` 9（原 4 项扩展）。
+- Rust 新增/扩展（158 项初始 + 1 项第一轮整改 + 3 项第二轮整改）：`commands::app_commands` 30（含损坏库备份拒绝/文件级恢复/失败挂回/部分删除 4 项）、`telemetry::log_store` 25、`platform::preflight` 19、`storage::recovery` 21（含部分删除/不可读目录 2 项）、`telemetry::exit_marker` 15、`storage::database` +6（总 13）、`adapters::sftp::inflight` 12、`security::url_policy` 12、`storage::error` +3（总 8）、`sftp_commands` +5（总 9）、`platform::browser` 4、`ssh_commands` +4（总 9）、`telemetry::startup` 2、`app::runtime` 2、`sftp::transfer` +2（总 6）、`host_commands` +0（总 3）。
+- 前端新增：`updateCheck.test.ts` 158、`helpContent.test.ts` 30、`stage9Ui.test.ts` 27（含完整性文案、帮助页检查入口与整改契约 3 项）、`theme.test.ts` 19、`clipboardPolicy.test.ts` 14、`security_config.test.ts` 9（原 4 项扩展）。
 
 ### 8.2 阶段 9 需求/实现对应（详见 REQUIREMENTS_TRACEABILITY）
 
@@ -208,4 +209,22 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | L11 | BUILD_BASELINE 模块明细算错 | 已更正为 158+1 项明细（见 §8.1）；`host_commands` 无新增测试、`transfer` +2 已列出 |
 | L12 | `aria-current` 未接线、`sftp_upload/download` 无 DB 守卫、`local_log.rs` 残留 TODO、备份同秒覆盖等 | 已接线 `aria-current`；`sftp_upload`/`sftp_download` 增加 `require_db` 守卫（恢复模式不写 journal）；`local_log.rs` TODO 更新为阶段 9 落点说明；同秒备份同名覆盖未改（低概率、无数据丢失风险，留待后续以毫秒/序号命名） |
 
-整改后门禁（2026-12-23，工作区）：`cargo test` 416 passed / 0 failed / 1 ignored；`cargo fmt --check` 0；`cargo clippy --all-targets -- -D warnings` 0；`pnpm test` 339 passed / 12 文件；`pnpm build` 通过（JS 445.46 kB / gzip 118.31 kB，CSS 35.35 kB）；`git diff --check` 0。
+第一轮整改后门禁（2026-12-23）：`cargo test` 416 passed / 0 failed / 1 ignored；`cargo fmt --check` 0；`cargo clippy --all-targets -- -D warnings` 0；`pnpm test` 339 passed / 12 文件；`pnpm build` 通过（JS 445.46 kB / gzip 118.31 kB，CSS 35.35 kB）；`git diff --check` 0。
+
+### 8.6 第二轮复验整改（R1–R9，2026-12-23）
+
+第二次独立复验结论：**PASS-WITH-ISSUES（不阻断阶段 9）**——M1/M2/M3 与 L1–L12 主体成立；剩余 1 项中危残余 R1（部分删除/恢复提示在页面切换时被丢弃，文档"UI 如实显示"与实现不符）及低危 R2–R9。已整改：
+
+| 编号 | 问题 | 整改 |
+| --- | --- | --- |
+| R1 | `onDataChanged → reloadAll → showHostList` 替换页面，删除/恢复结果提示只存在数毫秒，用户看不到"部分删除" | 帮助页删除/备份恢复成功、恢复面板 `notifyRecovered` 均调用跨页面保留的 `showToast(message, kind, 9000)`（部分删除用 `error` 样式），toast 挂在 `document.body` 不随页面替换消失；`stage9Ui` 增加契约断言（R1） |
+| R2 | 日志/备份目录本身不可读（`read_dir` 失败）被静默当作无文件，`incomplete` 漏报 | `delete_app_data` 区分 `NotFound`（视为无文件）与其它错误（`incomplete=true`）；`entries` 单项错误也置 `incomplete`；新增 `delete_app_data_reports_partial_when_directory_is_unreadable`（chmod 000 目录，日志保留、DB 仍删除、`incomplete=true`） |
+| R3 | M1 新恢复路径无自动化测试；回滚失败且原库缺失时可能新建空库并标可用；切换窗口状态不一致 | 新增测试：`corrupt_but_openable_db_refuses_backup_and_recovers_via_preserved_original`（数据页损坏可打开库→检查 corrupt→备份被拒→有效备份走文件级恢复→原字节保留在 `*.pre-restore-*`→新库完整）与 `failed_file_level_restore_reattaches_original_corrupt_db_and_reports_error`（无效备份→不触碰原库/不产生副本→原库挂回可用）；进入文件级恢复前先 `mark_db_available(false, database_integrity_failed)`；Err 分支仅当 `db_path` 存在才 `reopen_at`，否则保持占位库并标记不可用（`restore_switch_failed`）；`reopen_placeholder` 失败恢复原可用标记 |
+| R4 | `RecoveryError::message()` 缺 `database_integrity_failed` 映射 | 补充"数据库完整性检查未通过，操作已取消（原文件保留）" |
+| R5 | 恢复 modal 文案、帮助页日志入口说明、app.ts 注释、RT-11-11/RT-11-16 证据、BUILD_BASELINE 体积混用 | 已同步：`RESTORE_CONFIRM_TEXT` 含"完整性检查失败时同样保留 pre-restore 副本"；帮助页日志入口说明含"恢复提示"；`app.ts` 注释改为"上次退出时（异常退出或正常退出时仍在队列/传输中）"；RT-11-11/RT-11-16 更新；BUILD_BASELINE 构建体积统一为最终值并注明 `9b4fde2` 历史值 |
+| R6 | 重复点击导航不 dispose 旧 HelpPage，旧异步回调可能写新页面 | `showHelp()` 创建新页面前先 `helpPage?.dispose(); helpPage = null`；`showHostList`/`disposePageViews` 已有释放；SFTP 页面同样释放 |
+| R7 | `aria-current` 标记不精确（阻断页标 hosts、恢复页保留旧标记） | 环境阻断页、数据库不可用占位页调用 `setNavCurrent(null)`；主机/帮助页分别标 `hosts`/`help` |
+| R8 | 侧车删除顺序：`-shm` 失败后仍可能删除 `-wal` 再保留主库 | 任一侧车删除失败即 `break` 并保留主库，避免主库与侧车不一致 |
+| R9 | 新 UI 分支缺自动化断言 | `stage9Ui` 新增"复验整改契约"测试：toast 调用、`aria-current`、`sftpPage.dispose`、移除 `currentView`、`hasSelection()` 空白选区保护、`resizeObserver?.disconnect()`；R2/R3 新增 Rust 行为测试 |
+
+第二轮整改后门禁（2026-12-23，工作区）：`cargo test` **419 passed / 0 failed / 1 ignored**（+3：恢复模式损坏库 2 项 + 不可读目录 1 项）；`cargo fmt --check` 0；`cargo clippy --all-targets -- -D warnings` 0；`pnpm test` **340 passed / 12 文件**（+1 契约测试）；`pnpm build` 通过（JS 445.63 kB / gzip 118.34 kB，CSS 35.35 kB）；`git diff --check` 0。

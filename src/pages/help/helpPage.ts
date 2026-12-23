@@ -48,6 +48,7 @@ import {
   errorCodeOf,
   formatBytes,
   openModal,
+  showToast,
   type ModalHandle,
 } from "../recovery/ui";
 
@@ -60,7 +61,7 @@ export const DELETE_DATA_FINAL_CONFIRM =
 
 /** 从备份恢复前的确认说明（原数据库保留为 pre-restore 副本）。 */
 export const RESTORE_CONFIRM_TEXT =
-  "恢复将用所选备份覆盖主机与分组配置；数据库不可用时原数据库文件会先保留为 pre-restore 副本，数据库可用时以事务恢复（失败自动回滚，不替换文件）。";
+  "恢复将用所选备份覆盖主机与分组配置；数据库不可用或完整性检查失败时，原数据库文件会先保留为 pre-restore 副本；数据库可用且完整时以事务恢复（失败自动回滚，不替换文件）。";
 
 export const OFFICIAL_REPO_URL_FALLBACK =
   "https://github.com/Wylnexus/auronex-remote-access-studio";
@@ -283,7 +284,7 @@ export class HelpPage {
             <p id="help-delete-status" class="help-status" role="status" aria-live="polite"></p>
           </div>
 
-          <p class="help-note">错误日志查看入口仅在出现错误或异常退出提示时提供；本页不提供日志面板。</p>
+          <p class="help-note">错误日志查看入口仅在出现错误、异常退出或恢复提示时提供；本页不提供日志面板。</p>
         </section>
       </section>`;
   }
@@ -639,6 +640,8 @@ export class HelpPage {
                 : "；原数据库文件未被覆盖";
               const message = `已从备份恢复（恢复主机 ${outcome.restoredHosts} 台${preserved}），正在重新加载…`;
               this.setBackupStatus(message);
+              // 页面随后会切换回主机列表：用跨页面保留的 toast 确保用户看到恢复结果。
+              showToast(message, "info", 9000);
               try {
                 await this.deps.onDataChanged();
               } catch {
@@ -768,9 +771,11 @@ export class HelpPage {
     try {
       const result = await deleteLocalData(DELETE_DATA_PHRASE);
       if (this.disposed) return;
-      this.setDeleteStatus(
-        `${describeDeleteResult(result)}私钥文件、SSH config、远端数据与 OS 凭据未被删除；OS 凭据需在系统凭据管理器中单独删除。`,
-      );
+      const message = `${describeDeleteResult(result)}私钥文件、SSH config、远端数据与 OS 凭据未被删除；OS 凭据需在系统凭据管理器中单独删除。`;
+      this.setDeleteStatus(message);
+      // 删除后界面会重新加载并回到主机列表：用跨页面保留的 toast 展示
+      // "部分删除/已删除"结果，避免用户看不到 incomplete 警告（复验 R1）。
+      showToast(message, result.incomplete ? "error" : "info", 9000);
       input.value = "";
       button.disabled = true;
       // 刷新保留清单与备份列表（数据库已重建为空库，备份与日志已删除）。

@@ -368,6 +368,26 @@ describe("阶段 9 UI 源码契约（静态检查）", () => {
     expect(errorBody).toContain("bar.replaceChildren(text, createLogLinkButton())");
   });
 
+  it("复验整改契约：跨页面结果提示、导航状态、资源释放与空白选区保护（R1/R6/R7/R9）", () => {
+    const help = read("src/pages/help/helpPage.ts");
+    // R1：删除/恢复结果在页面切回主机列表后仍可见（跨页面 toast）。
+    expect(help).toContain('showToast(message, result.incomplete ? "error" : "info", 9000)');
+    expect(help).toContain('showToast(message, "info", 9000)');
+    const panel = read("src/pages/recovery/recoveryPanel.ts");
+    expect(panel).toContain('showToast(message, "info", 9000)');
+    // R7/R6：aria-current 接线、切换页面前释放旧页/SFTP 页面。
+    const main = read("src/main.ts");
+    expect(main).toContain("setNavCurrent");
+    expect(main).toContain('setAttribute("aria-current", "page")');
+    expect(main).toContain("sftpPage?.dispose()");
+    expect(main).not.toContain("currentView");
+    // L7：存在选区但读取为空时提示并消费按键，不误发 ^C；L2：ResizeObserver 断开。
+    const terminal = read("src/pages/terminal/terminalPage.ts");
+    expect(terminal).toContain("terminal.hasSelection()");
+    expect(terminal).toContain("所选内容为空或仅含空白，未复制");
+    expect(terminal).toContain("resizeObserver?.disconnect()");
+  });
+
   it("样式包含主题变量、焦点可见、减少动效、高对比度与窄屏规则", () => {
     const css = read("src/styles.css");
     expect(css).toContain(":root {");

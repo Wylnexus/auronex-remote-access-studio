@@ -152,7 +152,8 @@ function renderRecoveryOnly(): void {
 
 function showBlocked(): void {
   disposePageViews();
-  setNavCurrent("hosts");
+  // 环境阻断页不属于主机/帮助任一导航项：清除当前页标记。
+  setNavCurrent(null);
   renderEnvironmentBlocked();
 }
 
@@ -164,6 +165,7 @@ function showHostList(): void {
   }
   if (!startup.db.available) {
     disposePageViews();
+    setNavCurrent(null);
     renderRecoveryOnly();
     return;
   }
@@ -194,6 +196,8 @@ function showHelp(): void {
   sftpPage?.dispose();
   sftpPage = null;
   hostListPage = null;
+  helpPage?.dispose();
+  helpPage = null;
   pageRoot.innerHTML = "";
   setNavCurrent("help");
   helpPage = new HelpPage(pageRoot, {
@@ -267,6 +271,7 @@ async function reloadAll(): Promise<void> {
   }
   if (!startup.db.available) {
     disposePageViews();
+    setNavCurrent(null);
     renderRecoveryOnly();
     return;
   }

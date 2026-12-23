@@ -490,55 +490,72 @@ pub fn delete_app_data(db: &Database, data_dir: &Path) -> Result<DeleteReport, R
     let mut incomplete = false;
 
     // 1) 本地日志：仅 logs/auronex.log*（普通文件）。
+    // 目录不存在视为无日志；目录不可读（权限等）视为部分失败，不能静默当作成功。
     let mut removed_logs = false;
-    if let Ok(entries) = fs::read_dir(data_dir.join("logs")) {
-        for entry in entries.flatten() {
-            let file_name = entry.file_name();
-            let Some(name) = file_name.to_str() else {
-                continue;
-            };
-            if !(name == LOG_FILE_NAME || name.starts_with("auronex.log.")) {
-                continue;
-            }
-            if !entry
-                .file_type()
-                .map(|kind| kind.is_file())
-                .unwrap_or(false)
-            {
-                continue;
-            }
-            match remove_if_exists(&entry.path()) {
-                Ok(true) => removed_logs = true,
-                Ok(false) => {}
-                Err(_) => incomplete = true,
+    match fs::read_dir(data_dir.join("logs")) {
+        Ok(entries) => {
+            for entry in entries {
+                let Ok(entry) = entry else {
+                    incomplete = true;
+                    continue;
+                };
+                let file_name = entry.file_name();
+                let Some(name) = file_name.to_str() else {
+                    continue;
+                };
+                if !(name == LOG_FILE_NAME || name.starts_with("auronex.log.")) {
+                    continue;
+                }
+                if !entry
+                    .file_type()
+                    .map(|kind| kind.is_file())
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                match remove_if_exists(&entry.path()) {
+                    Ok(true) => removed_logs = true,
+                    Ok(false) => {}
+                    Err(_) => incomplete = true,
+                }
             }
         }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => incomplete = true,
     }
 
     // 2) 备份：仅 backups/*.json（普通文件）。
     let mut removed_backups = false;
-    if let Ok(entries) = fs::read_dir(data_dir.join("backups")) {
-        for entry in entries.flatten() {
-            let file_name = entry.file_name();
-            let Some(name) = file_name.to_str() else {
-                continue;
-            };
-            if !name.ends_with(".json") {
-                continue;
-            }
-            if !entry
-                .file_type()
-                .map(|kind| kind.is_file())
-                .unwrap_or(false)
-            {
-                continue;
-            }
-            match remove_if_exists(&entry.path()) {
-                Ok(true) => removed_backups = true,
-                Ok(false) => {}
-                Err(_) => incomplete = true,
+    match fs::read_dir(data_dir.join("backups")) {
+        Ok(entries) => {
+            for entry in entries {
+                let Ok(entry) = entry else {
+                    incomplete = true;
+                    continue;
+                };
+                let file_name = entry.file_name();
+                let Some(name) = file_name.to_str() else {
+                    continue;
+                };
+                if !name.ends_with(".json") {
+                    continue;
+                }
+                if !entry
+                    .file_type()
+                    .map(|kind| kind.is_file())
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                match remove_if_exists(&entry.path()) {
+                    Ok(true) => removed_backups = true,
+                    Ok(false) => {}
+                    Err(_) => incomplete = true,
+                }
             }
         }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => incomplete = true,
     }
 
     // 3) 未完成 SFTP 传输记录。
@@ -556,8 +573,11 @@ pub fn delete_app_data(db: &Database, data_dir: &Path) -> Result<DeleteReport, R
         match remove_if_exists(&append_suffix(&data_dir.join(DB_FILE_NAME), suffix)) {
             Ok(_) => {}
             Err(_) => {
+                // 任一侧车删除失败即停止后续侧车删除并保留主库：避免"删掉 WAL
+                // 却保留主库"造成主库与侧车不一致（数据可能丢失）。
                 sidecars_ok = false;
                 incomplete = true;
+                break;
             }
         }
     }
@@ -616,6 +636,7 @@ impl RecoveryError {
             "restore_preserve_failed" => "无法保留原数据库文件，恢复已取消",
             "restore_switch_failed" => "切换数据库文件失败，已保留原文件",
             "restore_failed" => "从备份恢复失败，原数据库未改动",
+            "database_integrity_failed" => "数据库完整性检查未通过，操作已取消（原文件保留）",
             "delete_prepare_failed" => "无法释放数据库文件，删除未执行",
             "delete_failed" => "删除本地数据失败",
             _ => "本地数据操作失败",
@@ -1632,6 +1653,45 @@ mod tests {
         );
         assert!(report.deleted.contains(&"未完成传输记录".to_string()));
         assert!(!report.deleted.contains(&"本地日志".to_string()));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_app_data_reports_partial_when_directory_is_unreadable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("delete-unreadable-dir");
+        let db_path = dir.join(DB_FILE_NAME);
+        let db = Database::open(&db_path).expect("open db");
+        HostRepository::new(&db)
+            .insert(&host("h-1", "box", 1))
+            .expect("insert");
+        let log_dir = dir.join("logs");
+        fs::create_dir_all(&log_dir).expect("logs dir");
+        fs::write(log_dir.join(LOG_FILE_NAME), b"log\n").expect("log");
+        // 目录不可读（000）：read_dir 失败必须视为部分失败，不能静默当作"无日志"。
+        fs::set_permissions(&log_dir, fs::Permissions::from_mode(0o000)).expect("unreadable logs");
+        let report = delete_app_data(&db, &dir).expect("partial delete still reports");
+        fs::set_permissions(&log_dir, fs::Permissions::from_mode(0o755)).expect("restore perms");
+        if std::env::var("USER").as_deref() == Ok("root") {
+            let _ = fs::remove_dir_all(&dir);
+            return;
+        }
+        assert!(report.incomplete, "日志目录不可读必须标记 incomplete");
+        assert!(log_dir.join(LOG_FILE_NAME).is_file(), "日志应保留");
+        assert!(
+            !report.deleted.contains(&"本地日志".to_string()),
+            "未读取到/未删除的类别不得计入已删除: {:?}",
+            report.deleted
+        );
+        // 数据库仍按"最后删除"策略被删除（它不依赖日志目录可读）。
+        assert!(
+            report
+                .deleted
+                .contains(&"本地数据库（主机与分组）".to_string()),
+            "数据库主文件应被删除: {:?}",
+            report.deleted
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

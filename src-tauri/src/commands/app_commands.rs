@@ -272,15 +272,20 @@ fn restore_backup_for_state(
         return Err(AppCommandError::new("backup_invalid_name", error.message()));
     }
 
-    let outcome = if state.runtime.db_available() && state.db.integrity_check().is_ok() {
+    let was_available = state.runtime.db_available();
+    let outcome = if was_available && state.db.integrity_check().is_ok() {
         restore_backup_from_dir(&state.db, &paths.backup_dir, name)
     } else {
         // 恢复模式，或数据库可打开但完整性检查失败：释放句柄后走文件级恢复，
         // 先保留原文件再原子切换；失败时尽量把原库挂回，保持状态一致。
-        if state.runtime.db_available() {
+        if was_available {
             state
                 .runtime
                 .record("recovery", "restore", "database_integrity_failed");
+            // 句柄即将切到占位库：先标记不可用，避免异步命令在切换窗口读写占位库。
+            state
+                .runtime
+                .mark_db_available(false, Some("database_integrity_failed".to_string()));
         }
         match state.db.reopen_placeholder() {
             Ok(()) => {
@@ -293,19 +298,37 @@ fn restore_backup_for_state(
                 );
                 match &result {
                     Ok(_) => state.runtime.mark_db_available(true, None),
-                    Err(_) => match state.db.reopen_at(&paths.db_path) {
-                        Ok(()) => state.runtime.mark_db_available(true, None),
-                        Err(reopen_error) => {
-                            let failure = classify_open_error(&reopen_error);
-                            state
-                                .runtime
-                                .mark_db_available(false, Some(failure.as_str().to_string()));
+                    Err(_) => {
+                        // 仅当原库文件仍在时才尝试挂回；若文件已被移除/回滚失败，
+                        // 保持占位库并标记不可用，让恢复面板提示而不是新建空库冒充成功。
+                        if paths.db_path.exists() {
+                            match state.db.reopen_at(&paths.db_path) {
+                                Ok(()) => state.runtime.mark_db_available(true, None),
+                                Err(reopen_error) => {
+                                    let failure = classify_open_error(&reopen_error);
+                                    state.runtime.mark_db_available(
+                                        false,
+                                        Some(failure.as_str().to_string()),
+                                    );
+                                }
+                            }
+                        } else {
+                            state.runtime.mark_db_available(
+                                false,
+                                Some("restore_switch_failed".to_string()),
+                            );
                         }
-                    },
+                    }
                 }
                 result
             }
-            Err(_) => Err(RecoveryError::Io("restore_prepare_failed")),
+            Err(_) => {
+                // 占位切换失败时原连接仍有效；恢复此前可用标记。
+                if was_available {
+                    state.runtime.mark_db_available(true, None);
+                }
+                Err(RecoveryError::Io("restore_prepare_failed"))
+            }
         }
     };
 
@@ -1112,6 +1135,150 @@ mod tests {
             "应记录 data/deleted/ok: {log}"
         );
         assert!(!log.contains("category=test"), "旧日志应被删除: {log}");
+    }
+
+    /// 构造"可打开但数据页损坏"的状态：schema 页完好（`Database::open` 成功、
+    /// `check_compatible` 通过），仅 hosts 数据页被破坏（`integrity_check` 失败）。
+    fn corrupt_openable_state(label: &str) -> (AppState, RuntimePaths, Vec<u8>) {
+        let data_dir = unique_temp_dir(label);
+        let paths = RuntimePaths::from_data_dir(data_dir);
+        let _ = std::fs::create_dir_all(&paths.log_dir);
+        let _ = std::fs::create_dir_all(&paths.backup_dir);
+        let (root_page, page_size) = {
+            let db = Database::open(&paths.db_path).expect("open healthy db");
+            insert_host(&db, "h-old", "old");
+            let root: i64 = db
+                .conn()
+                .query_row(
+                    "SELECT rootpage FROM sqlite_master WHERE name = 'hosts'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("hosts rootpage");
+            let size: i64 = db
+                .conn()
+                .query_row("PRAGMA page_size", [], |row| row.get(0))
+                .expect("page size");
+            let _ = db.conn().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+            (root, size)
+        };
+        remove_sqlite_sidecars(&paths.db_path);
+        let mut bytes = std::fs::read(&paths.db_path).expect("read db file");
+        let offset = ((root_page - 1) * page_size) as usize;
+        let end = offset + page_size as usize;
+        assert!(
+            offset >= page_size as usize && end <= bytes.len(),
+            "unexpected page layout: root={root_page} page_size={page_size} file_len={}",
+            bytes.len()
+        );
+        for byte in &mut bytes[offset..end] {
+            *byte = 0xFF;
+        }
+        std::fs::write(&paths.db_path, &bytes).expect("write corrupt db");
+        let db =
+            Arc::new(Database::open(&paths.db_path).expect("schema-readable corrupt db opens"));
+        assert!(
+            db.integrity_check().is_err(),
+            "corrupted data page must fail integrity_check"
+        );
+        let log = LocalLog::start(paths.log_dir.clone(), LogPolicy::default());
+        let runtime = Arc::new(AppRuntime::new(
+            paths.clone(),
+            log,
+            StartupReport {
+                db_available: true,
+                ..StartupReport::default()
+            },
+        ));
+        let ssh = Arc::new(SshManager::new(Arc::clone(&db), Arc::new(NullEventSink)));
+        let sftp = Arc::new(SftpManager::new(Arc::clone(&db)));
+        let state = AppState::new(db, ssh, sftp, runtime);
+        (state, paths, bytes)
+    }
+
+    #[test]
+    fn corrupt_but_openable_db_refuses_backup_and_recovers_via_preserved_original() {
+        let (state, paths, corrupt_bytes) = corrupt_openable_state("corrupt-openable");
+        // 正常模式检查入口现在能发现"可打开但数据页损坏"。
+        assert_eq!(inspect_database_for_state(&state).integrity, "corrupt");
+        // 创建备份前做完整性检查：拒绝且不产出备份。
+        let error = create_backup_for_state(&state).expect_err("损坏库不应创建备份");
+        assert_eq!(error.code, "database_integrity_failed");
+        assert!(list_backups(&paths.backup_dir).is_empty());
+        state.runtime.log.flush();
+        assert!(log_text(&state)
+            .contains("category=backup result=failed error_code=database_integrity_failed"));
+
+        // 准备一份有效备份（来自独立的健康内存库）。
+        let healthy = Database::open_in_memory().expect("healthy in-memory db");
+        insert_host(&healthy, "h-restored", "restored");
+        let backup = create_backup(&healthy, &paths.backup_dir, SystemTime::now())
+            .expect("create valid backup");
+
+        // 恢复：可用但完整性失败 → 释放句柄 → 保留原库为 pre-restore 副本 → 文件级恢复。
+        let outcome = restore_backup_for_state(&state, &backup.name)
+            .expect("corrupt-openable db should be recoverable from backup");
+        assert_eq!(outcome.restored_hosts, 1);
+        let preserved_name = outcome.preserved_original.expect("original db preserved");
+        let preserved_path = paths.data_dir.join(&preserved_name);
+        assert!(preserved_path.is_file(), "pre-restore 副本应存在");
+        assert_eq!(
+            std::fs::read(&preserved_path).expect("read preserved"),
+            corrupt_bytes,
+            "原损坏文件字节应完整保留在 pre-restore 副本"
+        );
+        assert!(state.runtime.db_available());
+        assert_eq!(host_count(&state.db), 1);
+        assert_eq!(
+            host_name(&state.db, "h-restored").as_deref(),
+            Some("restored")
+        );
+        assert_eq!(inspect_database_for_state(&state).integrity, "ok");
+        assert_eq!(
+            paths.db_path.file_name().and_then(|n| n.to_str()),
+            Some("auronex.sqlite")
+        );
+        let _ = std::fs::remove_dir_all(&paths.data_dir);
+    }
+
+    #[test]
+    fn failed_file_level_restore_reattaches_original_corrupt_db_and_reports_error() {
+        let (state, paths, corrupt_bytes) = corrupt_openable_state("corrupt-restore-fail");
+        // 内容无效但文件名合法的备份：在触碰原文件前即被拒绝。
+        let bad_name = "auronex-backup-20990101-000000.json";
+        std::fs::write(paths.backup_dir.join(bad_name), b"{}").expect("write invalid backup");
+
+        let error = restore_backup_for_state(&state, bad_name)
+            .expect_err("invalid backup content must be rejected");
+        assert_eq!(error.code, "backup_invalid");
+        state.runtime.log.flush();
+        let log = log_text(&state);
+        assert!(
+            log.contains("category=recovery result=restore error_code=backup_invalid")
+                || log
+                    .contains("category=recovery result=restore error_code=backup_restore_failed"),
+            "log: {log}"
+        );
+
+        // 失败后：原损坏文件仍在原路径（字节未变），未产生 pre-restore 副本，状态重新可用。
+        assert_eq!(
+            std::fs::read(&paths.db_path).expect("original db still present"),
+            corrupt_bytes
+        );
+        assert!(state.runtime.db_available(), "原库可打开时应挂回并保持可用");
+        assert_eq!(inspect_database_for_state(&state).integrity, "corrupt");
+        let preserved: Vec<_> = std::fs::read_dir(&paths.data_dir)
+            .expect("read data dir")
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .contains(".pre-restore-")
+            })
+            .collect();
+        assert!(preserved.is_empty(), "校验失败不应产生 pre-restore 副本");
+        let _ = std::fs::remove_dir_all(&paths.data_dir);
     }
 
     #[test]

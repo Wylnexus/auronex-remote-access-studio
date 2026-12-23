@@ -31,6 +31,7 @@ import {
   errorCodeOf,
   formatBytes,
   openModal,
+  showToast,
   type ModalHandle,
 } from "./ui";
 
@@ -519,6 +520,9 @@ export class RecoveryPanel {
   /** 恢复成功提示 + 回调应用入口重新加载；回调失败时给出兜底文案。 */
   private async notifyRecovered(message: string): Promise<void> {
     this.announce(message);
+    // 恢复成功后应用入口会重新加载并可能替换本面板：用跨页面保留的 toast
+    // 保证用户能看到恢复成功/保留副本信息（复验 R1）。
+    showToast(message, "info", 9000);
     try {
       await this.deps.onDatabaseRecovered();
     } catch {

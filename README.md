@@ -48,7 +48,7 @@
   - 帮助/关于/外部链接：离线帮助与快捷键、指纹与 SFTP 冲突上下文提示、关于页（应用名/版本/许可证（**待确认**，见 Q-18）/官方发布页）、卸载与数据保留说明；所有外部链接先展示完整目标并确认，后端按官方 URL 白名单二次校验后交给系统浏览器（不经 shell、无内嵌浏览器）（RT-12-10/11/12、RT-11-23）。
   - 主题/剪贴板/无障碍：默认跟随系统浅/深色并可切换持久化；仅复制明确选区、无选择不复制全屏（存在选区但读取为空时提示未复制，不误发 ^C）、大选择确认；应用层不 trim/不合并选中文本（**已知限制**：上游 xterm 6 `getSelection()` 会裁剪每行行尾空白单元，已在帮助页与 BUILD_BASELINE 披露）；焦点可见、减少动效、高对比度、窄屏与语义/播报/导航 `aria-current` 改进（RT-09-01~06）。
   - 平台预检：首次运行检查 OS 版本/架构/数据目录可写/WebView；不支持的 OS/架构/不可写目录/缺失 WebView 说明原因并阻止核心连接（候选最低版本：macOS 12、Windows 10 1809、Debian 11+/Ubuntu 22.04+/RHEL 9+/Fedora 38+，待 Q-01 确认，见 ADR-006）（RT-13-01~09）。
-  - 阶段 9 门禁：Rust 全量 `cargo test` **416 通过 / 0 失败 / 1 ignored**；前端 `pnpm test` **339 通过（12 文件）**；`pnpm build` 通过；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过（见 [docs/BUILD_BASELINE.md](docs/BUILD_BASELINE.md) 阶段 9 实测记录）。独立 verifier 复验结论 PASS-WITH-ISSUES（无高危；3 项中危已整改：备份/恢复完整性检查与正常模式检查入口、正常退出未完成传输文案区分、删除部分失败如实报告；其余低危/文档项一并修正，见 BUILD_BASELINE §8.5）。
+  - 阶段 9 门禁：Rust 全量 `cargo test` **419 通过 / 0 失败 / 1 ignored**；前端 `pnpm test` **340 通过（12 文件）**；`pnpm build` 通过；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过（见 [docs/BUILD_BASELINE.md](docs/BUILD_BASELINE.md) 阶段 9 实测记录）。两轮独立 verifier 复验结论均为 PASS-WITH-ISSUES（无高危，不阻断阶段 9）：M1 备份/恢复完整性检查与正常模式检查入口、M2 正常退出未完成传输文案区分、M3 删除部分失败如实报告（含跨页面 toast 让用户看到"部分删除"）及 R1–R9 低危/测试/文档项均已整改，见 BUILD_BASELINE §8.5–§8.6。
   - **仍未确认/未执行**：Q-01 最低版本、Q-06 官方更新源（暂用项目 GitHub Releases API）、Q-13 日志上限、Q-18 应用自身许可证、Q-19 更新响应上限；真实 GUI 崩溃/恢复/更新检查/剪贴板/屏幕阅读器人工验收、Windows/Linux 平台预检实机运行、安装包卸载与签名/公证（阶段 10）均未执行。
 - 许可证：Rust 依赖树 527 包已完成初步审计（[docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md)：0 阻断 / 13 组合许可待复核）；CI 工具链已固定 1.100.1。
 - 本机 `rustc/cargo` 1.100.1 可用；系统 `node/pnpm` 仍使用 Harness 自带运行时。

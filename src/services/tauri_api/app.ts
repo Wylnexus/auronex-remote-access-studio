@@ -24,7 +24,7 @@ export interface AbnormalExitInfo {
   markerPid: number;
 }
 
-/** 异常退出时未完成的 SFTP 传输（不自动续传，不完整文件保留）。 */
+/** 上次退出时（异常退出或正常退出时仍在队列/传输中）未完成的 SFTP 传输（不自动续传，不完整文件保留）。 */
 export interface UnfinishedTransfer {
   taskId: string;
   kind: "upload" | "download" | string;
