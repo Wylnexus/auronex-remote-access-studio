@@ -11,6 +11,12 @@ use std::fmt;
 pub enum StorageError {
     /// Filesystem problem while opening or preparing the database file.
     Io(String),
+    /// The database file exists but SQLite reports it as corrupt or not a
+    /// database (`SQLITE_CORRUPT` / `SQLITE_NOTADB`). The original file is
+    /// preserved untouched and must never be silently rebuilt or overwritten
+    /// (RT-11-16, SECURITY §8). The reason is coarse and carries no path or
+    /// secret material.
+    Corrupt(String),
     /// Underlying SQLite reported an error; the message is coarse and
     /// must never embed secret material.
     Sqlite(String),
@@ -47,6 +53,9 @@ impl fmt::Display for StorageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             StorageError::Io(reason) => write!(f, "database file access failed: {reason}"),
+            StorageError::Corrupt(reason) => {
+                write!(f, "database appears corrupt: {reason}; original file preserved")
+            }
             StorageError::Sqlite(reason) => write!(f, "database error: {reason}"),
             StorageError::BusyTimeout => {
                 write!(f, "database busy: bounded wait expired, operation aborted")
@@ -78,7 +87,9 @@ impl std::error::Error for StorageError {}
 
 impl StorageError {
     /// Maps a rusqlite error onto a [`StorageError`], turning
-    /// `ErrorCode::DatabaseBusy` into [`StorageError::BusyTimeout`].
+    /// `ErrorCode::DatabaseBusy` into [`StorageError::BusyTimeout`] and
+    /// `ErrorCode::DatabaseCorrupt` / `ErrorCode::NotADatabase` into
+    /// [`StorageError::Corrupt`] (RT-11-16).
     ///
     /// With a bounded `busy_timeout` installed, SQLite only reports
     /// `SQLITE_BUSY` to callers after the busy handler expires, so this
@@ -87,11 +98,39 @@ impl StorageError {
     /// kept coarse on purpose.
     pub(crate) fn from_rusqlite(error: rusqlite::Error) -> Self {
         if let rusqlite::Error::SqliteFailure(ffi_error, _) = &error {
-            if ffi_error.code == rusqlite::ErrorCode::DatabaseBusy {
-                return StorageError::BusyTimeout;
+            match ffi_error.code {
+                rusqlite::ErrorCode::DatabaseBusy => return StorageError::BusyTimeout,
+                rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase => {
+                    return StorageError::Corrupt(coarse_reason(&error));
+                }
+                _ => {}
             }
         }
         StorageError::Sqlite(coarse_reason(&error))
+    }
+
+    /// Maps a `Connection::open` failure onto [`StorageError`].
+    ///
+    /// Most open failures are filesystem/permission problems and become
+    /// [`StorageError::Io`]. When SQLite itself reports corruption or a
+    /// non-database file, classify it as [`StorageError::Corrupt`] so the
+    /// recovery UI can follow the "preserve original file" path instead of
+    /// treating it as an I/O error. Lock contention maps to
+    /// [`StorageError::BusyTimeout`] like every other operation.
+    pub(crate) fn from_open_error(error: rusqlite::Error) -> Self {
+        if let rusqlite::Error::SqliteFailure(ffi_error, _) = &error {
+            match ffi_error.code {
+                rusqlite::ErrorCode::DatabaseBusy => return StorageError::BusyTimeout,
+                rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase => {
+                    return StorageError::Corrupt(coarse_reason(&error));
+                }
+                _ => {}
+            }
+        }
+        StorageError::Io(format!(
+            "could not open database file: {}",
+            coarse_io_open_reason(&error)
+        ))
     }
 }
 
@@ -102,6 +141,17 @@ fn coarse_reason(error: &rusqlite::Error) -> String {
             format!("sqlite error code {:?}", ffi_error.code)
         }
         other => format!("sqlite error: {other}"),
+    }
+}
+
+/// Reduces an open error to a short, non-sensitive reason (no paths).
+fn coarse_io_open_reason(error: &rusqlite::Error) -> String {
+    match error {
+        rusqlite::Error::SqliteFailure(ffi_error, _) => {
+            format!("sqlite error code {:?}", ffi_error.code)
+        }
+        rusqlite::Error::InvalidPath(_) => "invalid path".to_string(),
+        _ => "open failed".to_string(),
     }
 }
 
@@ -150,6 +200,53 @@ mod tests {
             StorageError::from_rusqlite(error),
             StorageError::Sqlite(_)
         ));
+    }
+
+    #[test]
+    fn corrupt_and_not_a_database_map_to_corrupt_variant() {
+        for code in [rusqlite::ffi::SQLITE_CORRUPT, rusqlite::ffi::SQLITE_NOTADB] {
+            let error = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None);
+            assert!(
+                matches!(StorageError::from_rusqlite(error), StorageError::Corrupt(_)),
+                "sqlite code {code} must classify as Corrupt"
+            );
+        }
+    }
+
+    #[test]
+    fn open_error_classification_prefers_corrupt_and_busy() {
+        let corrupt = rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_NOTADB),
+            None,
+        );
+        assert!(matches!(
+            StorageError::from_open_error(corrupt),
+            StorageError::Corrupt(_)
+        ));
+        let busy = rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+            None,
+        );
+        assert!(matches!(
+            StorageError::from_open_error(busy),
+            StorageError::BusyTimeout
+        ));
+        let cant_open = rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
+            None,
+        );
+        let mapped = StorageError::from_open_error(cant_open);
+        assert!(matches!(mapped, StorageError::Io(_)), "got {mapped:?}");
+    }
+
+    #[test]
+    fn corrupt_display_is_coarse_and_has_no_path() {
+        let error = StorageError::Corrupt("integrity_check_failed".to_string());
+        let text = error.to_string();
+        assert!(text.contains("corrupt"));
+        assert!(text.contains("original file preserved"));
+        assert!(!text.contains('/'));
+        assert!(!text.contains("Users"));
     }
 
     #[test]

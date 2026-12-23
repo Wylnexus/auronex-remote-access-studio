@@ -7,6 +7,8 @@
 //! - 未知指纹先确认、变更指纹阻断，绝不自动替换（RT-06-05）；
 //! - 远端标题只改子标签并清洗限长（RT-07-05）；
 //! - 秘密只存在于连接对话框内存中，不写日志/localStorage。
+//! - 复制只复制明确选区：原样保留空白/换行、大选择确认、无选择交给 ^C（RT-09-01~03）；
+//! - 连接/认证/输入/复制等错误状态显示“查看本地错误日志”入口，正常状态不显示（RT-11-20）。
 
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -51,6 +53,8 @@ import {
   describeInputError,
   pasteConfirmMessage,
 } from "../../stores/terminalInput";
+import { classifyCopy, copyConfirmMessage } from "../../stores/clipboardPolicy";
+import { openLogViewer } from "../recovery/logViewer";
 
 /** 每个子标签持有的运行时资源（xterm 实例 + 事件解绑）。 */
 interface TerminalRuntime {
@@ -349,7 +353,7 @@ export class TerminalPage {
     const { terminal } = runtime;
     terminal.onData((data) => {
       if (tab.status !== "connected" || !tab.sessionId) {
-        this.reportStatus(
+        this.reportError(
           tab.status === "disconnected"
             ? "会话已断开，请新建终端连接"
             : "尚未连接，无法发送输入",
@@ -358,7 +362,7 @@ export class TerminalPage {
       }
       sshSendInput(tab.sessionId, data).catch((value) => {
         const error = normalizeError(value);
-        this.reportStatus(describeInputError(error));
+        this.reportError(describeInputError(error));
       });
     });
     terminal.onTitleChange((title) => {
@@ -374,15 +378,24 @@ export class TerminalPage {
         return false; // 阻止 xterm 默认处理，走确认流程
       }
       if (event.type === "keydown" && meta && event.key.toLowerCase() === "c") {
-        const selection = terminal.getSelection();
-        if (selection) {
-          void navigator.clipboard
-            .writeText(selection)
-            .then(() => this.reportStatus("已复制所选内容"))
-            .catch(() => this.reportStatus("复制失败"));
-          return false;
+        // 复制策略（RT-09-01/02/03）：只复制明确选中的文本；原样保留空白与换行；
+        // 大选择先确认；无选择时不复制全屏，交给 xterm 处理（发送 ^C）。
+        const decision = classifyCopy(terminal.getSelection());
+        if (decision.kind === "none") {
+          return true;
         }
-        // 无选择时不复制全屏（RT-09-01）：交给 xterm 处理（发 ^C）。
+        if (decision.kind === "confirm") {
+          const confirmed = window.confirm(copyConfirmMessage(decision.chars, decision.lines));
+          if (!confirmed) {
+            this.reportStatus("已取消复制");
+            return false;
+          }
+        }
+        void navigator.clipboard
+          .writeText(decision.text)
+          .then(() => this.reportStatus("已复制所选内容"))
+          .catch(() => this.reportError("复制失败"));
+        return false;
       }
       return true;
     });
@@ -406,7 +419,7 @@ export class TerminalPage {
       if (found.tab.status === "connected" && found.tab.sessionId) {
         sshResize(found.tab.sessionId, cols, rows).catch((value) => {
           const error = normalizeError(value);
-          this.reportStatus(describeInputError(error));
+          this.reportError(describeInputError(error));
         });
       }
     } catch {
@@ -425,7 +438,15 @@ export class TerminalPage {
     const { tab } = found;
     if (tab.status === "disconnected") {
       // 内容保留可见；明确显示原因，不自动重连（RT-06-07 / RT-06-07 内容保留）。
-      bar.innerHTML = `<span class="terminal-status-error">已断开（${escapeHtml(tab.reason || "unknown")}）：${escapeHtml(tab.message || "连接已结束")}</span>`;
+      // 错误状态提供“查看本地错误日志”入口（RT-11-20）；正常状态不显示。
+      this.renderErrorStatus(
+        bar,
+        `已断开（${tab.reason || "unknown"}）：${tab.message || "连接已结束"}`,
+      );
+      return;
+    }
+    if (tab.status === "failed") {
+      this.renderErrorStatus(bar, "连接失败");
       return;
     }
     bar.textContent =
@@ -433,14 +454,25 @@ export class TerminalPage {
         ? "已连接"
         : tab.status === "authenticating"
           ? "正在认证…"
-          : tab.status === "connecting"
-            ? "正在连接…"
-            : "连接失败";
+          : "正在连接…";
   }
 
   private reportStatus(message: string): void {
     const bar = this.root.querySelector<HTMLElement>("#terminal-status");
     if (bar) bar.textContent = message;
+  }
+
+  /** 错误状态：错误文案 + 仅错误时出现的“查看本地错误日志”入口（RT-11-20）。 */
+  private reportError(message: string): void {
+    const bar = this.root.querySelector<HTMLElement>("#terminal-status");
+    if (bar) this.renderErrorStatus(bar, message);
+  }
+
+  private renderErrorStatus(bar: HTMLElement, message: string): void {
+    const text = document.createElement("span");
+    text.className = "terminal-status-error";
+    text.textContent = message;
+    bar.replaceChildren(text, createLogLinkButton());
   }
 
   // ---------------------------------------------------------------- 对话框
@@ -543,7 +575,10 @@ export class TerminalPage {
         return;
       }
       const element = dialog.querySelector<HTMLElement>("#connect-error")!;
-      element.textContent = describeConnectError(error);
+      // 连接/认证失败时在错误提示处提供“查看本地错误日志”入口（RT-11-20）。
+      const message = document.createElement("span");
+      message.textContent = describeConnectError(error);
+      element.replaceChildren(message, createLogLinkButton());
       // 保留对话框供用户手动重试（不自动重试）。
     }
   }
@@ -592,8 +627,13 @@ export class TerminalPage {
           })
           .catch((value) => {
             const trustError = normalizeError(value);
-            dialog.querySelector<HTMLElement>(".hostkey-warn")!.textContent =
-              `信任失败：${trustError.message}`;
+            const warn = dialog.querySelector<HTMLElement>(".hostkey-warn");
+            if (warn) {
+              warn.replaceChildren(
+                document.createTextNode(`信任失败：${trustError.message}`),
+                createLogLinkButton(),
+              );
+            }
           });
       });
     dialog.showModal();
@@ -633,8 +673,13 @@ export class TerminalPage {
           })
           .catch((value) => {
             const forgetError = normalizeError(value);
-            dialog.querySelector<HTMLElement>(".hostkey-warn")!.textContent =
-              `操作失败：${forgetError.message}`;
+            const warn = dialog.querySelector<HTMLElement>(".hostkey-warn");
+            if (warn) {
+              warn.replaceChildren(
+                document.createTextNode(`操作失败：${forgetError.message}`),
+                createLogLinkButton(),
+              );
+            }
           });
       });
     dialog.showModal();
@@ -679,7 +724,7 @@ export class TerminalPage {
           .then(() => dialog.close())
           .catch((value) => {
             const error = normalizeError(value);
-            this.reportStatus(describeInputError(error));
+            this.reportError(describeInputError(error));
           });
       });
     dialog.showModal();
@@ -773,7 +818,7 @@ export class TerminalPage {
         if (confirmed) doPaste();
         else this.reportStatus("已取消粘贴");
       })
-      .catch(() => this.reportStatus("无法读取剪贴板（浏览器权限或系统限制）"));
+      .catch(() => this.reportError("无法读取剪贴板（浏览器权限或系统限制）"));
   }
 
   private disposeRuntime(tabId: string): void {
@@ -852,4 +897,19 @@ function escapeHtml(value: string): string {
 
 function escapeAttr(value: string): string {
   return escapeHtml(value);
+}
+
+/**
+ * “查看本地错误日志”按钮（RT-11-20）：仅由错误状态渲染函数创建，
+ * 正常状态不会出现在 DOM 中；不提供通用日志面板。
+ */
+function createLogLinkButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "log-link-button";
+  button.textContent = "查看本地错误日志";
+  button.addEventListener("click", () => {
+    void openLogViewer();
+  });
+  return button;
 }

@@ -74,6 +74,24 @@
 -   不自动重试、下载、安装或回滚。
 -   用户确认后才打开官方发布页。
 
+**阶段 9 实现落点（更新源候选，Q-06 待确认，见 ADR-008）**：
+
+-   更新元数据暂定 `https://api.github.com/repos/Wylnexus/auronex-remote-access-studio/releases/latest`，
+    发布页为 `https://github.com/Wylnexus/auronex-remote-access-studio/releases`；
+    两处 CSP 的 `connect-src` 仅额外放行 `https://api.github.com`，其余远端来源被 CSP 阻断。
+-   请求在系统 WebView 中由系统网络栈发出（TLS 证书链、有效期、主机名由 OS 信任库严格校验），
+    不使用内嵌浏览器、不使用系统命令、不新增 HTTP/TLS 依赖；请求不携带凭据或本机信息。
+-   请求固定 `redirect: "error"`（任何重定向直接拒绝，比"仅同 origin"更严格）与
+    `cache: "no-store"`；8s 超时、流式累计 256 KiB 上限（候选值，Q-19）；不自动重试。
+-   响应按白名单逐字段校验：稳定版 `v?X.Y.Z`、`prerelease === false`、`draft === false`、
+    官方 `html_url` 精确匹配、`assets[].browser_download_url` 必须为官方 releases 下载前缀、
+    发布说明长度上限；任一失败拒绝整份响应并显示简短原因。
+-   发布说明以纯文本插入；仅展示版本/平台兼容性/发布说明，不提供自动下载或安装。
+-   外部链接由 `security::url_policy` 白名单限制为官方仓库/发布页/releases/tag；
+    前端先展示完整目标并确认，`open_external_url` 再次校验后经系统浏览器直接传参打开（不经 shell）。
+-   **未验证项**：真实 TLS 证书链失败场景与 GitHub API 线上响应未纳入自动测试（无网络测试）；
+    发布前需在 macOS/Windows/Linux 做一次手动检查更新验证。
+
 ## 8. 本地存储、日志和恢复
 
 -   SQLite 位于当前 OS 用户私有应用数据目录，设置合理文件权限。
@@ -86,6 +104,33 @@
 -   数据库疑似损坏时不自动覆盖或重建；恢复由用户触发。
 -   异常退出后不恢复 SSH session；未完成 SFTP 任务标记
     interrupted/unknown。
+
+**阶段 9 实现落点**：
+
+-   异常退出 marker：`<app data>/runtime.marker` 仅含 pid/版本/启动时间（UTC ISO-8601），
+    启动时若存在则判定上次异常退出并立即原子写入当前 marker；正常退出（`RunEvent::Exit`）
+    清除 marker；崩溃/强杀不执行清理，下次启动提示。
+-   异常退出后不恢复 SSH 会话；未完成 SFTP 传输由 `<app data>/sftp-inflight.json`
+    记录（原子写、Unix 0600、条目上限 256），启动时消费并转为 `interrupted`
+    的恢复报告项；本地 `.auronex-part` 不完整文件保留、不自动清理或续传。
+-   数据库打开失败（疑似损坏/版本过新/占用/IO）时**不删除、不重建、不覆盖**原文件：
+    使用内存占位库启动恢复界面，业务命令由 `AppState::require_db` 拒绝；用户可
+    "检查数据库"（只读 `PRAGMA integrity_check`）、"从备份恢复"（先保留原文件为
+    `*.pre-restore-<时间戳>` 副本）、"重试"。
+-   日志位于 `<app data>/logs/auronex.log*`：字段白名单 + 集中脱敏（既有实现）；
+    单文件 1 MiB 轮转、保留 3 个轮转文件、总量 8 MiB、默认 7 天（后三者中除 7 天外
+    为候选值，Q-13）；启动时清理旧日志；写入失败（如磁盘满）先清理最旧轮转日志后
+    重试一次，仍失败即丢弃——日志失败绝不阻塞 SSH/SFTP。写入经有界队列与后台线程，
+    调用方不等待（`LocalLog::record`）。
+-   日志仅本地保存；不记录终端输出、命令、查询文本、凭据、token、完整用户路径；
+    连接/传输错误只记 `category/result/error_code` 白名单字段。
+-   错误日志查看入口只在恢复面板与终端/SFTP 错误提示中出现，不提供常规日志面板；
+    清除日志前需确认，且只删除 `logs/auronex.log*`，不删除主机配置、数据库或备份。
+-   备份位于 `<app data>/backups/auronex-backup-<UTC>.json`，仅含主机白名单字段
+    （无密码/私钥/passphrase/OS 凭据），最多保留 10 个（候选）；恢复前保留原数据库副本。
+-   删除本地数据（`delete_local_data`）要求前端输入确认短语 + 二次确认；仅删除本应用
+    DB/日志/备份/SFTP 未完成记录；不触碰私钥、SSH config、远端数据；OS 安全存储凭据
+    默认保留，并在 UI/文档中单独提示需在系统凭据管理器中删除。
 
 ## 9. 资源耗尽防护
 

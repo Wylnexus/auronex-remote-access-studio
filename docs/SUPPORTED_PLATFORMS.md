@@ -20,18 +20,21 @@
 
 | 平台 | 最低支持版本 | 依据/限制 | 状态 |
 | --- | --- | --- | --- |
-| macOS | 待确认 | 仅支持仍在接收 Apple 安全更新的系统版本（PRD §13） | 待确认 |
-| Windows | 待确认 | 仅支持仍在接收 Microsoft 安全更新的桌面版本（PRD §13） | 待确认 |
-| Linux Debian/Ubuntu | 待确认 | 首发测试系列（PRD §13） | 待确认 |
-| Linux RHEL/Fedora | 待确认 | 首发测试系列（PRD §13） | 待确认 |
+| macOS | **12.0（候选）** | 仅支持仍在接收 Apple 安全更新的系统版本（PRD §13） | 候选已实现预检（`platform::preflight`，Q-01 待确认） |
+| Windows | **10 build 17763 / 1809（候选）** | 仅支持仍在接收 Microsoft 安全更新的桌面版本（PRD §13） | 候选已实现预检（Q-01 待确认） |
+| Linux Debian/Ubuntu | **Debian ≥ 11、Ubuntu ≥ 22.04（候选）** | 首发测试系列（PRD §13） | 候选已实现预检（Q-01 待确认） |
+| Linux RHEL/Fedora | **RHEL ≥ 9、Fedora ≥ 38（候选）** | 首发测试系列（PRD §13） | 候选已实现预检（Q-01 待确认） |
+
+> 以上候选值仅用于阶段 9 的环境预检与原因提示；确认前不得作为对外支持承诺。未支持的 OS/架构
+> 会说明原因并阻止核心连接功能（RT-13-08）；不自动安装运行时、不自动提权。
 
 ## 3. 系统 WebView（待确认，ADR-006）
 
 | 平台 | WebView | 最低版本 | 状态 |
 | --- | --- | --- | --- |
-| macOS | WKWebView | 待确认 | 待确认 |
-| Windows | WebView2 | 待确认 | 待确认 |
-| Linux | WebKitGTK | 待确认 | 待确认 |
+| macOS | WKWebView | 随系统提供（未单独设下限） | 预检标记 present |
+| Windows | WebView2 | 待确认（仅检查是否存在，不检查最低版本） | 缺失时预检报 `webview_missing` 并阻止核心连接 |
+| Linux | WebKitGTK | 待确认（运行期不精确检查） | 预检标记 unknown（应用能启动即说明可加载） |
 
 - 首次运行检查 OS 支持、系统 WebView、数据目录与基本权限（RT-13-01）。
 - WebView 缺失/不兼容时说明原因，不自动安装运行时（RT-13-02）。

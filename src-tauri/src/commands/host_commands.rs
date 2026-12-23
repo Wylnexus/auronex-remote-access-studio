@@ -105,7 +105,8 @@ impl HostInput {
 /// Lists all hosts, newest-stored first by stable name (RT-05-02).
 #[tauri::command(rename_all = "camelCase")]
 pub fn list_hosts(state: State<'_, AppState>) -> Result<Vec<HostView>, String> {
-    let repo = HostRepository::new(&state.db);
+    let db = state.require_db().map_err(str::to_string)?;
+    let repo = HostRepository::new(&db);
     let hosts = repo.list().map_err(|e| e.to_string())?;
     Ok(hosts.iter().map(HostView::from).collect())
 }
@@ -122,7 +123,8 @@ pub fn search_hosts(
     sort_field: Option<String>,
     descending: Option<bool>,
 ) -> Result<Vec<HostView>, String> {
-    let repo = HostRepository::new(&state.db);
+    let db = state.require_db().map_err(str::to_string)?;
+    let repo = HostRepository::new(&db);
     let hosts = repo.list().map_err(|e| e.to_string())?;
     let field = match sort_field.as_deref() {
         None => SortField::Name,
@@ -149,9 +151,10 @@ pub fn search_hosts(
 /// write; only a successful commit returns success (RT-11-05).
 #[tauri::command(rename_all = "camelCase")]
 pub fn create_host(state: State<'_, AppState>, input: HostInput) -> Result<HostView, String> {
+    let db = state.require_db().map_err(str::to_string)?;
     // New hosts have no saved credential reference yet.
     let host = input.into_host(now_secs(), None, None);
-    HostRepository::new(&state.db)
+    HostRepository::new(&db)
         .insert(&host)
         .map_err(|e| e.to_string())?;
     Ok(HostView::from(&host))
@@ -165,7 +168,8 @@ pub fn update_host(
     input: HostInput,
     expected_updated_at: i64,
 ) -> Result<HostView, String> {
-    let repo = HostRepository::new(&state.db);
+    let db = state.require_db().map_err(str::to_string)?;
+    let repo = HostRepository::new(&db);
     let existing = repo
         .get(&input.id)
         .map_err(|e| e.to_string())?
@@ -190,7 +194,8 @@ pub fn set_host_favorite(
     favorite: bool,
     expected_updated_at: i64,
 ) -> Result<HostView, String> {
-    let repo = HostRepository::new(&state.db);
+    let db = state.require_db().map_err(str::to_string)?;
+    let repo = HostRepository::new(&db);
     let changed = repo
         .apply_batch(
             &[(id.clone(), expected_updated_at)],
@@ -217,7 +222,8 @@ pub fn duplicate_host(
     new_id: String,
     new_name: String,
 ) -> Result<HostView, String> {
-    let repo = HostRepository::new(&state.db);
+    let db = state.require_db().map_err(str::to_string)?;
+    let repo = HostRepository::new(&db);
     let source = repo
         .get(&source_id)
         .map_err(|e| e.to_string())?
@@ -235,10 +241,11 @@ pub fn delete_hosts(
     state: State<'_, AppState>,
     targets: Vec<(String, i64)>,
 ) -> Result<usize, String> {
+    let db = state.require_db().map_err(str::to_string)?;
     if targets.is_empty() {
         return Err(StorageError::Validation("selection".to_string()).to_string());
     }
-    HostRepository::new(&state.db)
+    HostRepository::new(&db)
         .apply_batch(&targets, BatchOperation::Delete, now_secs())
         .map_err(|e| e.to_string())
 }
@@ -252,9 +259,8 @@ pub fn batch_hosts(
     ids: Vec<String>,
     action: String,
 ) -> Result<String, String> {
-    let hosts = HostRepository::new(&state.db)
-        .list()
-        .map_err(|e| e.to_string())?;
+    let db = state.require_db().map_err(str::to_string)?;
+    let hosts = HostRepository::new(&db).list().map_err(|e| e.to_string())?;
     let preview_action = match action.as_str() {
         "delete" => BatchAction::Delete,
         "favorite" => BatchAction::SetFavorite(true),

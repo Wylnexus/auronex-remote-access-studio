@@ -4,8 +4,11 @@
 //! - stale 列表禁写：列表 stale 时只允许刷新（RT-10-04）；
 //! - 删除/重命名/创建目录操作前明确确认；
 //! - 名称列优先；长名称不静默截断（CSS 处理，RT-10-10）。
+//! - 错误状态提供“查看本地错误日志”入口（仅错误时显示，RT-11-20）；
+//!   正常状态不显示，不提供通用日志面板。
 
 import type { HostView } from "../../services/tauri_api/hosts";
+import { openLogViewer } from "../recovery/logViewer";
 import {
   listenSftpEvents,
   sftpCancelTask,
@@ -379,7 +382,11 @@ export class SftpPage {
   private reportError(message: string): void {
     const bar = this.root.querySelector<HTMLElement>("#sftp-status");
     if (bar) {
-      bar.innerHTML = `<span class="terminal-status-error">${escapeHtml(message)}</span>`;
+      // 仅错误状态追加“查看本地错误日志”入口（RT-11-20）；成功/进行中状态不显示。
+      const text = document.createElement("span");
+      text.className = "terminal-status-error";
+      text.textContent = message;
+      bar.replaceChildren(text, createLogLinkButton());
     }
   }
 
@@ -431,4 +438,16 @@ function escapeAttr(value: string): string {
 function joinRemote(base: string, name: string): string {
   if (name.startsWith("/")) return name;
   return `${base.replace(/\/$/, "")}/${name}`;
+}
+
+/** “查看本地错误日志”按钮（RT-11-20）：仅由错误状态渲染函数创建。 */
+function createLogLinkButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "log-link-button";
+  button.textContent = "查看本地错误日志";
+  button.addEventListener("click", () => {
+    void openLogViewer();
+  });
+  return button;
 }

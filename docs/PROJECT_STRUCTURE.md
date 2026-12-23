@@ -191,3 +191,35 @@ Idle -> Running -> Completed
 
 影响安全边界、数据库格式、会话生命周期、包体、协议库或发布流程的变更，必须新增
 ADR，记录背景、备选方案、决定、影响和迁移办法。
+
+## 10. 阶段 9 模块落点（实现记录）
+
+``` text
+src-tauri/src/
+├── app/runtime.rs                 运行期路径（数据/DB/日志/备份/marker/SFTP journal）、
+│                                  非阻塞 LocalLog、启动恢复报告、DB 可用性标记
+├── telemetry/
+│   ├── exit_marker.rs             正常/异常退出 marker（原子写、正常退出清除）
+│   ├── log_store.rs               本地日志轮转/7 天保留/总量上限/低磁盘清理/有界队列
+│   └── startup.rs                 AbnormalExitInfo / UnfinishedTransfer / StartupReport
+├── storage/recovery.rs            数据库只读检查、备份列表/创建/恢复（正常与恢复模式）、
+│                                  删除本地数据、原文件保留（pre-restore 副本）
+├── adapters/sftp/inflight.rs      未完成 SFTP 传输 journal（异常退出恢复用）
+├── platform/
+│   ├── preflight.rs               OS/架构/数据目录权限/WebView 候选预检（ADR-006）
+│   └── browser.rs                 系统浏览器打开（macOS open / Windows rundll32 / Linux xdg-open）
+├── security/url_policy.rs         外部链接官方白名单（ADR-008）
+└── commands/app_commands.rs       12 个阶段 9 命令：app_info/startup_status/inspect_logs/
+                                   clear_logs/recovery_inspect_db/recovery_retry/backup_*/
+                                   data_retention_preview/delete_local_data/open_external_url
+src/
+├── services/updateCheck.ts        手动检查更新（系统 WebView fetch + 严格响应校验，ADR-008）
+├── stores/theme.ts                主题偏好（跟随系统/浅/深，持久化）
+├── stores/clipboardPolicy.ts      复制策略（仅选中、原样保留空白、大选择确认）
+├── pages/help/                    离线帮助/快捷键/关于/更新/数据与卸载、外部链接确认
+└── pages/recovery/                异常退出与数据库恢复面板、错误日志查看器
+```
+
+职责边界：`platform/` 不承载业务规则；`url_policy` 只做 URL 白名单；恢复/备份/删除的
+文件操作全部在 `storage/recovery.rs`，命令层只校验参数并编排；日志写入只经
+`AppRuntime::record`/`LocalLog`，调用方不等待且不记录路径/秘密。

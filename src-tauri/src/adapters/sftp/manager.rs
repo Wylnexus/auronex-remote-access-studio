@@ -15,6 +15,7 @@ use russh_sftp::client::SftpSession;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::timeout;
 
+use super::inflight::{InflightJournal, InflightTransfer};
 use crate::adapters::sftp::{
     entry_from_dir_entry, normalize_remote_path, validate_single_component, SftpEntry,
     SftpListState,
@@ -117,6 +118,8 @@ pub struct SftpManager {
     pub queue: Mutex<SftpTaskQueue>,
     /// 每任务取消令牌（前端取消命令置位，worker 协作式检查）。
     pub transfer_tokens: Mutex<HashMap<String, super::transfer::TransferCancelToken>>,
+    /// 未完成传输日志（阶段 9 / RT-11-15）；`None` 时不写 journal（测试/旧行为）。
+    journal: Option<InflightJournal>,
     next_id: std::sync::atomic::AtomicU64,
 }
 
@@ -127,7 +130,35 @@ impl SftpManager {
             sessions: Mutex::new(HashMap::new()),
             queue: Mutex::new(SftpTaskQueue::new()),
             transfer_tokens: Mutex::new(HashMap::new()),
+            journal: None,
             next_id: std::sync::atomic::AtomicU64::new(1),
+        }
+    }
+
+    /// 带未完成传输日志的管理器：入队/开始/终态/取消时更新
+    /// `sftp-inflight.json`，供异常退出后启动恢复提示（RT-11-15）。
+    pub fn with_journal(db: Arc<Database>, journal_path: std::path::PathBuf) -> Self {
+        SftpManager {
+            db,
+            sessions: Mutex::new(HashMap::new()),
+            queue: Mutex::new(SftpTaskQueue::new()),
+            transfer_tokens: Mutex::new(HashMap::new()),
+            journal: Some(InflightJournal::load(journal_path)),
+            next_id: std::sync::atomic::AtomicU64::new(1),
+        }
+    }
+
+    /// 把任务标记为 running（worker 启动任务后调用；无 journal 时空操作）。
+    pub(crate) fn journal_mark_running(&self, task_id: &str) {
+        if let Some(journal) = &self.journal {
+            journal.mark_running(task_id);
+        }
+    }
+
+    /// 从 journal 移除任务（终态/取消后调用；无 journal 时空操作）。
+    pub(crate) fn journal_remove(&self, task_id: &str) {
+        if let Some(journal) = &self.journal {
+            journal.remove(task_id);
         }
     }
 
@@ -416,6 +447,7 @@ impl SftpManager {
         remote_path: &str,
         local_path: String,
     ) -> Result<String, SftpError> {
+        let journal_local_path = local_path.clone();
         let id = self
             .queue
             .lock()
@@ -429,6 +461,17 @@ impl SftpManager {
             )
             .map_err(queue_err)?;
         self.bind_task(&id, session_id);
+        if let Some(journal) = &self.journal {
+            journal.add(InflightTransfer {
+                task_id: id.clone(),
+                kind: "upload".to_string(),
+                host_id: host_id.to_string(),
+                session_id: Some(session_id.to_string()),
+                remote_path: remote_path.to_string(),
+                local_path: Some(journal_local_path),
+                phase: "queued".to_string(),
+            });
+        }
         Ok(id)
     }
 
@@ -440,6 +483,7 @@ impl SftpManager {
         remote_path: &str,
         local_path: String,
     ) -> Result<String, SftpError> {
+        let journal_local_path = local_path.clone();
         let id = self
             .queue
             .lock()
@@ -453,6 +497,17 @@ impl SftpManager {
             )
             .map_err(queue_err)?;
         self.bind_task(&id, session_id);
+        if let Some(journal) = &self.journal {
+            journal.add(InflightTransfer {
+                task_id: id.clone(),
+                kind: "download".to_string(),
+                host_id: host_id.to_string(),
+                session_id: Some(session_id.to_string()),
+                remote_path: remote_path.to_string(),
+                local_path: Some(journal_local_path),
+                phase: "queued".to_string(),
+            });
+        }
         Ok(id)
     }
 
@@ -482,11 +537,16 @@ impl SftpManager {
         {
             token.cancel();
         }
-        self.queue
+        let result = self
+            .queue
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .cancel(task_id)
-            .map_err(|_| SftpError::Protocol("cancel transition".to_string()))
+            .map_err(|_| SftpError::Protocol("cancel transition".to_string()));
+        // 无论队列状态转换是否成功，都要清理 journal 条目：取消后不得在下次
+        // 启动被误报为"未完成传输"（RT-11-15）。
+        self.journal_remove(task_id);
+        result
     }
 
     /// 任务列表快照（序列化给前端）。

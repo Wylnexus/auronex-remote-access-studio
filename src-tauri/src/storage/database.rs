@@ -34,34 +34,84 @@ impl Database {
     /// written by a newer application version; the file is left
     /// untouched.
     pub fn open(path: &Path) -> Result<Self, StorageError> {
-        let conn = Connection::open(path).map_err(|error| {
-            StorageError::Io(format!(
-                "could not open database file: {}",
-                coarse_io_reason(&error)
-            ))
-        })?;
+        let conn = Connection::open(path).map_err(StorageError::from_open_error)?;
         Self::from_connection(conn, /* in_memory */ false)
     }
 
-    /// Opens a transient in-memory database with the same PRAGMA and
-    /// migration setup. For tests only; data vanishes when the value is
-    /// dropped.
-    #[cfg(test)]
-    pub fn open_in_memory() -> Result<Self, StorageError> {
-        let conn = Connection::open_in_memory().map_err(|error| {
-            StorageError::Io(format!("could not open in-memory database: {error}"))
-        })?;
+    /// Opens a transient in-memory placeholder database with the same
+    /// PRAGMA and migration setup. Recovery mode uses this so the UI can
+    /// start when the real database cannot be opened; it never touches the
+    /// file on disk (RT-11-16).
+    pub fn open_placeholder() -> Result<Self, StorageError> {
+        let conn = Connection::open_in_memory().map_err(StorageError::from_open_error)?;
         Self::from_connection(conn, /* in_memory */ true)
+    }
+
+    /// Opens a transient in-memory database with the same PRAGMA and
+    /// migration setup (alias of [`Database::open_placeholder`], kept for
+    /// existing callers and tests). Data vanishes when the value is dropped
+    /// and no file is touched.
+    pub fn open_in_memory() -> Result<Self, StorageError> {
+        Self::open_placeholder()
+    }
+
+    /// Replaces the connection with a newly opened, configured and migrated
+    /// connection to the database file at `path`.
+    ///
+    /// Used after recovery succeeds (placeholder → real file) and after
+    /// deleting local data (placeholder → fresh empty file). The new
+    /// connection is fully prepared before the old one is replaced, so a
+    /// failure (corrupt file, newer schema, busy lock) leaves the existing
+    /// handle untouched.
+    pub fn reopen_at(&self, path: &Path) -> Result<(), StorageError> {
+        let conn = Connection::open(path).map_err(StorageError::from_open_error)?;
+        let conn = Self::prepare_connection(conn, /* in_memory */ false)?;
+        let mut guard = self.conn();
+        *guard = conn;
+        Ok(())
+    }
+
+    /// Switches back to a transient in-memory placeholder and releases the
+    /// file handle held by the previous connection.
+    ///
+    /// `delete_app_data` calls this before removing the database file so no
+    /// open handle remains (notably on Windows). The file on disk is not
+    /// modified by this call.
+    pub fn reopen_placeholder(&self) -> Result<(), StorageError> {
+        let conn = Connection::open_in_memory().map_err(StorageError::from_open_error)?;
+        let conn = Self::prepare_connection(conn, /* in_memory */ true)?;
+        let mut guard = self.conn();
+        *guard = conn;
+        Ok(())
+    }
+
+    /// Runs `PRAGMA integrity_check` on the current connection.
+    ///
+    /// `Ok(())` only when the first result row is exactly `"ok"`; any other
+    /// result (or a SQLite error reported while checking) is
+    /// [`StorageError::Corrupt`] / a mapped SQLite error. Used by the
+    /// user-triggered recovery inspection and before switching to a
+    /// restored database; never runs on every startup (PRD §11).
+    pub fn integrity_check(&self) -> Result<(), StorageError> {
+        let conn = self.conn();
+        integrity_check_connection(&conn)
     }
 
     /// Shared constructor: PRAGMAs, compatibility check, migrations.
     fn from_connection(conn: Connection, in_memory: bool) -> Result<Self, StorageError> {
-        configure_connection(&conn, in_memory)?;
-        migrations::check_compatible(&conn, migrations::MAX_SUPPORTED_VERSION)?;
-        migrations::run_migrations(&conn)?;
+        let conn = Self::prepare_connection(conn, in_memory)?;
         Ok(Database {
             conn: Mutex::new(conn),
         })
+    }
+
+    /// Applies PRAGMAs, the schema compatibility check and pending migrations
+    /// to an already-opened connection.
+    fn prepare_connection(conn: Connection, in_memory: bool) -> Result<Connection, StorageError> {
+        configure_connection(&conn, in_memory)?;
+        migrations::check_compatible(&conn, migrations::MAX_SUPPORTED_VERSION)?;
+        migrations::run_migrations(&conn)?;
+        Ok(conn)
     }
 
     /// Locks the connection for the duration of one unit of work.
@@ -76,6 +126,32 @@ impl Database {
             // panic forever.
             Err(poisoned) => poisoned.into_inner(),
         }
+    }
+}
+
+/// Runs `PRAGMA integrity_check` on a raw connection.
+///
+/// Shared by [`Database::integrity_check`] and the read-only inspection in
+/// [`crate::storage::recovery`]. Only the first result row is inspected:
+/// SQLite returns `"ok"` for a healthy database and one or more problem
+/// descriptions otherwise (bounded by SQLite itself; we only read the first
+/// row to keep memory bounded).
+pub(crate) fn integrity_check_connection(conn: &Connection) -> Result<(), StorageError> {
+    let mut statement = conn
+        .prepare("PRAGMA integrity_check")
+        .map_err(StorageError::from_rusqlite)?;
+    let mut rows = statement.query([]).map_err(StorageError::from_rusqlite)?;
+    let first = match rows.next().map_err(StorageError::from_rusqlite)? {
+        Some(row) => Some(
+            row.get::<_, String>(0)
+                .map_err(StorageError::from_rusqlite)?,
+        ),
+        None => None,
+    };
+    match first.as_deref() {
+        Some("ok") => Ok(()),
+        Some(_) => Err(StorageError::Corrupt("integrity_check_failed".to_string())),
+        None => Err(StorageError::Corrupt("integrity_check_empty".to_string())),
     }
 }
 
@@ -97,17 +173,6 @@ fn configure_connection(conn: &Connection, in_memory: bool) -> Result<(), Storag
             .map_err(StorageError::from_rusqlite)?;
     }
     Ok(())
-}
-
-/// Reduces an open error to a short, non-sensitive reason (no paths or
-/// credentials are embedded beyond the caller-supplied context).
-fn coarse_io_reason(error: &rusqlite::Error) -> String {
-    match error {
-        rusqlite::Error::SqliteFailure(ffi_error, _) => {
-            format!("sqlite error code {:?}", ffi_error.code)
-        }
-        other => other.to_string(),
-    }
 }
 
 #[cfg(test)]
@@ -269,6 +334,210 @@ mod tests {
             assert_eq!(name, "hosts");
         }
         drop(db);
+        cleanup_temp(&path);
+    }
+
+    #[test]
+    fn open_placeholder_has_schema_but_no_disk_file() {
+        let db = Database::open_placeholder().expect("placeholder opens");
+        {
+            let conn = db.conn();
+            let name: String = conn
+                .query_row(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'hosts'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("hosts table exists in placeholder");
+            assert_eq!(name, "hosts");
+            // 占位库不启用 WAL（内存库不支持）。
+            let mode: String = conn
+                .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+                .expect("journal_mode readable");
+            assert_ne!(mode.to_ascii_lowercase(), "wal");
+        }
+        assert!(db.integrity_check().is_ok());
+    }
+
+    #[test]
+    fn open_on_corrupt_file_returns_corrupt_and_preserves_bytes() {
+        let path = unique_temp_path("corrupt-open");
+        // 明显不是 SQLite 文件的随机字节。
+        let garbage: Vec<u8> = (0..512u32)
+            .map(|index| (index.wrapping_mul(37) % 251) as u8)
+            .collect();
+        std::fs::write(&path, &garbage).expect("write garbage");
+
+        let error = match Database::open(&path) {
+            Ok(_) => panic!("corrupt file must not open"),
+            Err(error) => error,
+        };
+        assert!(
+            matches!(error, StorageError::Corrupt(_)),
+            "expected Corrupt, got {error:?}"
+        );
+        assert_eq!(
+            std::fs::read(&path).expect("read back"),
+            garbage,
+            "open must never modify the original corrupt file"
+        );
+        cleanup_temp(&path);
+    }
+
+    #[test]
+    fn integrity_check_passes_on_healthy_database() {
+        let path = unique_temp_path("integrity-ok");
+        let db = Database::open(&path).expect("open");
+        db.conn()
+            .execute(
+                "INSERT INTO hosts (id, name, group_id, address, port, username, tags, credential_ref, updated_at)
+                 VALUES ('h-1', 'healthy', NULL, '10.0.0.1', 22, 'ops', '[]', NULL, 100)",
+                [],
+            )
+            .expect("insert");
+        db.integrity_check().expect("healthy database passes");
+        drop(db);
+        cleanup_temp(&path);
+    }
+
+    #[test]
+    fn integrity_check_detects_corrupted_data_page() {
+        let path = unique_temp_path("integrity-corrupt");
+        let db = Database::open(&path).expect("open");
+        {
+            let conn = db.conn();
+            conn.execute_batch(
+                "CREATE TABLE filler (id INTEGER PRIMARY KEY, payload TEXT NOT NULL);",
+            )
+            .expect("filler table");
+            for index in 0..200i64 {
+                conn.execute(
+                    "INSERT INTO filler (id, payload) VALUES (?1, ?2)",
+                    rusqlite::params![index, "x".repeat(200)],
+                )
+                .expect("filler row");
+            }
+        }
+        drop(db);
+
+        let mut bytes = std::fs::read(&path).expect("read database file");
+        assert!(
+            bytes.len() > 8192,
+            "need multiple pages, got {}",
+            bytes.len()
+        );
+        // 破坏最后一页（filler 数据页），保留第 1 页头部与 schema 页。
+        let start = bytes.len() - 4096;
+        for byte in &mut bytes[start..] {
+            *byte = 0xFF;
+        }
+        std::fs::write(&path, &bytes).expect("write corrupted bytes");
+
+        // 头部/schema 完整时会打开成功，随后 integrity_check 必须发现损坏。
+        match Database::open(&path) {
+            Ok(db) => {
+                let result = db.integrity_check();
+                assert!(
+                    matches!(result, Err(StorageError::Corrupt(_))),
+                    "expected Corrupt from integrity_check, got {result:?}"
+                );
+            }
+            Err(error) => {
+                // 某些 SQLite 版本在打开阶段就发现损坏：仍必须是 Corrupt，
+                // 不能退化成 Sqlite/IO 或静默重建。
+                assert!(
+                    matches!(error, StorageError::Corrupt(_)),
+                    "expected Corrupt from open, got {error:?}"
+                );
+            }
+        }
+        cleanup_temp(&path);
+    }
+
+    #[test]
+    fn reopen_at_switches_placeholder_to_file_database() {
+        let path = unique_temp_path("reopen-at");
+        let db = Database::open_placeholder().expect("placeholder");
+        // 重试打开损坏文件失败时，占位库仍可用。
+        let corrupt_path = unique_temp_path("reopen-corrupt");
+        std::fs::write(&corrupt_path, vec![0xABu8; 256]).expect("corrupt file");
+        let error = db
+            .reopen_at(&corrupt_path)
+            .expect_err("corrupt file must fail reopen");
+        assert!(matches!(error, StorageError::Corrupt(_)), "got {error:?}");
+        let hosts_before: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM hosts", [], |row| row.get(0))
+            .expect("placeholder still usable");
+        assert_eq!(hosts_before, 0);
+        cleanup_temp(&corrupt_path);
+
+        // 成功打开真实文件后，写入落到文件；重新以 Database::open 打开可见。
+        db.reopen_at(&path).expect("reopen real file");
+        db.conn()
+            .execute(
+                "INSERT INTO hosts (id, name, group_id, address, port, username, tags, credential_ref, updated_at)
+                 VALUES ('h-1', 'via-reopen', NULL, '10.0.0.9', 22, 'ops', '[]', NULL, 200)",
+                [],
+            )
+            .expect("insert after reopen");
+        assert!(path.exists(), "reopen_at created/opened the file database");
+        drop(db);
+
+        let reopened = Database::open(&path).expect("independent open");
+        let name: String = reopened
+            .conn()
+            .query_row("SELECT name FROM hosts WHERE id = 'h-1'", [], |row| {
+                row.get(0)
+            })
+            .expect("row persisted to file");
+        assert_eq!(name, "via-reopen");
+        drop(reopened);
+        cleanup_temp(&path);
+    }
+
+    #[test]
+    fn reopen_placeholder_switches_to_memory_and_keeps_file_data() {
+        let path = unique_temp_path("reopen-placeholder");
+        let db = Database::open(&path).expect("open file db");
+        db.conn()
+            .execute(
+                "INSERT INTO hosts (id, name, group_id, address, port, username, tags, credential_ref, updated_at)
+                 VALUES ('h-file', 'on-disk', NULL, '10.0.0.2', 22, 'ops', '[]', NULL, 300)",
+                [],
+            )
+            .expect("insert into file db");
+        db.reopen_placeholder().expect("switch to placeholder");
+
+        // 当前句柄切换到内存占位库：看不到磁盘行，也写不到磁盘。
+        let count: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM hosts", [], |row| row.get(0))
+            .expect("placeholder query");
+        assert_eq!(count, 0, "placeholder starts empty");
+        db.conn()
+            .execute(
+                "INSERT INTO hosts (id, name, group_id, address, port, username, tags, credential_ref, updated_at)
+                 VALUES ('h-memory', 'in-memory', NULL, '10.0.0.3', 22, 'ops', '[]', NULL, 301)",
+                [],
+            )
+            .expect("insert into placeholder");
+        drop(db);
+
+        // 磁盘文件未被占位库写入影响：只有原来的 h-file。
+        let reopened = Database::open(&path).expect("reopen file");
+        let ids: Vec<String> = {
+            let conn = reopened.conn();
+            let mut statement = conn
+                .prepare("SELECT id FROM hosts ORDER BY id")
+                .expect("prepare");
+            let rows = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .expect("query");
+            rows.filter_map(|row| row.ok()).collect()
+        };
+        assert_eq!(ids, vec!["h-file".to_string()]);
+        drop(reopened);
         cleanup_temp(&path);
     }
 }

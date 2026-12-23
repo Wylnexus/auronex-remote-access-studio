@@ -2,6 +2,7 @@ pub mod adapters;
 pub mod app;
 pub mod commands;
 pub mod domain;
+pub mod platform;
 pub mod security;
 pub mod storage;
 pub mod telemetry;
@@ -10,25 +11,31 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{command, Manager};
 
+use adapters::sftp::inflight;
 use adapters::ssh::{SessionEventSink, SshManager};
-use app::AppState;
+use app::{AppRuntime, AppState, RuntimePaths};
 use commands::{
-    batch_hosts, create_host, delete_hosts, duplicate_host, host_key_forget, host_key_trust,
-    list_hosts, search_hosts, set_host_favorite, sftp_cancel_task, sftp_connect, sftp_delete,
+    app_info, backup_create, backup_list, backup_restore, batch_hosts, clear_logs, create_host,
+    data_retention_preview, delete_hosts, delete_local_data, duplicate_host, host_key_forget,
+    host_key_trust, inspect_logs, list_hosts, open_external_url, recovery_inspect_db,
+    recovery_retry, search_hosts, set_host_favorite, sftp_cancel_task, sftp_connect, sftp_delete,
     sftp_download, sftp_get_file, sftp_list_dir, sftp_mkdir, sftp_pump, sftp_put_file, sftp_rename,
     sftp_start_next, sftp_tasks, sftp_upload, ssh_auth_respond, ssh_connect, ssh_disconnect,
-    ssh_resize, ssh_send_input, update_host, TauriEventSink,
+    ssh_resize, ssh_send_input, startup_status, update_host, TauriEventSink,
 };
+use storage::recovery::{self, DbFailureCode};
+use storage::Database;
+use telemetry::exit_marker::{self, ExitMarkerInfo};
+use telemetry::log_store::{LocalLog, LogPolicy};
+use telemetry::startup::StartupReport;
 
-/// Resolves the application database path (candidate location, OPEN_QUESTIONS
-/// Q-04): `<app data dir>/auronex.sqlite`. Falls back to a temp path only
-/// when no data dir is available, so the app still starts in constrained
-/// environments.
-fn database_path(app: &tauri::AppHandle) -> PathBuf {
+/// Resolves the application data directory (candidate location, OPEN_QUESTIONS
+/// Q-04): `<app data dir>`. Falls back to a temp path only when no data dir is
+/// available, so the app still starts in constrained environments.
+fn app_data_dir(app: &tauri::AppHandle) -> PathBuf {
     app.path()
         .app_data_dir()
-        .unwrap_or_else(|_| std::env::temp_dir())
-        .join("auronex.sqlite")
+        .unwrap_or_else(|_| std::env::temp_dir().join("auronex-remote-access-studio"))
 }
 
 /// The single command exposed in stage 1, used only to verify the
@@ -38,11 +45,97 @@ fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// 启动装配：目录、日志、异常退出 marker、未完成 SFTP 传输恢复、数据库
+/// 打开与恢复模式降级。数据库疑似损坏时**不删除/不重建/不覆盖**原文件，
+/// 只使用内存占位库启动恢复界面，等待用户检查、恢复备份或重试
+/// （RT-11-14/15/16）。
+fn build_state(handle: &tauri::AppHandle) -> Result<AppState, String> {
+    let data_dir = app_data_dir(handle);
+    let paths = RuntimePaths::from_data_dir(data_dir);
+    // 目录创建失败不阻止启动：环境预检会报告"数据目录不可写"，由恢复/帮助
+    // 界面说明原因并通过系统设置授权后重试（RT-13-03）。
+    let _ = std::fs::create_dir_all(&paths.data_dir);
+    let _ = std::fs::create_dir_all(&paths.log_dir);
+    let _ = std::fs::create_dir_all(&paths.backup_dir);
+
+    let log = LocalLog::start(paths.log_dir.clone(), LogPolicy::default());
+    // 启动时执行保留期/总量/轮转清理；失败静默（日志绝不阻塞启动）。
+    log.maintenance();
+
+    // 异常退出检测必须在写当前 marker 之前完成。
+    let previous_marker =
+        match exit_marker::detect_and_mark(&paths.marker_path, &ExitMarkerInfo::current()) {
+            Ok(previous) => previous,
+            Err(_) => {
+                log.record("recovery", "marker", "marker_io_failed");
+                None
+            }
+        };
+
+    // 读取上次异常退出遗留的未完成 SFTP 传输，并清空 journal。
+    let unfinished_transfers = inflight::take_unfinished(&paths.sftp_journal_path);
+
+    // 打开真实数据库；失败时保留原文件，改用内存占位库进入恢复模式。
+    let (db, db_failure) = match Database::open(&paths.db_path) {
+        Ok(db) => (Arc::new(db), None),
+        Err(error) => {
+            let code = recovery::classify_open_error(&error);
+            let placeholder = Database::open_placeholder().map_err(|placeholder_error| {
+                format!("could not open placeholder database: {placeholder_error}")
+            })?;
+            (Arc::new(placeholder), Some(code))
+        }
+    };
+    let db_available = db_failure.is_none();
+    let db_failure_code = db_failure.map(DbFailureCode::as_str).map(str::to_string);
+
+    if let Some(code) = db_failure_code.as_deref() {
+        log.record("database", "open_failed", code);
+    }
+    if previous_marker.is_some() {
+        log.record("recovery", "abnormal_exit", "detected");
+    }
+    if !unfinished_transfers.is_empty() {
+        log.record("recovery", "sftp_unfinished", "interrupted");
+    }
+
+    let startup = StartupReport {
+        abnormal_exit: previous_marker
+            .as_ref()
+            .map(ExitMarkerInfo::to_abnormal_info),
+        db_available,
+        db_failure_code,
+        unfinished_transfers,
+    };
+    log.record("app", "started", "ok");
+
+    let runtime = Arc::new(AppRuntime::new(paths.clone(), log, startup));
+    let events: Arc<dyn SessionEventSink> = Arc::new(TauriEventSink::new(handle.clone()));
+    let ssh = Arc::new(SshManager::new(Arc::clone(&db), events));
+    let sftp = Arc::new(adapters::sftp::SftpManager::with_journal(
+        Arc::clone(&db),
+        paths.sftp_journal_path.clone(),
+    ));
+    Ok(AppState::new(db, ssh, sftp, runtime))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             app_version,
+            app_info,
+            startup_status,
+            inspect_logs,
+            clear_logs,
+            recovery_inspect_db,
+            recovery_retry,
+            backup_list,
+            backup_create,
+            backup_restore,
+            data_retention_preview,
+            delete_local_data,
+            open_external_url,
             list_hosts,
             search_hosts,
             create_host,
@@ -72,32 +165,38 @@ pub fn run() {
             sftp_put_file,
             sftp_get_file,
         ])
-        .setup(|_app| {
-            let handle = _app.handle();
-            let path = database_path(handle);
-            let db = Arc::new(
-                storage::Database::open(&path)
-                    .map_err(|error| format!("could not open application database: {error}"))?,
-            );
-            let events: Arc<dyn SessionEventSink> = Arc::new(TauriEventSink::new(handle.clone()));
-            let ssh = Arc::new(SshManager::new(Arc::clone(&db), events));
-            let sftp = Arc::new(crate::adapters::sftp::SftpManager::new(Arc::clone(&db)));
-            _app.manage(AppState::new(db, ssh, sftp));
+        .setup(|app| {
+            let handle = app.handle();
+            let state = build_state(handle).map_err(|error| -> Box<dyn std::error::Error> {
+                Box::new(std::io::Error::other(error))
+            })?;
+            app.manage(state);
             // Defensive check: production builds must not ship a devtools
             // enabled configuration. The `devtools` cargo feature is not
             // enabled in Cargo.toml, and this assertion documents intent.
             #[cfg(not(debug_assertions))]
             {
                 use tauri::Manager;
-                let handle = _app.handle();
                 if handle.get_webview_window("main").is_none() {
                     return Err("main window missing on startup".into());
                 }
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building Tauri application");
+
+    app.run(|app_handle, event| {
+        // 正常退出：清除异常退出 marker，写退出日志并等待日志线程落盘。
+        // 崩溃/强杀不会执行到这里，marker 保留 → 下次启动提示异常退出。
+        if let tauri::RunEvent::Exit = event {
+            if let Some(state) = app_handle.try_state::<AppState>() {
+                let _ = exit_marker::clear_marker(&state.runtime.paths.marker_path);
+                state.runtime.record("app", "exit", "ok");
+                state.runtime.log.flush();
+            }
+        }
+    });
 }
 
 #[cfg(test)]

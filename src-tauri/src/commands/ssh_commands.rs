@@ -14,7 +14,7 @@ use crate::adapters::ssh::{
     ConnectAuth, SessionEventSink, SshError, SshEvent, TerminalCapabilities,
 };
 use crate::app::state::AppState;
-use crate::storage::{Host, HostRepository};
+use crate::storage::{Database, Host, HostRepository};
 
 /// Tauri event name for connection events (output, state, prompts).
 pub const SSH_EVENT: &str = "ssh://event";
@@ -105,6 +105,26 @@ impl SshCommandError {
     }
 }
 
+/// 数据库不可用时的统一错误：恢复模式下业务命令必须拒绝，不暴露路径或细节。
+fn database_unavailable_error() -> SshCommandError {
+    SshCommandError {
+        code: "database_unavailable".to_string(),
+        message: "本地数据库暂不可用，请先在恢复界面处理".to_string(),
+        host_key: None,
+    }
+}
+
+/// 校验数据库可用性（RT-11-16）；不可用时仅记录错误码并返回稳定错误。
+fn require_db(state: &AppState) -> Result<Arc<Database>, SshCommandError> {
+    match state.require_db() {
+        Ok(db) => Ok(db),
+        Err(code) => {
+            state.runtime.record("ssh", "failed", code);
+            Err(database_unavailable_error())
+        }
+    }
+}
+
 /// Connects to a stored host and opens an interactive shell. Returns the
 /// new session id. The password/passphrase (if any) is used only for this
 /// handshake.
@@ -117,15 +137,33 @@ pub async fn ssh_connect(
     rows: u32,
     colors_256: Option<bool>,
 ) -> Result<String, SshCommandError> {
+    ssh_connect_for_state(&state, host_id, auth, cols, rows, colors_256).await
+}
+
+/// `ssh_connect` 的可测试实现：数据库守卫 + 连接 + 仅错误码日志。
+async fn ssh_connect_for_state(
+    state: &AppState,
+    host_id: String,
+    auth: ConnectAuth,
+    cols: u32,
+    rows: u32,
+    colors_256: Option<bool>,
+) -> Result<String, SshCommandError> {
     let ssh = Arc::clone(&state.ssh);
-    let db = Arc::clone(&state.db);
+    // 恢复模式下数据库不可用：拒绝连接，避免把占位库当作真实主机数据。
+    let db = require_db(state)?;
     let host = HostRepository::new(&db).get(&host_id).ok().flatten();
     let capabilities = TerminalCapabilities {
         colors_256: colors_256.unwrap_or(true),
     };
     match ssh.connect(&host_id, &auth, cols, rows, capabilities).await {
         Ok(session_id) => Ok(session_id),
-        Err(error) => Err(SshCommandError::from_error(error, host.as_ref())),
+        Err(error) => {
+            let mapped = SshCommandError::from_error(error, host.as_ref());
+            // 仅记录稳定错误码；不记录消息、密码、路径或终端内容。
+            state.runtime.record("ssh", "failed", &mapped.code);
+            Err(mapped)
+        }
     }
 }
 
@@ -194,10 +232,28 @@ pub fn host_key_trust(
     algorithm: String,
     fingerprint: String,
 ) -> Result<(), SshCommandError> {
-    state
+    host_key_trust_for_state(&state, address, port, algorithm, fingerprint)
+}
+
+fn host_key_trust_for_state(
+    state: &AppState,
+    address: String,
+    port: u16,
+    algorithm: String,
+    fingerprint: String,
+) -> Result<(), SshCommandError> {
+    require_db(state)?;
+    match state
         .ssh
         .trust_host_key(&address, port, &algorithm, &fingerprint)
-        .map_err(|error| SshCommandError::from_error(error, None))
+    {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let mapped = SshCommandError::from_error(error, None);
+            state.runtime.record("ssh", "failed", &mapped.code);
+            Err(mapped)
+        }
+    }
 }
 
 /// Forgets a pinned host key (explicit action after a key change). The
@@ -208,10 +264,23 @@ pub fn host_key_forget(
     address: String,
     port: u16,
 ) -> Result<(), SshCommandError> {
-    state
-        .ssh
-        .forget_host_key(&address, port)
-        .map_err(|error| SshCommandError::from_error(error, None))
+    host_key_forget_for_state(&state, address, port)
+}
+
+fn host_key_forget_for_state(
+    state: &AppState,
+    address: String,
+    port: u16,
+) -> Result<(), SshCommandError> {
+    require_db(state)?;
+    match state.ssh.forget_host_key(&address, port) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let mapped = SshCommandError::from_error(error, None);
+            state.runtime.record("ssh", "failed", &mapped.code);
+            Err(mapped)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -337,5 +406,134 @@ mod tests {
             db,
             Arc::new(crate::adapters::ssh::NullEventSink),
         );
+    }
+
+    #[test]
+    fn database_unavailable_error_is_stable_and_leaks_nothing() {
+        let error = database_unavailable_error();
+        assert_eq!(error.code, "database_unavailable");
+        assert_eq!(error.message, "本地数据库暂不可用，请先在恢复界面处理");
+        assert!(error.host_key.is_none());
+        let json = serde_json::to_string(&error).expect("serialize");
+        assert!(!json.contains('/'), "no paths in error: {json}");
+        for forbidden in ["password", "passphrase", "secret", "PRIVATE KEY"] {
+            assert!(!json.contains(forbidden), "{forbidden} in {json}");
+        }
+    }
+
+    fn test_state(label: &str, db_available: bool) -> AppState {
+        use crate::adapters::sftp::SftpManager;
+        use crate::adapters::ssh::{NullEventSink, SshManager};
+        use crate::app::runtime::{AppRuntime, RuntimePaths};
+        use crate::storage::Database;
+        use crate::telemetry::log_store::{LocalLog, LogPolicy};
+        use crate::telemetry::startup::StartupReport;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "auronex-ssh-commands-{}-{}-{}",
+            std::process::id(),
+            label,
+            unique
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let paths = RuntimePaths::from_data_dir(dir);
+        let log = LocalLog::start(paths.log_dir.clone(), LogPolicy::default());
+        let startup = StartupReport {
+            db_available,
+            db_failure_code: if db_available {
+                None
+            } else {
+                Some("database_corrupt".to_string())
+            },
+            ..StartupReport::default()
+        };
+        let runtime = Arc::new(AppRuntime::new(paths, log, startup));
+        let db = Arc::new(Database::open_placeholder().expect("placeholder db"));
+        let ssh = Arc::new(SshManager::new(Arc::clone(&db), Arc::new(NullEventSink)));
+        let sftp = Arc::new(SftpManager::new(Arc::clone(&db)));
+        AppState::new(db, ssh, sftp, runtime)
+    }
+
+    fn log_text(state: &AppState) -> String {
+        state.runtime.log.flush();
+        state.runtime.log.read_view().lines.join("\n")
+    }
+
+    #[tokio::test]
+    async fn ssh_connect_guard_refuses_when_database_unavailable_and_logs_code_only() {
+        let state = test_state("guard", false);
+        let auth = ConnectAuth::Password {
+            password: "hunter2-guard-secret".to_string(),
+        };
+        let error = ssh_connect_for_state(&state, "h-1".to_string(), auth, 80, 24, None)
+            .await
+            .expect_err("guard must refuse when database is unavailable");
+        assert_eq!(error.code, "database_unavailable");
+        assert_eq!(error.message, "本地数据库暂不可用，请先在恢复界面处理");
+        let logged = log_text(&state);
+        assert!(
+            logged.contains("category=ssh result=failed error_code=database_unavailable"),
+            "log: {logged}"
+        );
+        assert!(!logged.contains("hunter2-guard-secret"), "log: {logged}");
+        assert!(!logged.contains("/Users/"), "log: {logged}");
+        let _ = std::fs::remove_dir_all(&state.runtime.paths.data_dir);
+    }
+
+    #[tokio::test]
+    async fn ssh_connect_failure_logs_only_stable_error_code() {
+        let state = test_state("connect-fail", true);
+        let auth = ConnectAuth::Password {
+            password: "hunter2-secret".to_string(),
+        };
+        let error = ssh_connect_for_state(&state, "missing-host".to_string(), auth, 80, 24, None)
+            .await
+            .expect_err("unknown host must fail before any network I/O");
+        assert_eq!(error.code, "host_not_found");
+        assert!(error.host_key.is_none());
+        let logged = log_text(&state);
+        assert!(
+            logged.contains("category=ssh result=failed error_code=host_not_found"),
+            "log: {logged}"
+        );
+        for forbidden in ["hunter2-secret", "missing-host", "password", "/Users/"] {
+            assert!(
+                !logged.contains(forbidden),
+                "{forbidden} leaked in: {logged}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&state.runtime.paths.data_dir);
+    }
+
+    #[test]
+    fn host_key_commands_guard_when_database_unavailable() {
+        let state = test_state("hostkey-guard", false);
+        let trust = host_key_trust_for_state(
+            &state,
+            "10.0.0.1".to_string(),
+            22,
+            "ssh-ed25519".to_string(),
+            "SHA256:secret-fingerprint".to_string(),
+        )
+        .expect_err("trust guard");
+        assert_eq!(trust.code, "database_unavailable");
+        assert!(trust.host_key.is_none());
+        let forget = host_key_forget_for_state(&state, "10.0.0.1".to_string(), 22)
+            .expect_err("forget guard");
+        assert_eq!(forget.code, "database_unavailable");
+        let logged = log_text(&state);
+        assert_eq!(
+            logged
+                .matches("category=ssh result=failed error_code=database_unavailable")
+                .count(),
+            2,
+            "each guarded command must log only the error code: {logged}"
+        );
+        assert!(!logged.contains("SHA256:secret-fingerprint"));
+        assert!(!logged.contains("10.0.0.1"));
+        let _ = std::fs::remove_dir_all(&state.runtime.paths.data_dir);
     }
 }

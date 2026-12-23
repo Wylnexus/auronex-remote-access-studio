@@ -134,3 +134,52 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | 超限模拟测试会阻断 | 单测已实际验证通过 |
 
 **结论**：阶段 1 的 macOS 部分已完成（真实 DMG 测量 + 包体门禁通过 + 挂载启动冒烟通过）；Windows/Linux 构建与对应包体测量仍未执行，按 ROADMAP 阶段准入规则，阶段 1 **不能标记为整体完成**，须在三平台环境补齐后关闭。
+
+## 8. 阶段 9 实测记录（2026-12-23，macOS aarch64，cargo/rustc 1.100.1）
+
+> 只记录本次实际执行的命令与结果。提交/CI 结果以推送后的 GitHub Actions 记录为准；真实 GUI 交互与 Windows/Linux 平台运行未执行，见 §8.3。
+
+### 8.1 已执行且通过
+
+| 命令 | 结果 |
+| --- | --- |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | 退出码 0；**415 passed / 0 failed / 1 ignored**（ignored 为既有 Keychain 真实交互测试） |
+| `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings` | 退出码 0（无警告） |
+| `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` | 退出码 0 |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 退出码 0；**12 文件 / 337 tests passed / 0 failed** |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 退出码 0；`dist/index.html` 0.69 kB、CSS **35.35 kB**（gzip 8.39 kB）、JS **441.52 kB**（gzip 117.26 kB） |
+| `git diff --check` | 退出码 0（无空白错误） |
+| `curl -sS -o /tmp/gh_release.json -w "HTTP %{http_code}" --max-time 15 https://api.github.com/repos/Wylnexus/auronex-remote-access-studio/releases/latest` | HTTP **403**（响应为 GitHub 未认证 API 限流：`API rate limit exceeded for <共享出口 IP>`）；`.../repos/Wylnexus/auronex-remote-access-studio` HTTP 200。**仅证明 API 可达与限流分支的真实响应**；因共享出口 IP 被限流，未验证线上 200/404 响应体，更新检查的 200/404 路径由 mock 单测覆盖 |
+
+测试构成（阶段 9 新增 158 项 Rust 单测，基线 257 → 415；前端新增 250 项，基线 87 → 337）：
+
+- Rust 新增/扩展：`commands::app_commands` 28、`telemetry::log_store` 25、`platform::preflight` 19、`storage::recovery` 19、`telemetry::exit_marker` 15、`storage::database` 扩展（总 13）、`adapters::sftp::inflight` 12、`security::url_policy` 12、`telemetry::startup` 2、`platform::browser` 4、`app::runtime` 2，以及 `ssh_commands`/`sftp_commands`/`host_commands` 的 DB 不可用守卫/日志接线测试与 `storage::error` 扩展（总 8）。
+- 前端新增：`updateCheck.test.ts` 158、`helpContent.test.ts` 30、`stage9Ui.test.ts` 24、`theme.test.ts` 19、`clipboardPolicy.test.ts` 14、`security_config.test.ts` 9（原 4 项扩展）。
+
+### 8.2 阶段 9 需求/实现对应（详见 REQUIREMENTS_TRACEABILITY）
+
+- RT-09-01~06：`stores/clipboardPolicy.ts`、`stores/theme.ts`、`pages/terminal/terminalPage.ts` 复制分支、`styles.css`（主题变量/焦点/减少动效/高对比/窄屏）、`pages/help/helpContent.ts`。
+- RT-11-14~20、RT-11-23：`telemetry/{exit_marker,log_store,startup}.rs`、`storage/recovery.rs`、`adapters/sftp/inflight.rs`、`app/runtime.rs`、`commands/app_commands.rs`、`pages/recovery/{recoveryPanel,logViewer}.ts`、`pages/help/helpPage.ts`、`lib.rs`（启动恢复 + `RunEvent::Exit` 清除 marker）。
+- RT-12-01~12、RT-13-01~09：`services/updateCheck.ts`、`security/url_policy.rs`、`platform/{preflight,browser}.rs`、`commands/app_commands.rs`、`pages/help/`、`main.ts` 环境阻断页；候选值见 `OPEN_QUESTIONS` Q-01/Q-06/Q-13/Q-19 与 ADR-006/ADR-008。
+- 未新增依赖：`Cargo.toml`/`Cargo.lock`/`package.json`/`pnpm-lock.yaml` 未变；更新检查使用系统 WebView fetch + CSP 单源放行（ADR-008）。
+
+### 8.3 未执行/未验证（不得视为已通过）
+
+| 项 | 原因/状态 |
+| --- | --- |
+| 真实 GUI：崩溃/强杀后异常退出提示、DB 损坏恢复、备份恢复、未完成 SFTP 中断提示、日志查看/清除 | 需在 Tauri 窗口内人工操作；本阶段以单元测试 + 源码契约测试 + 独立复验覆盖，GUI 人工演练未执行 |
+| 真实 WebView 网络：检查更新（200/404/限流/超时/TLS 失败/重定向）、CSP `connect-src` 行为、系统浏览器打开 | 无内嵌浏览器自动化环境；更新逻辑用 mock fetch 覆盖；curl 仅探到 403 限流；未在 GUI 中实测 |
+| 真实剪贴板复制/粘贴（含大选择确认、行尾空白） | 策略单测 + 源码契约；未在真实 WebView 手工验证 |
+| Windows/Linux 平台预检与启动冒烟 | 仅 macOS 实机；Windows/Linux 分支 `#[cfg]` 隔离编译 + 纯解析单测；CI 三平台构建在推送后确认 |
+| 三平台屏幕阅读器/高对比度/缩放人工验收 | 属 TEST_PLAN 人工验收项，未执行 |
+| DMG/MSI/DEB/RPM 卸载与数据保留实测 | 阶段 10 安装包测试；当前只验证应用内删除数据命令与文档说明 |
+| 签名/公证、SBOM、正式发布页 | 阶段 10；本阶段未发布 GitHub Release，因此线上 404 分支与"真实发布元数据"未实测；Q-06 官方源仍为候选 |
+
+### 8.4 已知限制与风险
+
+1. **应用自身许可证未确定（Q-18）**：仓库无根 `LICENSE`/`THIRD-PARTY-NOTICES.md`；关于页如实显示"待确认"并引用 `docs/LICENSE_AUDIT.md`，未臆造许可证。正式发布前必须补齐。
+2. **更新源为候选（Q-06）**：当前使用项目 GitHub Releases API；未认证请求受共享出口 IP 限流（本机实测 403）。若确认自有域名/发布站，需改 `updateCheck.ts` 常量、`security/url_policy.rs` 白名单、两处 CSP、`app_info` 与 ADR-008/测试。
+3. **xterm 6 行尾空白裁剪**：`terminal.getSelection()` 内部按 `trimRight=true` 裁剪每行行尾空白；应用层 `classifyCopy` 不做二次 trim/合并。如需严格保留行尾空白，需改为基于 `terminal.buffer.active` 单元格的自定义选区提取（涉及 wrapped/word/line/block 选择模式，风险较高，未在阶段 9 实施）。
+4. **Q-01 最低版本、Q-13 日志上限、Q-19 更新响应上限均为候选值**：已集中为常量/文档，确认后改常量一行并更新测试边界。
+5. **Q-04/Q-10/Q-11/Q-12 等既有候选值未变**；RT-11-06/07/08（未保存变更/保存失败阻止退出、窗口几何原子写入）仍为未实现（阶段 2 行），不在本阶段范围，未宣称完成。
+6. **日志总量候选 8 MiB、单文件 1 MiB、保留 3 个轮转**：低磁盘清理以"写失败后清理最旧轮转重试一次"实现（未引入磁盘剩余空间 API/依赖）；极端情况下写入仍失败则丢弃该条日志，符合"日志失败不阻塞 SSH/SFTP"。

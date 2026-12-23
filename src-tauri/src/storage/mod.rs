@@ -10,6 +10,7 @@ pub mod backup;
 pub mod database;
 pub mod error;
 pub mod migrations;
+pub mod recovery;
 pub mod repositories;
 
 pub use database::Database;

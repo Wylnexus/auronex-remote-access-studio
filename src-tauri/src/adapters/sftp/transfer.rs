@@ -250,6 +250,8 @@ pub async fn pump_queue(
             task.local_path,
         )
     };
+    // 任务已由队列置为 Running：journal 同步标 running，异常退出后据此判定未完成。
+    manager.journal_mark_running(&task_id);
 
     // 2) 前置校验失败也必须写回终态，绝不留下 Running 僵尸任务（RT-10-17）。
     let preflight: Result<(), SftpError> = (|| {
@@ -355,18 +357,23 @@ fn classify_error(error: &SftpError) -> SftpTaskStatus {
 
 /// 幂等写回终态：若任务已被取消（Cancelled）则保持取消态，不报 InvalidTransition。
 fn finalize(manager: &Arc<SftpManager>, task_id: &str, status: SftpTaskStatus) -> SftpTaskStatus {
-    let mut queue = manager.queue.lock().unwrap_or_else(|p| p.into_inner());
-    let current = queue.get(task_id).map(|t| t.status);
-    if current == Some(SftpTaskStatus::Cancelled) {
-        return SftpTaskStatus::Cancelled;
-    }
-    if current.is_some_and(|s| s.is_terminal()) {
-        return current.expect("checked");
-    }
-    match queue.finish(task_id, status) {
-        Ok(()) => status,
-        Err(_) => current.unwrap_or(status),
-    }
+    let resolved = {
+        let mut queue = manager.queue.lock().unwrap_or_else(|p| p.into_inner());
+        let current = queue.get(task_id).map(|t| t.status);
+        if current == Some(SftpTaskStatus::Cancelled) {
+            SftpTaskStatus::Cancelled
+        } else if current.is_some_and(|s| s.is_terminal()) {
+            current.expect("checked")
+        } else {
+            match queue.finish(task_id, status) {
+                Ok(()) => status,
+                Err(_) => current.unwrap_or(status),
+            }
+        }
+    };
+    // 到达终态（含被取消/前置校验失败）后移除未完成传输日志条目。
+    manager.journal_remove(task_id);
+    resolved
 }
 
 #[cfg(test)]
@@ -400,6 +407,82 @@ mod tests {
         assert_eq!(queue.list().len(), 1);
         // 无 session 的任务由命令层负责绑定；这里仅验证未绑定状态可见。
         assert!(queue.list()[0].session_id.is_none());
+    }
+
+    fn temp_journal_path(label: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "auronex-transfer-journal-{}-{}-{}",
+            std::process::id(),
+            label,
+            unique
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir.join(crate::adapters::sftp::inflight::INFLIGHT_FILE_NAME)
+    }
+
+    fn journal_entries(
+        path: &std::path::Path,
+    ) -> Vec<crate::adapters::sftp::inflight::InflightTransfer> {
+        let raw = std::fs::read_to_string(path).expect("read journal");
+        serde_json::from_str(&raw).expect("journal array")
+    }
+
+    #[test]
+    fn finalize_removes_journal_entry_on_terminal_state() {
+        let journal_path = temp_journal_path("finalize");
+        let db = Arc::new(Database::open_in_memory().expect("db"));
+        let manager = Arc::new(SftpManager::with_journal(db, journal_path.clone()));
+        let id = manager
+            .enqueue_upload("sftp-1", "h-1", "/remote/a", "/local/a".to_string())
+            .expect("enqueue");
+        assert_eq!(journal_entries(&journal_path).len(), 1);
+        assert_eq!(
+            finalize(&manager, &id, SftpTaskStatus::Failed),
+            SftpTaskStatus::Failed
+        );
+        assert!(
+            journal_entries(&journal_path).is_empty(),
+            "terminal state must clear journal entry"
+        );
+        let _ = std::fs::remove_dir_all(journal_path.parent().expect("dir"));
+    }
+
+    #[tokio::test]
+    async fn pump_queue_marks_running_then_clears_journal_when_connection_missing() {
+        let journal_path = temp_journal_path("pump");
+        let db = Arc::new(Database::open_in_memory().expect("db"));
+        let manager = Arc::new(SftpManager::with_journal(db, journal_path.clone()));
+        let id = manager
+            .enqueue_upload(
+                "sftp-missing-session",
+                "h-1",
+                "/remote/a",
+                "/local/a".to_string(),
+            )
+            .expect("enqueue");
+        let queued = journal_entries(&journal_path);
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].phase, "queued");
+
+        let outcome = pump_queue(&manager, &manager.transfer_tokens, |_| {})
+            .await
+            .expect("pump runs");
+        let (task_id, status) = outcome.expect("one task was started");
+        assert_eq!(task_id, id);
+        assert_eq!(status, SftpTaskStatus::Interrupted);
+        assert!(
+            journal_entries(&journal_path).is_empty(),
+            "finalize must clear journal after preflight/connection failure"
+        );
+        assert_eq!(
+            manager.queue.lock().unwrap().get(&id).unwrap().status,
+            SftpTaskStatus::Interrupted
+        );
+        let _ = std::fs::remove_dir_all(journal_path.parent().expect("dir"));
     }
 
     #[test]

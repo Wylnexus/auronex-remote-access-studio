@@ -12,7 +12,7 @@ use russh_sftp::protocol::OpenFlags;
 use tauri::{Emitter, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::adapters::sftp::manager::SftpError;
+use crate::adapters::sftp::manager::{SftpError, SftpManager};
 use crate::app::state::AppState;
 
 /// 命令错误：code + message，无秘密。
@@ -32,6 +32,31 @@ impl From<SftpError> for SftpCommandError {
     }
 }
 
+/// 数据库不可用时的统一错误：恢复模式下拒绝业务操作，不暴露路径或细节。
+fn database_unavailable_error() -> SftpCommandError {
+    SftpCommandError {
+        code: "database_unavailable".to_string(),
+        message: "本地数据库暂不可用，请先在恢复界面处理".to_string(),
+    }
+}
+
+/// 校验数据库可用性（RT-11-16）；不可用时仅记录错误码。
+fn require_db(state: &AppState) -> Result<(), SftpCommandError> {
+    match state.require_db() {
+        Ok(_) => Ok(()),
+        Err(code) => {
+            state.runtime.record("sftp", "failed", code);
+            Err(database_unavailable_error())
+        }
+    }
+}
+
+/// 记录 SFTP 失败日志：仅写稳定错误码，不写路径、消息或凭据（RT-11-18）。
+fn log_failure(state: &AppState, error: SftpCommandError) -> SftpCommandError {
+    state.runtime.record("sftp", "failed", &error.code);
+    error
+}
+
 /// 目录条目（与后端 SftpEntry 同形，camelCase）。
 pub use crate::adapters::sftp::SftpEntry;
 
@@ -42,11 +67,22 @@ pub async fn sftp_connect(
     host_id: String,
     password: String,
 ) -> Result<String, SftpCommandError> {
+    sftp_connect_for_state(&state, host_id, password).await
+}
+
+async fn sftp_connect_for_state(
+    state: &AppState,
+    host_id: String,
+    password: String,
+) -> Result<String, SftpCommandError> {
+    // 恢复模式下数据库不可用：拒绝连接（不把占位库当作真实主机数据）。
+    require_db(state)?;
     let sftp = Arc::clone(&state.sftp);
     let auth = crate::adapters::ssh::manager::ConnectAuth::Password { password };
-    sftp.connect(&host_id, &auth)
-        .await
-        .map_err(SftpCommandError::from)
+    match sftp.connect(&host_id, &auth).await {
+        Ok(session_id) => Ok(session_id),
+        Err(error) => Err(log_failure(state, SftpCommandError::from(error))),
+    }
 }
 
 /// 列目录（只读当前目录；showHidden 默认 false，RT-10-06）。
@@ -57,20 +93,31 @@ pub async fn sftp_list_dir(
     path: Option<String>,
     show_hidden: Option<bool>,
 ) -> Result<SftpDirListing, SftpCommandError> {
+    sftp_list_dir_for_state(&state, session_id, path, show_hidden).await
+}
+
+async fn sftp_list_dir_for_state(
+    state: &AppState,
+    session_id: String,
+    path: Option<String>,
+    show_hidden: Option<bool>,
+) -> Result<SftpDirListing, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    let (current_path, entries) = sftp
+    let result = sftp
         .list_dir(
             &session_id,
             path.as_deref().unwrap_or("."),
             show_hidden.unwrap_or(false),
         )
-        .await
-        .map_err(SftpCommandError::from)?;
-    Ok(SftpDirListing {
-        currentPath: current_path,
-        entries,
-        stale: false,
-    })
+        .await;
+    match result {
+        Ok((current_path, entries)) => Ok(SftpDirListing {
+            currentPath: current_path,
+            entries,
+            stale: false,
+        }),
+        Err(error) => Err(log_failure(state, SftpCommandError::from(error))),
+    }
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -91,9 +138,10 @@ pub async fn sftp_mkdir(
     name: String,
 ) -> Result<String, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    sftp.mkdir(&session_id, &name)
-        .await
-        .map_err(SftpCommandError::from)
+    match sftp.mkdir(&session_id, &name).await {
+        Ok(path) => Ok(path),
+        Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
+    }
 }
 
 /// 重命名（写前重校验目标，RT-10-14）。
@@ -105,10 +153,10 @@ pub async fn sftp_rename(
     new_name: String,
 ) -> Result<(), SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    sftp.rename(&session_id, &old_name, &new_name)
-        .await
-        .map(|_| ())
-        .map_err(SftpCommandError::from)
+    match sftp.rename(&session_id, &old_name, &new_name).await {
+        Ok(_) => Ok(()),
+        Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
+    }
 }
 
 /// 删除文件或空目录（写前重校验，RT-10-14）。
@@ -120,9 +168,13 @@ pub async fn sftp_delete(
     is_dir: Option<bool>,
 ) -> Result<String, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    sftp.delete(&session_id, &name, is_dir.unwrap_or(false))
+    match sftp
+        .delete(&session_id, &name, is_dir.unwrap_or(false))
         .await
-        .map_err(SftpCommandError::from)
+    {
+        Ok(path) => Ok(path),
+        Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
+    }
 }
 
 /// 入队上传任务（阶段 8 队列，并发上限 4）。
@@ -135,8 +187,10 @@ pub async fn sftp_upload(
     local_path: String,
 ) -> Result<String, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    sftp.enqueue_upload(&session_id, &host_id, &remote_path, local_path)
-        .map_err(Into::into)
+    match sftp.enqueue_upload(&session_id, &host_id, &remote_path, local_path) {
+        Ok(task_id) => Ok(task_id),
+        Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
+    }
 }
 
 /// 入队下载任务。
@@ -149,8 +203,10 @@ pub async fn sftp_download(
     local_path: String,
 ) -> Result<String, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    sftp.enqueue_download(&session_id, &host_id, &remote_path, local_path)
-        .map_err(Into::into)
+    match sftp.enqueue_download(&session_id, &host_id, &remote_path, local_path) {
+        Ok(task_id) => Ok(task_id),
+        Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
+    }
 }
 
 /// 任务列表（阶段 8）。
@@ -169,11 +225,10 @@ pub fn sftp_cancel_task(
     task_id: String,
 ) -> Result<(), SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
-    sftp.cancel_task(&task_id)
-        .map_err(|error| SftpCommandError {
-            code: error.code().to_string(),
-            message: error.message(),
-        })
+    match sftp.cancel_task(&task_id) {
+        Ok(()) => Ok(()),
+        Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
+    }
 }
 
 /// 启动队列中下一个任务（前端轮询或在完成时调用；并发上限 4）。
@@ -218,7 +273,7 @@ pub async fn sftp_pump(
             Ok(true)
         }
         Ok(None) => Ok(false),
-        Err(error) => Err(SftpCommandError::from(error)),
+        Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
     }
 }
 
@@ -231,8 +286,29 @@ pub async fn sftp_put_file(
     remote_path: String,
     content_base64: String,
 ) -> Result<u64, SftpCommandError> {
-    use base64::Engine as _;
+    sftp_put_file_for_state(&state, session_id, remote_path, content_base64).await
+}
+
+async fn sftp_put_file_for_state(
+    state: &AppState,
+    session_id: String,
+    remote_path: String,
+    content_base64: String,
+) -> Result<u64, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
+    match put_file_inner(&sftp, &session_id, &remote_path, &content_base64).await {
+        Ok(written) => Ok(written),
+        Err(error) => Err(log_failure(state, error)),
+    }
+}
+
+async fn put_file_inner(
+    sftp: &SftpManager,
+    session_id: &str,
+    remote_path: &str,
+    content_base64: &str,
+) -> Result<u64, SftpCommandError> {
+    use base64::Engine as _;
     let content = base64::engine::general_purpose::STANDARD
         .decode(content_base64)
         .map_err(|_| SftpCommandError {
@@ -240,12 +316,12 @@ pub async fn sftp_put_file(
             message: "invalid base64 content".to_string(),
         })?;
     let connection = sftp
-        .connection_for(&session_id)
+        .connection_for(session_id)
         .map_err(SftpCommandError::from)?;
     let sftp_guard = connection.sftp.lock().await;
     let mut file = sftp_guard
         .open_with_flags(
-            remote_path.as_str(),
+            remote_path,
             OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE,
         )
         .await
@@ -274,14 +350,33 @@ pub async fn sftp_get_file(
     session_id: String,
     remote_path: String,
 ) -> Result<String, SftpCommandError> {
-    use base64::Engine as _;
+    sftp_get_file_for_state(&state, session_id, remote_path).await
+}
+
+async fn sftp_get_file_for_state(
+    state: &AppState,
+    session_id: String,
+    remote_path: String,
+) -> Result<String, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
+    match get_file_inner(&sftp, &session_id, &remote_path).await {
+        Ok(content) => Ok(content),
+        Err(error) => Err(log_failure(state, error)),
+    }
+}
+
+async fn get_file_inner(
+    sftp: &SftpManager,
+    session_id: &str,
+    remote_path: &str,
+) -> Result<String, SftpCommandError> {
+    use base64::Engine as _;
     let connection = sftp
-        .connection_for(&session_id)
+        .connection_for(session_id)
         .map_err(SftpCommandError::from)?;
     let sftp_guard = connection.sftp.lock().await;
     let mut file = sftp_guard
-        .open(remote_path.as_str())
+        .open(remote_path)
         .await
         .map_err(|error| map_client_error(&error))?;
     let mut content = Vec::new();
@@ -361,5 +456,181 @@ mod tests {
             serde_json::to_string(&SftpTaskStatus::Queued).unwrap(),
             "\"queued\""
         );
+    }
+
+    #[test]
+    fn database_unavailable_error_is_stable_and_leaks_nothing() {
+        let error = database_unavailable_error();
+        assert_eq!(error.code, "database_unavailable");
+        assert_eq!(error.message, "本地数据库暂不可用，请先在恢复界面处理");
+        let json = serde_json::to_string(&error).expect("serialize");
+        assert!(!json.contains('/'), "no paths in error: {json}");
+        for forbidden in ["password", "passphrase", "secret", "PRIVATE KEY"] {
+            assert!(!json.contains(forbidden), "{forbidden} in {json}");
+        }
+    }
+
+    #[test]
+    fn sftp_failure_codes_are_stable_whitelist_tokens() {
+        // 日志只写错误码；这些 code 必须是固定短标识，不含路径/空格/秘密。
+        for error in [
+            SftpError::HostNotFound,
+            SftpError::SessionNotFound,
+            SftpError::StaleList,
+            SftpError::PathInvalid("x".to_string()),
+            SftpError::TargetChanged,
+            SftpError::NoSuchFile,
+            SftpError::PermissionDenied,
+            SftpError::IoTimeout,
+            SftpError::ConnectFailed,
+            SftpError::NotAuthenticated,
+            SftpError::Protocol("x".to_string()),
+            SftpError::QueueFull,
+        ] {
+            let mapped: SftpCommandError = error.into();
+            assert!(!mapped.code.is_empty());
+            assert!(mapped
+                .code
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte == b'_'));
+            assert!(!mapped.code.contains('/'));
+        }
+    }
+
+    fn test_state(label: &str, db_available: bool) -> AppState {
+        use crate::adapters::sftp::SftpManager;
+        use crate::adapters::ssh::{NullEventSink, SshManager};
+        use crate::app::runtime::{AppRuntime, RuntimePaths};
+        use crate::storage::Database;
+        use crate::telemetry::log_store::{LocalLog, LogPolicy};
+        use crate::telemetry::startup::StartupReport;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "auronex-sftp-commands-{}-{}-{}",
+            std::process::id(),
+            label,
+            unique
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let paths = RuntimePaths::from_data_dir(dir);
+        let log = LocalLog::start(paths.log_dir.clone(), LogPolicy::default());
+        let startup = StartupReport {
+            db_available,
+            db_failure_code: if db_available {
+                None
+            } else {
+                Some("database_corrupt".to_string())
+            },
+            ..StartupReport::default()
+        };
+        let runtime = Arc::new(AppRuntime::new(paths, log, startup));
+        let db = Arc::new(Database::open_placeholder().expect("placeholder db"));
+        let ssh = Arc::new(SshManager::new(Arc::clone(&db), Arc::new(NullEventSink)));
+        let sftp = Arc::new(SftpManager::new(Arc::clone(&db)));
+        AppState::new(db, ssh, sftp, runtime)
+    }
+
+    fn log_text(state: &AppState) -> String {
+        state.runtime.log.flush();
+        state.runtime.log.read_view().lines.join("\n")
+    }
+
+    #[tokio::test]
+    async fn sftp_connect_guard_refuses_when_database_unavailable_and_logs_code_only() {
+        let state = test_state("guard", false);
+        let error = sftp_connect_for_state(&state, "h-1".to_string(), "hunter2-guard".to_string())
+            .await
+            .expect_err("guard must refuse when database is unavailable");
+        assert_eq!(error.code, "database_unavailable");
+        assert_eq!(error.message, "本地数据库暂不可用，请先在恢复界面处理");
+        let logged = log_text(&state);
+        assert!(
+            logged.contains("category=sftp result=failed error_code=database_unavailable"),
+            "log: {logged}"
+        );
+        assert!(!logged.contains("hunter2-guard"), "log: {logged}");
+        let _ = std::fs::remove_dir_all(&state.runtime.paths.data_dir);
+    }
+
+    #[tokio::test]
+    async fn sftp_connect_failure_logs_only_error_code_not_password() {
+        let state = test_state("connect-fail", true);
+        let error = sftp_connect_for_state(
+            &state,
+            "missing-host".to_string(),
+            "hunter2-secret".to_string(),
+        )
+        .await
+        .expect_err("unknown host fails before any network I/O");
+        assert_eq!(error.code, "host_not_found");
+        let logged = log_text(&state);
+        assert!(
+            logged.contains("category=sftp result=failed error_code=host_not_found"),
+            "log: {logged}"
+        );
+        for forbidden in ["hunter2-secret", "missing-host", "password", "/Users/"] {
+            assert!(
+                !logged.contains(forbidden),
+                "{forbidden} leaked in: {logged}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&state.runtime.paths.data_dir);
+    }
+
+    #[tokio::test]
+    async fn list_put_get_errors_log_only_error_code_and_never_paths_or_content() {
+        let state = test_state("ops-fail", true);
+        let list_error = sftp_list_dir_for_state(
+            &state,
+            "missing-session".to_string(),
+            Some("/srv/secret-dir".to_string()),
+            None,
+        )
+        .await
+        .expect_err("missing session");
+        assert_eq!(list_error.code, "sftp_session_not_found");
+        let put_error = sftp_put_file_for_state(
+            &state,
+            "missing-session".to_string(),
+            "/srv/secret-upload.txt".to_string(),
+            "aGVsbG8tc2VjcmV0".to_string(),
+        )
+        .await
+        .expect_err("missing session");
+        assert_eq!(put_error.code, "sftp_session_not_found");
+        let get_error = sftp_get_file_for_state(
+            &state,
+            "missing-session".to_string(),
+            "/srv/secret-download.txt".to_string(),
+        )
+        .await
+        .expect_err("missing session");
+        assert_eq!(get_error.code, "sftp_session_not_found");
+
+        let logged = log_text(&state);
+        assert_eq!(
+            logged
+                .matches("category=sftp result=failed error_code=sftp_session_not_found")
+                .count(),
+            3,
+            "each failed command logs one code-only line: {logged}"
+        );
+        for forbidden in [
+            "secret-dir",
+            "secret-upload",
+            "secret-download",
+            "aGVsbG8tc2VjcmV0",
+            "missing-session",
+            "/Users/",
+        ] {
+            assert!(
+                !logged.contains(forbidden),
+                "{forbidden} leaked in: {logged}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&state.runtime.paths.data_dir);
     }
 }

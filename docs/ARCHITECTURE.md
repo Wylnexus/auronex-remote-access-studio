@@ -381,6 +381,13 @@ stale，禁止基于旧列表直接写入；必须重新连接并重新验证。
 -   异常退出后不恢复 SSH 会话；未完成任务标记中断/未知并保留不完整文件。
 -   数据库疑似损坏时保留原数据，不自动覆盖或重建，提供用户触发的检查与恢复路径。
 
+**阶段 9 实现落点**：异常退出 marker 与日志轮转/保留在 `telemetry/{exit_marker,log_store}.rs`；
+启动恢复报告与运行期路径在 `app/runtime.rs` 与 `telemetry/startup.rs`；数据库只读检查、
+备份/恢复（含恢复模式与原文件 pre-restore 保留）在 `storage/recovery.rs`；未完成 SFTP
+传输 journal 在 `adapters/sftp/inflight.rs`；恢复/备份/数据/日志/外部链接命令在
+`commands/app_commands.rs`；前端恢复面板与错误日志查看器在 `pages/recovery/`。数据库
+不可用时 `AppState::require_db` 拒绝业务命令，占位内存库只服务恢复界面（RT-11-16）。
+
 ## 13. 更新和 URL 安全
 
 -   更新检查仅由用户手动触发。
@@ -393,6 +400,13 @@ stale，禁止基于旧列表直接写入；必须重新连接并重新验证。
 -   仅在用户确认后打开官方发布页；使用系统浏览器。
 -   不自动下载、安装或回滚更新。
 -   除用户触发的 SSH/SFTP 和手动更新检查外，不进行后台网络活动。
+
+**阶段 9 实现落点（候选，ADR-008 / Q-06）**：更新检查在系统 WebView 中经系统网络栈
+`fetch` 官方 Releases API；两处 CSP 的 `connect-src` 仅放行 `https://api.github.com`；
+`redirect: "error"` 拒绝一切重定向、`cache: "no-store"`、8s 超时、256 KiB 流式上限；
+schema/长度/SemVer/官方 URL 校验与失败原因映射在 `src/services/updateCheck.ts`；
+外部链接白名单在 `security/url_policy.rs`，确认后经 `platform/browser.rs` 交给系统
+浏览器（不经 shell、不使用内嵌浏览器）；不自动下载/安装/回滚。
 
 ## 14. 跨平台适配
 

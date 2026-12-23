@@ -4,10 +4,18 @@
 //! and return only safe, non-secret data. They never perform long-running
 //! work or construct shell commands.
 
+pub mod app_commands;
 pub mod host_commands;
 pub mod sftp_commands;
 pub mod ssh_commands;
 
+pub use crate::telemetry::log_store::LogView;
+pub use app_commands::{
+    app_info, backup_create, backup_list, backup_restore, clear_logs, data_retention_preview,
+    delete_local_data, inspect_logs, open_external_url, recovery_inspect_db, recovery_retry,
+    startup_status, AppCommandError, AppInfo, BackupEntry, DataRetentionPreview, DbInspection,
+    DbStatus, DeleteDataResult, RestoreOutcome, StartupStatus,
+};
 pub use host_commands::{
     batch_hosts, create_host, delete_hosts, duplicate_host, list_hosts, search_hosts,
     set_host_favorite, update_host, HostInput, HostView,

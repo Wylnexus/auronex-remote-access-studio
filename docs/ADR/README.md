@@ -20,9 +20,9 @@ ARCHITECTURE §19 列出的 19 项编码前应形成的 ADR：
 | ADR-003 | Tauri 主版本、前端 UI 技术与依赖体积预算 | 部分确定（Tauri 2.13.1；TypeScript + Vite 已实现；体积预算待实测） |
 | ADR-004 | 三平台安全凭据存储具体实现 | 候选（keyring 4.2.0 已引入 Cargo.lock，pending approval） |
 | ADR-005 | SQLite schema、迁移工具与数据库版本策略 | 候选（rusqlite 0.44.0 已引入 Cargo.lock，pending approval；候选 schema 已实现，具体字段仍待确认） |
-| ADR-006 | 三平台最低支持 OS 与系统 WebView 版本 | 待定（见 OPEN_QUESTIONS） |
+| ADR-006 | 三平台最低支持 OS 与系统 WebView 版本 | 候选（阶段 9 落候选预检值：macOS 12 / Win10 1809 / Debian 11+·Ubuntu 22.04+·RHEL 9+·Fedora 38+；待 Q-01 确认，见 [ADR-006](ADR-006-platform-preflight.md)） |
 | ADR-007 | 终端缓冲区、行长、查找工作预算、缓存与内存上限具体数值 | 待定（默认 scrollback 10,000 行已确认；其余待定） |
-| ADR-008 | 官方更新源域名、响应 schema 与发布元数据格式 | 待定 |
+| ADR-008 | 官方更新源域名、响应 schema 与发布元数据格式 | 候选（阶段 9 暂以项目 GitHub Releases API/发布页为官方源，WebView 系统 TLS + CSP 单源放行；待 Q-06 确认，见 [ADR-008](ADR-008-update-source.md)） |
 | ADR-009 | SBOM 格式、依赖许可证政策与归档位置 | 待定 |
 | ADR-010 | 各平台签名、公证、证书保管与 CI 权限管理 | 待定 |
 | ADR-011 | 50 MB 单位口径（MB=10^6 还是 MiB=2^20） | 待定（CI 暂用十进制 MB 作为候选，脚本参数化；须经确认后固定） |
