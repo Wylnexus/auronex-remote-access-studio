@@ -352,7 +352,7 @@ describe("SHORTCUTS 与 terminalPage / findBar 实际实现一致（RT-12-10）"
     const copy = SHORTCUTS.find((entry) => entry.keys.includes("⌘C"));
     expect(copy).toBeDefined();
     expect(copy!.action).toContain("有选中文本时复制");
-    expect(copy!.action).toContain("原样保留空白与换行");
+    expect(copy!.action).toContain("不做额外 trim/合并");
     expect(copy!.action).toContain("无选择时不复制全屏");
     expect(copy!.action).toContain("^C");
     expect(copy!.action).toContain("大选择先确认");

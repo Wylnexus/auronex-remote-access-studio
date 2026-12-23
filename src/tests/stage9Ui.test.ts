@@ -7,6 +7,7 @@ import {
   DELETE_DATA_FINAL_CONFIRM,
   DELETE_DATA_PHRASE,
   backupRowMeta,
+  describeDbIntegrity,
   describeDeleteResult,
   formatPublishedAt,
   isDeletePhraseConfirmed,
@@ -189,14 +190,39 @@ describe("帮助页纯映射（RT-12-07、RT-12-12、RT-11-23）", () => {
   });
 
   it("删除结果与备份元信息文案", () => {
-    expect(describeDeleteResult({ deleted: ["本地数据库（主机与分组）", "本地日志"] })).toBe(
+    expect(
+      describeDeleteResult({
+        deleted: ["本地数据库（主机与分组）", "本地日志"],
+        incomplete: false,
+      }),
+    ).toBe(
       "已删除：本地数据库（主机与分组）、本地日志。",
     );
-    expect(describeDeleteResult({ deleted: [] })).toContain("未删除任何项");
+    expect(describeDeleteResult({ deleted: [], incomplete: false })).toContain("未删除任何项");
+    // 部分删除（M3 整改）：如实说明"部分删除"，不谎报全部成功或全部失败。
+    const partial = describeDeleteResult({
+      deleted: ["本地数据库（主机与分组）", "备份文件"],
+      incomplete: true,
+    });
+    expect(partial).toContain("部分删除");
+    expect(partial).toContain("本地数据库（主机与分组）");
+    expect(partial).toContain("未能删除");
+    expect(describeDeleteResult({ deleted: [], incomplete: true })).toContain("未能删除");
     expect(
       backupRowMeta({ name: "b.json", sizeBytes: 1024, createdAt: "2026-12-20T10:00:00Z" }),
     ).toBe("时间：2026-12-20T10:00:00Z · 大小：1.0 KB");
     expect(backupRowMeta({ name: "b.json", sizeBytes: 0, createdAt: null })).toContain("时间未知");
+  });
+
+  it("数据库完整性检查文案：ok/corrupt/unreadable/missing 均如实说明且不暗示自动重建（RT-11-16）", () => {
+    const base = { exists: true, sizeBytes: 1024, detailCode: null };
+    expect(describeDbIntegrity({ ...base, integrity: "ok" })).toContain("检查通过");
+    const corrupt = describeDbIntegrity({ ...base, integrity: "corrupt", detailCode: "database_corrupt" });
+    expect(corrupt).toContain("损坏");
+    expect(corrupt).toContain("pre-restore");
+    expect(corrupt).toContain("创建备份已暂停");
+    expect(describeDbIntegrity({ ...base, integrity: "unreadable" })).toContain("无法以只读方式读取");
+    expect(describeDbIntegrity({ exists: false, sizeBytes: null, integrity: "missing", detailCode: null })).toContain("不存在");
   });
 });
 
@@ -245,6 +271,14 @@ describe("阶段 9 UI 源码契约（静态检查）", () => {
     expect(help).toContain("HELP_OFFLINE_NOTE");
   });
 
+  it("帮助页提供只读数据库完整性检查入口（正常模式可达，RT-11-16/11-11）", () => {
+    const source = read("src/pages/help/helpPage.ts");
+    expect(source).toContain("recoveryInspectDb");
+    expect(source).toContain("检查本地数据库");
+    expect(source).toContain("#help-db-inspect");
+    expect(source).toContain("只读执行 SQLite 完整性检查");
+  });
+
   it("删除本地数据：先校验输入短语，再 window.confirm，最后才调用 deleteLocalData（RT-11-23）", () => {
     const help = read("src/pages/help/helpPage.ts");
     const confirmIndex = help.indexOf("window.confirm(DELETE_DATA_FINAL_CONFIRM)");
@@ -285,6 +319,10 @@ describe("阶段 9 UI 源码契约（静态检查）", () => {
     expect(panel).toContain("pre-restore");
     expect(panel).toContain("不完整文件已保留（.auronex-part）");
     expect(panel).toContain("SSH 会话不会恢复");
+    // M2 整改：未完成传输文案按是否异常退出区分，不把正常退出的未完成任务误报为异常退出。
+    expect(panel).toContain('this.startup?.abnormalExit != null ? "异常退出时" : "上次退出时"');
+    expect(panel).toContain("上次退出时仍有未完成的 SFTP 传输");
+    expect(panel).toContain("上传中断时远端可能残留 .auronex-part 临时文件");
   });
 
   it("日志查看器：清除前 window.confirm，说明不删除主机/数据库，空日志有固定文案（RT-11-20）", () => {

@@ -348,6 +348,11 @@ pub fn restore_backup_from_dir(
     backup_dir: &Path,
     name: &str,
 ) -> Result<RestoreOutcome, RecoveryError> {
+    // 恢复前检查当前数据库完整性（PRD §11：完整性检查在备份/恢复/迁移期间执行）。
+    // 数据库可打开但数据页损坏时，此处拒绝事务恢复；命令层会切换到保留原文件
+    // 的文件级恢复路径（restore_recovery_database）。
+    db.integrity_check()
+        .map_err(|_| RecoveryError::Backup("database_integrity_failed"))?;
     let backup_file = backup_path(backup_dir, name)?;
     let bytes = read_backup_bytes(&backup_file)?;
     let restored =
@@ -413,7 +418,7 @@ pub fn restore_recovery_database(
             return Err(RecoveryError::Io("restore_preserve_failed"));
         }
         preserved = Some(preserved_path);
-        for suffix in ["-wal", "-shm"] {
+        for suffix in ["-wal", "-shm", "-journal"] {
             let sidecar = append_suffix(db_path, suffix);
             if fs::symlink_metadata(&sidecar).is_ok() {
                 let target = append_suffix(preserved.as_ref().expect("preserved set"), suffix);
@@ -433,7 +438,7 @@ pub fn restore_recovery_database(
         cleanup_temp_db(&temp_path);
         return Err(RecoveryError::Io("restore_switch_failed"));
     }
-    for suffix in ["-wal", "-shm"] {
+    for suffix in ["-wal", "-shm", "-journal"] {
         let _ = fs::remove_file(append_suffix(&temp_path, suffix));
     }
 
@@ -453,31 +458,40 @@ pub fn restore_recovery_database(
     })
 }
 
-/// 删除本应用本地数据：
+/// 删除本地数据的结果：已删除项（固定顺序中文标签）+ 是否存在未完成项。
+///
+/// 删除采用"尽力而为、逐类继续"策略并**最后才删除数据库主文件**：
+/// - 日志/备份/传输记录任一删除失败时继续处理其它项，并在 `incomplete`
+///   中如实标记；不会把"部分删除"谎报为全部成功。
+/// - 数据库侧车（`-shm`/`-wal`/`-journal`）先删；任一侧车删除失败则跳过
+///   主库删除，保留主机/分组数据，避免"主库已删但侧车残留"造成误报。
+/// - 只有 `db.reopen_placeholder()`（释放文件句柄）失败才返回 `Err`，
+///   此时尚未删除任何文件。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeleteReport {
+    /// 实际删除成功的类别标签，顺序固定为：数据库、日志、备份、未完成传输记录。
+    pub deleted: Vec<String>,
+    /// 至少有一类未能删除（具体原因不携带路径；调用方显示"部分删除"）。
+    pub incomplete: bool,
+}
+
+/// 删除本应用本地数据（RT-11-23）：
 ///
 /// - 先 `db.reopen_placeholder()` 释放数据库文件句柄；
-/// - 删除 `auronex.sqlite`（及 `-wal`/`-shm`）、`logs/auronex.log*`、
-///   `backups/*.json`、`sftp-inflight.json`；
+/// - 删除 `logs/auronex.log*`、`backups/*.json`、`sftp-inflight.json`，
+///   **最后**删除 `auronex.sqlite`（先删 `-shm`/`-wal`/`-journal`）；
 /// - 保留 `runtime.marker`、私钥、SSH config、远端数据、其它文件与 OS 凭据；
-/// - 返回固定顺序的删除项中文标签（与 `data_retention_preview.willDelete`
-///   及前端预览共用同一组文案；即使某一类当前不存在，也属于本次删除范围）。
-pub fn delete_app_data(db: &Database, data_dir: &Path) -> Result<Vec<String>, RecoveryError> {
+/// - 返回 [`DeleteReport`]；单个类别失败不中断其它类别，由 `incomplete` 标记。
+pub fn delete_app_data(db: &Database, data_dir: &Path) -> Result<DeleteReport, RecoveryError> {
     // 先释放文件句柄（Windows 上删除打开中的文件会失败）。
     db.reopen_placeholder()
         .map_err(|_| RecoveryError::Io("delete_prepare_failed"))?;
 
-    // 1) 本地数据库（主机与分组）及 WAL/SHM 侧车。
-    for name in [
-        DB_FILE_NAME.to_string(),
-        format!("{DB_FILE_NAME}-wal"),
-        format!("{DB_FILE_NAME}-shm"),
-    ] {
-        let _ = remove_if_exists(&data_dir.join(name))?;
-    }
+    let mut incomplete = false;
 
-    // 2) 本地日志：仅 logs/auronex.log*（普通文件）。
-    let log_dir = data_dir.join("logs");
-    if let Ok(entries) = fs::read_dir(&log_dir) {
+    // 1) 本地日志：仅 logs/auronex.log*（普通文件）。
+    let mut removed_logs = false;
+    if let Ok(entries) = fs::read_dir(data_dir.join("logs")) {
         for entry in entries.flatten() {
             let file_name = entry.file_name();
             let Some(name) = file_name.to_str() else {
@@ -493,13 +507,17 @@ pub fn delete_app_data(db: &Database, data_dir: &Path) -> Result<Vec<String>, Re
             {
                 continue;
             }
-            let _ = remove_if_exists(&entry.path())?;
+            match remove_if_exists(&entry.path()) {
+                Ok(true) => removed_logs = true,
+                Ok(false) => {}
+                Err(_) => incomplete = true,
+            }
         }
     }
 
-    // 3) 备份：仅 backups/*.json（普通文件）。
-    let backup_dir = data_dir.join("backups");
-    if let Ok(entries) = fs::read_dir(&backup_dir) {
+    // 2) 备份：仅 backups/*.json（普通文件）。
+    let mut removed_backups = false;
+    if let Ok(entries) = fs::read_dir(data_dir.join("backups")) {
         for entry in entries.flatten() {
             let file_name = entry.file_name();
             let Some(name) = file_name.to_str() else {
@@ -515,19 +533,60 @@ pub fn delete_app_data(db: &Database, data_dir: &Path) -> Result<Vec<String>, Re
             {
                 continue;
             }
-            let _ = remove_if_exists(&entry.path())?;
+            match remove_if_exists(&entry.path()) {
+                Ok(true) => removed_backups = true,
+                Ok(false) => {}
+                Err(_) => incomplete = true,
+            }
         }
     }
 
-    // 4) 未完成 SFTP 传输记录。
-    let _ = remove_if_exists(&data_dir.join(INFLIGHT_FILE_NAME))?;
+    // 3) 未完成 SFTP 传输记录。
+    let mut removed_journal = false;
+    match remove_if_exists(&data_dir.join(INFLIGHT_FILE_NAME)) {
+        Ok(true) => removed_journal = true,
+        Ok(false) => {}
+        Err(_) => incomplete = true,
+    }
 
-    Ok(vec![
-        "本地数据库（主机与分组）".to_string(),
-        "本地日志".to_string(),
-        "备份文件".to_string(),
-        "未完成传输记录".to_string(),
-    ])
+    // 4) 本地数据库最后删除：先侧车、后主库；侧车失败则保留主库（数据不丢）。
+    let mut removed_db = false;
+    let mut sidecars_ok = true;
+    for suffix in ["-shm", "-wal", "-journal"] {
+        match remove_if_exists(&append_suffix(&data_dir.join(DB_FILE_NAME), suffix)) {
+            Ok(_) => {}
+            Err(_) => {
+                sidecars_ok = false;
+                incomplete = true;
+            }
+        }
+    }
+    if sidecars_ok {
+        match remove_if_exists(&data_dir.join(DB_FILE_NAME)) {
+            Ok(true) => removed_db = true,
+            Ok(false) => {}
+            Err(_) => incomplete = true,
+        }
+    }
+
+    // 固定顺序输出，与前端保留/删除预览及文档一致。
+    let mut deleted = Vec::new();
+    if removed_db {
+        deleted.push("本地数据库（主机与分组）".to_string());
+    }
+    if removed_logs {
+        deleted.push("本地日志".to_string());
+    }
+    if removed_backups {
+        deleted.push("备份文件".to_string());
+    }
+    if removed_journal {
+        deleted.push("未完成传输记录".to_string());
+    }
+    Ok(DeleteReport {
+        deleted,
+        incomplete,
+    })
 }
 
 impl RecoveryError {
@@ -746,7 +805,7 @@ fn prepare_restored_database(temp_path: &Path, bytes: &[u8]) -> Result<usize, Re
         }
     }
     drop(temp_db);
-    for suffix in ["-wal", "-shm"] {
+    for suffix in ["-wal", "-shm", "-journal"] {
         let _ = fs::remove_file(append_suffix(temp_path, suffix));
     }
     Ok(restored)
@@ -805,7 +864,7 @@ fn rollback_original(
 ) {
     if new_installed {
         let _ = fs::remove_file(db_path);
-        for suffix in ["-wal", "-shm"] {
+        for suffix in ["-wal", "-shm", "-journal"] {
             let _ = fs::remove_file(append_suffix(db_path, suffix));
         }
     }
@@ -1487,9 +1546,9 @@ mod tests {
         fs::write(dir.join("ssh_config"), b"Host *").expect("ssh config");
         fs::write(dir.join("settings.json"), b"{}").expect("settings");
 
-        let deleted = delete_app_data(&db, &dir).expect("delete local data");
+        let report = delete_app_data(&db, &dir).expect("delete local data");
         assert_eq!(
-            deleted,
+            report.deleted,
             vec![
                 "本地数据库（主机与分组）".to_string(),
                 "本地日志".to_string(),
@@ -1497,6 +1556,7 @@ mod tests {
                 "未完成传输记录".to_string(),
             ]
         );
+        assert!(!report.incomplete, "全部删除成功时不应标记 incomplete");
         assert!(!db_path.exists(), "database removed");
         assert!(!dir.join(format!("{DB_FILE_NAME}-wal")).exists());
         assert!(!dir.join(format!("{DB_FILE_NAME}-shm")).exists());
@@ -1531,18 +1591,47 @@ mod tests {
         let dir = temp_dir("delete-none");
         fs::write(dir.join("runtime.marker"), b"marker").expect("marker");
         let db = Database::open_placeholder().expect("placeholder");
-        let deleted = delete_app_data(&db, &dir).expect("delete");
-        // 标签固定为本次删除范围（与数据保留预览一致）；不存在的内容不会报错。
-        assert_eq!(
-            deleted,
-            vec![
-                "本地数据库（主机与分组）".to_string(),
-                "本地日志".to_string(),
-                "备份文件".to_string(),
-                "未完成传输记录".to_string(),
-            ]
-        );
+        let report = delete_app_data(&db, &dir).expect("delete");
+        // 不存在的类别不报错，也不计入"已删除"清单。
+        assert!(report.deleted.is_empty(), "nothing existed to delete");
+        assert!(!report.incomplete);
         assert!(dir.join("runtime.marker").is_file());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_app_data_reports_partial_when_a_category_cannot_be_removed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("delete-partial");
+        let db_path = dir.join(DB_FILE_NAME);
+        let db = Database::open(&db_path).expect("open db");
+        HostRepository::new(&db)
+            .insert(&host("h-1", "box", 1))
+            .expect("insert");
+        let log_dir = dir.join("logs");
+        fs::create_dir_all(&log_dir).expect("logs dir");
+        fs::write(log_dir.join(LOG_FILE_NAME), b"log\n").expect("log");
+        fs::write(dir.join(INFLIGHT_FILE_NAME), b"[]").expect("journal");
+        // 日志目录只读：日志无法删除；其它类别仍应尽力删除，且数据库主文件最后才删。
+        fs::set_permissions(&log_dir, fs::Permissions::from_mode(0o555)).expect("readonly logs");
+        let report = delete_app_data(&db, &dir).expect("partial delete still reports");
+        fs::set_permissions(&log_dir, fs::Permissions::from_mode(0o755)).expect("restore perms");
+        if std::env::var("USER").as_deref() == Ok("root") {
+            let _ = fs::remove_dir_all(&dir);
+            return;
+        }
+        assert!(report.incomplete, "日志删除失败必须如实标记 incomplete");
+        assert!(log_dir.join(LOG_FILE_NAME).is_file(), "日志保留");
+        assert!(
+            report
+                .deleted
+                .contains(&"本地数据库（主机与分组）".to_string()),
+            "日志删除失败不应阻止数据库在最后被删除: {:?}",
+            report.deleted
+        );
+        assert!(report.deleted.contains(&"未完成传输记录".to_string()));
+        assert!(!report.deleted.contains(&"本地日志".to_string()));
         let _ = fs::remove_dir_all(&dir);
     }
 

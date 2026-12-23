@@ -186,6 +186,8 @@ pub async fn sftp_upload(
     remote_path: String,
     local_path: String,
 ) -> Result<String, SftpCommandError> {
+    // 恢复模式下无真实会话、也不应把任务写入未完成传输日志（RT-11-16）。
+    require_db(&state)?;
     let sftp = Arc::clone(&state.sftp);
     match sftp.enqueue_upload(&session_id, &host_id, &remote_path, local_path) {
         Ok(task_id) => Ok(task_id),
@@ -202,6 +204,7 @@ pub async fn sftp_download(
     remote_path: String,
     local_path: String,
 ) -> Result<String, SftpCommandError> {
+    require_db(&state)?;
     let sftp = Arc::clone(&state.sftp);
     match sftp.enqueue_download(&session_id, &host_id, &remote_path, local_path) {
         Ok(task_id) => Ok(task_id),

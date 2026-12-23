@@ -110,6 +110,13 @@ impl Database {
     fn prepare_connection(conn: Connection, in_memory: bool) -> Result<Connection, StorageError> {
         configure_connection(&conn, in_memory)?;
         migrations::check_compatible(&conn, migrations::MAX_SUPPORTED_VERSION)?;
+        // 兼容性检查通过后才切换到 WAL：对"非 WAL 且疑似损坏"的既有文件，
+        // 先做只读校验可避免在确认可安全打开前改写文件头（RT-11-16：
+        // 疑似损坏时保留原文件字节；本应用自建库恒为 WAL）。
+        if !in_memory {
+            conn.pragma_update(None, "journal_mode", "WAL")
+                .map_err(StorageError::from_rusqlite)?;
+        }
         migrations::run_migrations(&conn)?;
         Ok(conn)
     }
@@ -161,17 +168,13 @@ pub(crate) fn integrity_check_connection(conn: &Connection) -> Result<(), Storag
 ///   connection, so it must be set after every open.
 /// - `busy_timeout`: bounded wait on lock contention
 ///   (ARCHITECTURE.md §11.2).
-/// - `journal_mode = WAL`: durable, concurrent-reader friendly; skipped
-///   for in-memory connections, where SQLite does not support WAL.
-fn configure_connection(conn: &Connection, in_memory: bool) -> Result<(), StorageError> {
+/// - 不在此处设置 `journal_mode = WAL`：WAL 在兼容性检查通过后由
+///   [`Database::prepare_connection`] 设置，避免在校验前改写疑似损坏文件。
+fn configure_connection(conn: &Connection, _in_memory: bool) -> Result<(), StorageError> {
     conn.pragma_update(None, "foreign_keys", "ON")
         .map_err(StorageError::from_rusqlite)?;
     conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))
         .map_err(StorageError::from_rusqlite)?;
-    if !in_memory {
-        conn.pragma_update(None, "journal_mode", "WAL")
-            .map_err(StorageError::from_rusqlite)?;
-    }
     Ok(())
 }
 

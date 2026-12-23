@@ -98,6 +98,8 @@ export interface DataRetentionPreview {
 
 export interface DeleteDataResult {
   deleted: string[];
+  /** true 表示至少一类本地数据未能删除（如目录只读）；`deleted` 仅列实际删除项。 */
+  incomplete: boolean;
 }
 
 /** 后端命令错误：稳定 code + 简短中文原因，无秘密/路径。 */

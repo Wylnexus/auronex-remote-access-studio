@@ -179,13 +179,18 @@ export class RecoveryPanel {
     section.setAttribute("aria-labelledby", "recovery-title");
     const title = el("h2", "recovery-title", "启动恢复");
     title.id = "recovery-title";
+    // 文案按实际检测结果区分：异常退出 / 数据库不可用 / 仅上次退出时有未完成传输
+    // （正常退出时仍在进行的传输也会保留并提示，但不误归因为"异常退出"，
+    // 见 RT-11-14/15 与 M2 复验整改）。
+    const introText =
+      abnormal !== null
+        ? "检测到上次运行未正常结束。应用不会自动恢复 SSH 会话、不会自动重建或覆盖任何数据；请查看以下信息并按需处理。"
+        : dbUnavailable
+          ? "本地数据库暂不可用。应用不会自动重建、覆盖或恢复任何数据；请查看以下信息并按需处理。"
+          : "检测到上次退出时仍有未完成的 SFTP 传输。应用不会自动续传或清理不完整文件；请查看以下信息并按需处理。";
     section.append(
       title,
-      el(
-        "p",
-        "recovery-intro",
-        "检测到上次运行未正常结束或本地数据库暂不可用。应用不会自动重建、覆盖或恢复任何数据；请查看以下信息并按需处理。",
-      ),
+      el("p", "recovery-intro", introText),
     );
 
     if (abnormal !== null) section.append(this.renderAbnormal(abnormal));
@@ -247,12 +252,13 @@ export class RecoveryPanel {
     box.setAttribute("aria-labelledby", "recovery-transfers-title");
     const heading = el("h3", undefined, `未完成的 SFTP 传输（${transfers.length} 项）`);
     heading.id = "recovery-transfers-title";
+    const exitContext = this.startup?.abnormalExit != null ? "异常退出时" : "上次退出时";
     box.append(
       heading,
       el(
         "p",
         undefined,
-        "以下任务在上次异常退出时尚未完成，状态为“已中断”或“结果未知”，不会自动重试或续传；如保留了不完整文件会在下方注明。",
+        `以下任务在${exitContext}尚未完成，状态为“已中断”或“结果未知”，不会自动重试或续传；如保留了不完整文件会在下方注明。`,
       ),
     );
 
@@ -296,6 +302,15 @@ export class RecoveryPanel {
           "p",
           "partial-note",
           "不完整文件已保留（.auronex-part），不会自动清理或续传；请确认后再自行处理。",
+        ),
+      );
+    }
+    if (transfer.kind === "upload") {
+      item.append(
+        el(
+          "p",
+          "partial-note",
+          "上传中断时远端可能残留 .auronex-part 临时文件；不会自动清理或续传，请在远端确认后自行处理。",
         ),
       );
     }

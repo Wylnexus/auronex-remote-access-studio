@@ -68,7 +68,9 @@ fn build_state(handle: &tauri::AppHandle) -> Result<AppState, String> {
             Ok(previous) => previous,
             Err(_) => {
                 log.record("recovery", "marker", "marker_io_failed");
-                None
+                // 写入当前 marker 失败时仍尽量报告上次异常退出：旧 marker
+                // 若未损坏则保留在磁盘上，读取它作为兜底（RT-11-14）。
+                exit_marker::read_marker(&paths.marker_path)
             }
         };
 

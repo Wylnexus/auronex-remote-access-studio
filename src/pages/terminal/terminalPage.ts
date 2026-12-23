@@ -68,6 +68,8 @@ interface TerminalRuntime {
   findBar?: FindBarController;
   /** 输出节流器（RT-07-21/22）：洪泛时合并批次并丢弃显示缓存。 */
   throttle: OutputThrottle;
+  /** 容器尺寸监听；dispose 时必须断开，避免已销毁标签继续触发 fit（泄漏修复）。 */
+  resizeObserver?: ResizeObserver;
 }
 
 /**
@@ -382,6 +384,12 @@ export class TerminalPage {
         // 大选择先确认；无选择时不复制全屏，交给 xterm 处理（发送 ^C）。
         const decision = classifyCopy(terminal.getSelection());
         if (decision.kind === "none") {
+          // 存在选区但读取为空（典型：仅含空白，被上游 xterm 裁剪）：
+          // 提示未复制并消费按键，避免把复制意图误当作"无选择"而发送 ^C。
+          if (terminal.hasSelection()) {
+            this.reportStatus("所选内容为空或仅含空白，未复制");
+            return false;
+          }
           return true;
         }
         if (decision.kind === "confirm") {
@@ -404,6 +412,7 @@ export class TerminalPage {
   private observeResize(tabId: string, runtime: TerminalRuntime): void {
     const observer = new ResizeObserver(() => this.fitTerminal(tabId));
     observer.observe(runtime.container.parentElement ?? runtime.container);
+    runtime.resizeObserver = observer;
   }
 
   private fitTerminal(tabId: string): void {
@@ -824,6 +833,8 @@ export class TerminalPage {
   private disposeRuntime(tabId: string): void {
     const runtime = this.runtimes.get(tabId);
     if (!runtime) return;
+    runtime.resizeObserver?.disconnect();
+    runtime.resizeObserver = undefined;
     runtime.findBar?.dispose();
     runtime.terminal.dispose();
     runtime.container.remove();

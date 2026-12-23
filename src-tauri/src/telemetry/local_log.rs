@@ -4,7 +4,9 @@
 //! [`crate::telemetry::redaction`] so free text cannot bypass the whitelist,
 //! and each entry is rendered as a single line.
 //!
-//! TODO(stage 9): 日志轮转/7 天保留/异常退出 marker，见 PRD §11 与 ROADMAP 阶段 9.
+//! 日志文件轮转、7 天保留与异常退出 marker 在阶段 9 由
+//! [`crate::telemetry::log_store`] 与 [`crate::telemetry::exit_marker`] 实现；
+//! 本模块继续负责字段白名单与单行渲染（PRD §11）。
 
 /// The exhaustive field whitelist for structured log entries.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

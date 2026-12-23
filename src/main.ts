@@ -61,11 +61,11 @@ const themeSelect = app.querySelector<HTMLSelectElement>("#theme-select")!;
 let hostView: HostView[] = [];
 let hostListPage: HostListPage | null = null;
 let terminalPage: TerminalPage | null = null;
+let sftpPage: SftpPage | null = null;
 let helpPage: HelpPage | null = null;
 let recoveryPanel: RecoveryPanel | null = null;
 let appInfoData: AppInfo | null = null;
 let startup: StartupStatus | null = null;
-let currentView: "hosts" | "help" = "hosts";
 
 let theme: ThemeController | null = null;
 
@@ -76,10 +76,20 @@ function announce(message: string): void {
 function disposePageViews(): void {
   terminalPage?.dispose();
   terminalPage = null;
+  sftpPage?.dispose();
+  sftpPage = null;
   hostListPage = null;
   helpPage?.dispose();
   helpPage = null;
   pageRoot.innerHTML = "";
+}
+
+/** 导航当前页语义（颜色之外的状态提示，RT-09-06）。 */
+function setNavCurrent(view: "hosts" | "help" | null): void {
+  if (view === "hosts") navHosts.setAttribute("aria-current", "page");
+  else navHosts.removeAttribute("aria-current");
+  if (view === "help") navHelp.setAttribute("aria-current", "page");
+  else navHelp.removeAttribute("aria-current");
 }
 
 async function refreshHosts(): Promise<HostView[]> {
@@ -142,6 +152,7 @@ function renderRecoveryOnly(): void {
 
 function showBlocked(): void {
   disposePageViews();
+  setNavCurrent("hosts");
   renderEnvironmentBlocked();
 }
 
@@ -156,13 +167,15 @@ function showHostList(): void {
     renderRecoveryOnly();
     return;
   }
-  currentView = "hosts";
   terminalPage?.dispose();
   terminalPage = null;
+  sftpPage?.dispose();
+  sftpPage = null;
   hostListPage = null;
   helpPage?.dispose();
   helpPage = null;
   pageRoot.innerHTML = "";
+  setNavCurrent("hosts");
   hostListPage = new HostListPage(pageRoot, {
     onConnect: (host) => showTerminal(host),
     onSftp: (host) => showSftp(host, window.prompt("输入主机密码（SFTP）") ?? ""),
@@ -176,11 +189,13 @@ function showHostList(): void {
 
 function showHelp(): void {
   if (!startup || !appInfoData) return;
-  currentView = "help";
   terminalPage?.dispose();
   terminalPage = null;
+  sftpPage?.dispose();
+  sftpPage = null;
   hostListPage = null;
   pageRoot.innerHTML = "";
+  setNavCurrent("help");
   helpPage = new HelpPage(pageRoot, {
     appInfo: appInfoData,
     startup,
@@ -205,9 +220,13 @@ function showSftp(host: HostView, password: string): void {
   pageRoot.innerHTML = "";
   terminalPage?.dispose();
   terminalPage = null;
-  const sftpPage = new SftpPage(pageRoot, host, () => {
+  sftpPage?.dispose();
+  sftpPage = new SftpPage(pageRoot, host, () => {
+    sftpPage?.dispose();
+    sftpPage = null;
     void refreshHosts().then(() => showHostList());
   });
+  setNavCurrent(null);
   void sftpPage.init(password);
 }
 
@@ -220,10 +239,13 @@ function showTerminal(host: HostView): void {
   helpPage?.dispose();
   helpPage = null;
   pageRoot.innerHTML = "";
+  sftpPage?.dispose();
+  sftpPage = null;
   terminalPage = new TerminalPage(pageRoot, hostView, () => {
     // 关闭最后一个终端标签回到主机列表，应用不退出（RT-07-03）。
     void refreshHosts().then(() => showHostList());
   });
+  setNavCurrent(null);
   void terminalPage.init().then(() => terminalPage?.openConnectDialog(host));
 }
 
@@ -249,10 +271,8 @@ async function reloadAll(): Promise<void> {
     return;
   }
   await refreshHosts();
+  // 数据变更（备份恢复/删除）后回到主机列表；环境阻断与数据库不可用已在上面处理。
   showHostList();
-  if (currentView === "help") {
-    showHelp();
-  }
 }
 
 function escapeHtml(value: string): string {

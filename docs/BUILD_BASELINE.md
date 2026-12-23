@@ -143,18 +143,19 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 
 | 命令 | 结果 |
 | --- | --- |
-| `cargo test --manifest-path src-tauri/Cargo.toml` | 退出码 0；**415 passed / 0 failed / 1 ignored**（ignored 为既有 Keychain 真实交互测试） |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | 退出码 0；**416 passed / 0 failed / 1 ignored**（ignored 为既有 Keychain 真实交互测试；含复验整改新增 1 项恢复部分删除测试） |
 | `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings` | 退出码 0（无警告） |
 | `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` | 退出码 0 |
-| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 退出码 0；**12 文件 / 337 tests passed / 0 failed** |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 退出码 0；**12 文件 / 339 tests passed / 0 failed** |
 | `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 退出码 0；`dist/index.html` 0.69 kB、CSS **35.35 kB**（gzip 8.39 kB）、JS **441.52 kB**（gzip 117.26 kB） |
 | `git diff --check` | 退出码 0（无空白错误） |
+| GitHub Actions CI（[run 51251525357](https://github.com/Wylnexus/auronex-remote-access-studio/actions/runs/51251525357)，commit `9b4fde2`） | **completed / success**：`Static checks (all platforms)` + 5 个构建 job（macOS aarch64/x86_64、Windows MSVC、Linux DEB/RPM）全部 success；四种安装包体积门禁在 CI 内 PASS（具体字节数本阶段未重新逐项记录；此前 run 50957457645 基线见 §2.1） |
 | `curl -sS -o /tmp/gh_release.json -w "HTTP %{http_code}" --max-time 15 https://api.github.com/repos/Wylnexus/auronex-remote-access-studio/releases/latest` | HTTP **403**（响应为 GitHub 未认证 API 限流：`API rate limit exceeded for <共享出口 IP>`）；`.../repos/Wylnexus/auronex-remote-access-studio` HTTP 200。**仅证明 API 可达与限流分支的真实响应**；因共享出口 IP 被限流，未验证线上 200/404 响应体，更新检查的 200/404 路径由 mock 单测覆盖 |
 
-测试构成（阶段 9 新增 158 项 Rust 单测，基线 257 → 415；前端新增 250 项，基线 87 → 337）：
+测试构成（阶段 9 新增 159 项 Rust 单测，基线 257 → 416；前端新增 252 项，基线 87 → 339）：
 
-- Rust 新增/扩展：`commands::app_commands` 28、`telemetry::log_store` 25、`platform::preflight` 19、`storage::recovery` 19、`telemetry::exit_marker` 15、`storage::database` 扩展（总 13）、`adapters::sftp::inflight` 12、`security::url_policy` 12、`telemetry::startup` 2、`platform::browser` 4、`app::runtime` 2，以及 `ssh_commands`/`sftp_commands`/`host_commands` 的 DB 不可用守卫/日志接线测试与 `storage::error` 扩展（总 8）。
-- 前端新增：`updateCheck.test.ts` 158、`helpContent.test.ts` 30、`stage9Ui.test.ts` 24、`theme.test.ts` 19、`clipboardPolicy.test.ts` 14、`security_config.test.ts` 9（原 4 项扩展）。
+- Rust 新增/扩展（158 项初始 + 1 项整改）：`commands::app_commands` 28、`telemetry::log_store` 25、`platform::preflight` 19、`storage::recovery` 20（含部分删除 1 项）、`telemetry::exit_marker` 15、`storage::database` +6（总 13）、`adapters::sftp::inflight` 12、`security::url_policy` 12、`storage::error` +3（总 8）、`sftp_commands` +5（总 9）、`platform::browser` 4、`ssh_commands` +4（总 9）、`telemetry::startup` 2、`app::runtime` 2、`sftp::transfer` +2（总 6）、`host_commands` +0（总 3）。
+- 前端新增：`updateCheck.test.ts` 158、`helpContent.test.ts` 30、`stage9Ui.test.ts` 26（含完整性文案与帮助页检查入口 2 项）、`theme.test.ts` 19、`clipboardPolicy.test.ts` 14、`security_config.test.ts` 9（原 4 项扩展）。
 
 ### 8.2 阶段 9 需求/实现对应（详见 REQUIREMENTS_TRACEABILITY）
 
@@ -162,6 +163,7 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - RT-11-14~20、RT-11-23：`telemetry/{exit_marker,log_store,startup}.rs`、`storage/recovery.rs`、`adapters/sftp/inflight.rs`、`app/runtime.rs`、`commands/app_commands.rs`、`pages/recovery/{recoveryPanel,logViewer}.ts`、`pages/help/helpPage.ts`、`lib.rs`（启动恢复 + `RunEvent::Exit` 清除 marker）。
 - RT-12-01~12、RT-13-01~09：`services/updateCheck.ts`、`security/url_policy.rs`、`platform/{preflight,browser}.rs`、`commands/app_commands.rs`、`pages/help/`、`main.ts` 环境阻断页；候选值见 `OPEN_QUESTIONS` Q-01/Q-06/Q-13/Q-19 与 ADR-006/ADR-008。
 - 未新增依赖：`Cargo.toml`/`Cargo.lock`/`package.json`/`pnpm-lock.yaml` 未变；更新检查使用系统 WebView fetch + CSP 单源放行（ADR-008）。
+- 后续修复：`7383467` 仅加固 `main.ts` 主题初始化（localStorage/matchMedia 不可用时静默降级，不阻止应用启动）；其 CI run 以最终推送记录为准。
 
 ### 8.3 未执行/未验证（不得视为已通过）
 
@@ -179,7 +181,31 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 
 1. **应用自身许可证未确定（Q-18）**：仓库无根 `LICENSE`/`THIRD-PARTY-NOTICES.md`；关于页如实显示"待确认"并引用 `docs/LICENSE_AUDIT.md`，未臆造许可证。正式发布前必须补齐。
 2. **更新源为候选（Q-06）**：当前使用项目 GitHub Releases API；未认证请求受共享出口 IP 限流（本机实测 403）。若确认自有域名/发布站，需改 `updateCheck.ts` 常量、`security/url_policy.rs` 白名单、两处 CSP、`app_info` 与 ADR-008/测试。
-3. **xterm 6 行尾空白裁剪**：`terminal.getSelection()` 内部按 `trimRight=true` 裁剪每行行尾空白；应用层 `classifyCopy` 不做二次 trim/合并。如需严格保留行尾空白，需改为基于 `terminal.buffer.active` 单元格的自定义选区提取（涉及 wrapped/word/line/block 选择模式，风险较高，未在阶段 9 实施）。
+3. **xterm 6 行尾空白裁剪**：`terminal.getSelection()` 内部按 `trimRight=true` 裁剪每行行尾空白；应用层 `classifyCopy` 不做二次 trim/合并。已在帮助页"终端复制、粘贴与剪贴板"如实披露；仅含空白的选区读取为空时会提示未复制并消费按键（不再误发 ^C）。如需严格保留行尾空白，需改为基于 `terminal.buffer.active` 单元格的自定义选区提取（涉及 wrapped/word/line/block 选择模式，风险较高，未在阶段 9 实施）。
 4. **Q-01 最低版本、Q-13 日志上限、Q-19 更新响应上限均为候选值**：已集中为常量/文档，确认后改常量一行并更新测试边界。
 5. **Q-04/Q-10/Q-11/Q-12 等既有候选值未变**；RT-11-06/07/08（未保存变更/保存失败阻止退出、窗口几何原子写入）仍为未实现（阶段 2 行），不在本阶段范围，未宣称完成。
 6. **日志总量候选 8 MiB、单文件 1 MiB、保留 3 个轮转**：低磁盘清理以"写失败后清理最旧轮转重试一次"实现（未引入磁盘剩余空间 API/依赖）；极端情况下写入仍失败则丢弃该条日志，符合"日志失败不阻塞 SSH/SFTP"。
+
+### 8.5 独立 verifier 复验与整改（2026-12-23）
+
+独立 verifier 复验 `9b4fde2`（并在 `7383467` 上重跑门禁）结论：**PASS-WITH-ISSUES**——无高危；3 项中危、若干低危/文档偏差。已整改：
+
+| 编号 | 问题 | 整改 |
+| --- | --- | --- |
+| M1 | 头部/schema 完好但数据页损坏的库仍可 `open`，不会进入恢复面板；备份创建/正常模式无完整性检查入口 | `create_backup_for_state` 创建前执行 `db.integrity_check()`，失败拒绝并提示；`restore_backup_from_dir` 恢复前执行完整性检查，失败时命令层切换到"释放句柄 → 保留原文件为 pre-restore → 文件级恢复"；`restore_recovery_database` 仅在可用/完整路径走事务恢复；帮助页"数据与卸载"新增只读"检查本地数据库"按钮（`recovery_inspect_db` 正常模式分支可达）；`describeDbIntegrity` 文案覆盖 ok/corrupt/unreadable/missing |
+| M2 | 正常退出时未清空 SFTP journal，下次启动把正常退出的未完成任务归因为"上次异常退出" | 恢复面板文案按 `abnormalExit` 区分：异常退出 / 数据库不可用 / 仅上次退出时未完成传输；传输区使用"异常退出时 / 上次退出时"，intro 不再统一说"未正常结束"；上传中断补充远端 `.auronex-part` 残留提示；未完成传输仍保留并标 interrupted（不自动清理/续传） |
+| M3 | 删除本地数据非原子，中途失败可能已清空数据库却只报"删除失败" | `delete_app_data` 改为"尽力而为、逐类继续、数据库最后删"（先删 `-shm`/`-wal`/`-journal`，侧车失败则保留主库；日志/备份/传输记录失败不阻断数据库删除），返回 `DeleteReport { deleted, incomplete }`；`DeleteDataResult` 增加 `incomplete`，前端 `describeDeleteResult` 如实显示"部分删除：已删除 …；其余项未能删除"；数据库主文件仍在时 `reopen_at` 挂回原库（主机保留），已删则重建空库 |
+| L1 | `reloadAll` 死代码/help↔hosts 导航状态 | 删除不可达的 `currentView === "help"` 分支与 `currentView` 变量；数据变更/恢复后明确回到主机列表；导航按钮增加 `aria-current="page"`（`.app-nav button[aria-current="page"]` 样式生效） |
+| L2 | SFTP 页面未 dispose、终端 ResizeObserver 未断开（阶段 5/7-8 遗留） | `main.ts` 保存 `sftpPage` 并在切换/返回时 `dispose()`；`TerminalRuntime` 保存 `resizeObserver` 并在 `disposeRuntime` 断开 |
+| L3 | 上传中断远端 `.auronex-part` 未提示 | 恢复面板对上传任务追加"远端可能残留 .auronex-part 临时文件"提示；帮助页同步说明 |
+| L4 | 外部链接启动失败日志写成 `result=opened` | 改为 `("external_link","failed",code)`，测试同步；成功仍为 `("external_link","opened","ok")` |
+| L5 | marker 写入失败时丢失上次异常退出提示 | `lib.rs` 在 `detect_and_mark` 失败时回退 `exit_marker::read_marker`，旧 marker 存在则仍提示异常退出 |
+| L6 | 正常模式事务恢复却承诺 pre-restore 副本 | `RESTORE_CONFIRM_TEXT` 与帮助页/帮助内容改为：数据库不可用或完整性检查失败时保留 pre-restore 副本；可用且完整时事务恢复（失败回滚、不替换文件） |
+| L7 | 帮助文案对空白保留的承诺超过 xterm 限制；纯空白选区可能误发 ^C | 帮助页/帮助内容披露 xterm 行尾空白裁剪限制；`terminalPage` 在 `hasSelection()` 但读取为空时提示"所选内容为空或仅含空白，未复制"并消费按键，不再发送 ^C |
+| L8 | `Database::open` 在只读校验前切 WAL，边界情况下改写非 WAL 损坏库字节 | `prepare_connection` 先 `check_compatible`（只读）通过后才设置 `journal_mode=WAL`，再执行迁移；纯垃圾/损坏 schema 文件不会在 WAL 切换阶段被改写（数据页损坏且 schema 可读的极端非 WAL 文件仍属边界，应用自建库恒为 WAL） |
+| L9 | 恢复/删除未处理 `-journal` 旁路文件 | `restore_recovery_database` / `restore` 侧车保留、`delete_app_data`、临时库清理与回滚统一处理 `-wal`/`-shm`/`-journal` |
+| L10 | RT-13 文档证据夸大、RT-13-04/08 说明不准确 | 见 REQUIREMENTS_TRACEABILITY 更新：RT-13-04/08/09 改为"已实现-未验证"并如实注明仅前端阻断、无后端纵深防御、无自动化断言、setup 失败无前端说明页；新增 `aria-current` 与帮助页检查入口；`build_state` 失败仍由 Tauri setup 返回 Err 阻止启动 |
+| L11 | BUILD_BASELINE 模块明细算错 | 已更正为 158+1 项明细（见 §8.1）；`host_commands` 无新增测试、`transfer` +2 已列出 |
+| L12 | `aria-current` 未接线、`sftp_upload/download` 无 DB 守卫、`local_log.rs` 残留 TODO、备份同秒覆盖等 | 已接线 `aria-current`；`sftp_upload`/`sftp_download` 增加 `require_db` 守卫（恢复模式不写 journal）；`local_log.rs` TODO 更新为阶段 9 落点说明；同秒备份同名覆盖未改（低概率、无数据丢失风险，留待后续以毫秒/序号命名） |
+
+整改后门禁（2026-12-23，工作区）：`cargo test` 416 passed / 0 failed / 1 ignored；`cargo fmt --check` 0；`cargo clippy --all-targets -- -D warnings` 0；`pnpm test` 339 passed / 12 文件；`pnpm build` 通过（JS 445.46 kB / gzip 118.31 kB，CSS 35.35 kB）；`git diff --check` 0。

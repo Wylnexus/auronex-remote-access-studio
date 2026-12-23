@@ -20,9 +20,11 @@ import {
   backupRestore,
   dataRetentionPreview,
   deleteLocalData,
+  recoveryInspectDb,
   type AppInfo,
   type BackupEntry,
   type DataRetentionPreview,
+  type DbInspection,
   type DeleteDataResult,
   type StartupStatus,
 } from "../../services/tauri_api/app";
@@ -58,7 +60,7 @@ export const DELETE_DATA_FINAL_CONFIRM =
 
 /** 从备份恢复前的确认说明（原数据库保留为 pre-restore 副本）。 */
 export const RESTORE_CONFIRM_TEXT =
-  "恢复将用所选备份覆盖主机与分组配置；原数据库文件会先保留为 pre-restore 副本。";
+  "恢复将用所选备份覆盖主机与分组配置；数据库不可用时原数据库文件会先保留为 pre-restore 副本，数据库可用时以事务恢复（失败自动回滚，不替换文件）。";
 
 export const OFFICIAL_REPO_URL_FALLBACK =
   "https://github.com/Wylnexus/auronex-remote-access-studio";
@@ -129,11 +131,35 @@ export function backupRowMeta(entry: BackupEntry): string {
   return `时间：${time} · 大小：${formatBytes(entry.sizeBytes)}`;
 }
 
-/** 删除结果文案：列出已删除项；空列表时说明未删除任何项。 */
+/** 删除结果文案：列出已删除项；部分失败时如实说明"部分删除"，不谎报全部成功。 */
 export function describeDeleteResult(result: DeleteDataResult): string {
   const deleted = Array.isArray(result.deleted) ? result.deleted.filter((item) => item.trim().length > 0) : [];
-  if (deleted.length === 0) return "未删除任何项（可能已不存在）。";
+  const incomplete = result.incomplete === true;
+  if (deleted.length === 0) {
+    return incomplete
+      ? "未删除任何项；部分本地数据未能删除，请检查数据目录权限后重试。"
+      : "未删除任何项（可能已不存在）。";
+  }
+  if (incomplete) {
+    return `部分删除：已删除 ${deleted.join("、")}；其余项未能删除，请检查数据目录权限后重试。`;
+  }
   return `已删除：${deleted.join("、")}。`;
+}
+
+/** 数据库完整性只读检查结果 → 简短中文说明（RT-11-16）。 */
+export function describeDbIntegrity(inspection: DbInspection): string {
+  switch (inspection.integrity) {
+    case "ok":
+      return "数据库完整性检查通过（只读检查，未修改任何文件）。";
+    case "corrupt":
+      return "检测到数据库损坏。创建备份已暂停；请从备份恢复（恢复前会保留原数据库文件的 pre-restore 副本）或联系支持。";
+    case "unreadable":
+      return "无法以只读方式读取数据库文件（可能被占用或权限不足）；请关闭占用程序或检查数据目录权限后重试。";
+    case "missing":
+      return "数据库文件不存在（可能位于恢复模式或尚未创建）；请从备份恢复或重试。";
+    default:
+      return `数据库检查结果未知（${inspection.integrity}）；未修改任何文件。`;
+  }
 }
 
 export interface HelpPageDeps {
@@ -231,8 +257,15 @@ export class HelpPage {
           <p class="help-hint">本地数据库（主机与分组）、日志与备份均位于本机数据目录；日志默认最多保留 7 天并限制总量与单文件轮转。备份不包含密码、私钥内容、passphrase 或 OS 凭据。</p>
           <dl id="help-data-paths" class="data-paths"></dl>
 
+          <h4>数据库完整性检查</h4>
+          <p class="help-hint">只读执行 SQLite 完整性检查，不修改、不重建数据库文件；创建备份与从备份恢复前也会执行完整性检查。检查不通过时不会创建备份。</p>
+          <div class="help-backup-actions">
+            <button id="help-db-inspect" type="button" class="button button-secondary">检查本地数据库</button>
+          </div>
+          <p id="help-db-inspect-status" class="help-status" role="status" aria-live="polite"></p>
+
           <h4>本地备份</h4>
-          <p class="help-hint">备份仅包含主机与分组配置，不包含密码、私钥、passphrase 或 OS 凭据；从备份恢复前会保留原数据库文件的 pre-restore 副本。</p>
+          <p class="help-hint">备份仅包含主机与分组配置，不包含密码、私钥、passphrase 或 OS 凭据。数据库不可用或完整性检查失败时，恢复前会先把原数据库文件保留为 pre-restore 副本；数据库可用且完整时以事务恢复，失败自动回滚、不替换文件。</p>
           <div class="help-backup-actions">
             <button id="help-backup-create" type="button" class="button">创建备份</button>
             <button id="help-backup-refresh" type="button" class="button button-secondary">刷新备份列表</button>
@@ -267,6 +300,9 @@ export class HelpPage {
     });
     this.root.querySelector<HTMLButtonElement>("#help-backup-refresh")?.addEventListener("click", () => {
       void this.refreshBackups(true);
+    });
+    this.root.querySelector<HTMLButtonElement>("#help-db-inspect")?.addEventListener("click", () => {
+      void this.inspectDatabase();
     });
 
     const input = this.root.querySelector<HTMLInputElement>("#help-delete-input");
@@ -762,6 +798,25 @@ export class HelpPage {
         button.disabled = !isDeletePhraseConfirmed(input.value);
         this.setBackupControlsDisabled(false);
       }
+    }
+  }
+
+  /** 只读检查本地数据库完整性（RT-11-16 / RT-11-11）；不修改任何文件。 */
+  private async inspectDatabase(): Promise<void> {
+    const button = this.root.querySelector<HTMLButtonElement>("#help-db-inspect");
+    const status = this.root.querySelector<HTMLElement>("#help-db-inspect-status");
+    if (!button || !status || this.disposed) return;
+    button.disabled = true;
+    status.textContent = "正在检查数据库完整性（只读）…";
+    try {
+      const inspection = await recoveryInspectDb();
+      if (this.disposed) return;
+      status.textContent = describeDbIntegrity(inspection);
+    } catch (value) {
+      if (this.disposed) return;
+      status.textContent = `检查失败：${describeAppError(value, "请稍后重试")}；未修改任何文件。`;
+    } finally {
+      if (!this.disposed) button.disabled = false;
     }
   }
 }

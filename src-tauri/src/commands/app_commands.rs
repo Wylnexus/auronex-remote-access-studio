@@ -26,7 +26,7 @@ use crate::security::url_policy::{
 };
 use crate::storage::recovery::{
     backup_path, classify_open_error, create_backup, delete_app_data, inspect_database,
-    list_backups, restore_backup_from_dir, restore_recovery_database,
+    list_backups, restore_backup_from_dir, restore_recovery_database, RecoveryError,
 };
 use crate::telemetry::log_store::LogView;
 
@@ -122,11 +122,13 @@ pub struct DataRetentionPreview {
     pub credential_note: String,
 }
 
-/// 删除本地数据的结果：实际删除项的中文标签。
+/// 删除本地数据的结果：实际删除项的中文标签 + 是否存在未完成项。
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteDataResult {
     pub deleted: Vec<String>,
+    /// true 表示至少一类本地数据未能删除（如目录只读）；`deleted` 只列实际删除项。
+    pub incomplete: bool,
 }
 
 /// 把路径转成前端展示字符串（仅用于状态展示，不写入日志）。
@@ -220,12 +222,22 @@ fn retry_database(state: &AppState) -> Result<StartupStatus, AppCommandError> {
 }
 
 /// 创建本地备份（仅主机白名单字段，无秘密）。数据库不可用时拒绝，
-/// 避免把占位空库当作真实数据导出。
+/// 避免把占位空库当作真实数据导出；创建前执行完整性检查（PRD §11），
+/// 损坏库不产出"看似成功"的备份（RT-11-16）。
 fn create_backup_for_state(state: &AppState) -> Result<BackupEntry, AppCommandError> {
     if !state.runtime.db_available() {
         return Err(AppCommandError::new(
             "db_unavailable",
             "本地数据库暂不可用，请先在恢复界面处理后再创建备份",
+        ));
+    }
+    if state.db.integrity_check().is_err() {
+        state
+            .runtime
+            .record("backup", "failed", "database_integrity_failed");
+        return Err(AppCommandError::new(
+            "database_integrity_failed",
+            "本地数据库完整性检查未通过，未创建备份；请先在“帮助与关于 → 数据与卸载”检查数据库或从备份恢复",
         ));
     }
     let backup_dir = &state.runtime.paths.backup_dir;
@@ -242,9 +254,12 @@ fn create_backup_for_state(state: &AppState) -> Result<BackupEntry, AppCommandEr
     }
 }
 
-/// 从指定备份恢复：先校验备份名校验（非法 → `backup_invalid_name`）；
-/// 数据库可用时事务恢复（原行失败回滚），恢复模式下保留原文件后重建库。
-/// 恢复模式成功后标记数据库可用；失败时保留原文件（由 recovery 模块保证）。
+/// 从指定备份恢复：先校验备份名（非法 → `backup_invalid_name`）。
+///
+/// - 数据库可用且完整性检查通过：事务恢复（原行失败回滚，不替换文件）。
+/// - 数据库不可用，或可打开但完整性检查失败：先释放句柄，再走文件级恢复
+///   （原 DB 及侧车保留为 `*.pre-restore-*` 副本，临时库校验后原子切换）；
+///   失败时尽力回滚并重新挂回原库，无法挂回则标记数据库不可用。
 fn restore_backup_for_state(
     state: &AppState,
     name: &str,
@@ -257,21 +272,41 @@ fn restore_backup_for_state(
         return Err(AppCommandError::new("backup_invalid_name", error.message()));
     }
 
-    let outcome = if state.runtime.db_available() {
+    let outcome = if state.runtime.db_available() && state.db.integrity_check().is_ok() {
         restore_backup_from_dir(&state.db, &paths.backup_dir, name)
     } else {
-        let result = restore_recovery_database(
-            &state.db,
-            &paths.db_path,
-            &paths.backup_dir,
-            name,
-            SystemTime::now(),
-        );
-        if result.is_ok() {
-            // 仅恢复模式需要把占位库切换为真实文件后标记可用。
-            state.runtime.mark_db_available(true, None);
+        // 恢复模式，或数据库可打开但完整性检查失败：释放句柄后走文件级恢复，
+        // 先保留原文件再原子切换；失败时尽量把原库挂回，保持状态一致。
+        if state.runtime.db_available() {
+            state
+                .runtime
+                .record("recovery", "restore", "database_integrity_failed");
         }
-        result
+        match state.db.reopen_placeholder() {
+            Ok(()) => {
+                let result = restore_recovery_database(
+                    &state.db,
+                    &paths.db_path,
+                    &paths.backup_dir,
+                    name,
+                    SystemTime::now(),
+                );
+                match &result {
+                    Ok(_) => state.runtime.mark_db_available(true, None),
+                    Err(_) => match state.db.reopen_at(&paths.db_path) {
+                        Ok(()) => state.runtime.mark_db_available(true, None),
+                        Err(reopen_error) => {
+                            let failure = classify_open_error(&reopen_error);
+                            state
+                                .runtime
+                                .mark_db_available(false, Some(failure.as_str().to_string()));
+                        }
+                    },
+                }
+                result
+            }
+            Err(_) => Err(RecoveryError::Io("restore_prepare_failed")),
+        }
     };
 
     match outcome {
@@ -310,6 +345,12 @@ fn retention_preview_for_state(state: &AppState) -> DataRetentionPreview {
 
 /// 删除本地数据：必须提供精确确认短语；只删除本应用本地数据，随后重建
 /// 空数据库并重新标记可用。OS 凭据、私钥、SSH config、远端与运行标记保留。
+///
+/// 删除是"尽力而为、逐类继续"的：`delete_app_data` 最后才删数据库主文件，
+/// 单个类别失败时返回 `incomplete=true` 与实际已删除清单；仅当无法释放
+/// 数据库句柄时返回错误（此时未删除任何文件）。随后总是尝试重建/重新打开
+/// 数据库以保持状态一致：数据库主文件未被删则挂回原库（主机/分组保留），
+/// 已删则创建空库。
 fn delete_data_for_state(
     state: &AppState,
     confirmation: &str,
@@ -323,14 +364,12 @@ fn delete_data_for_state(
     }
 
     let paths = &state.runtime.paths;
-    let deleted = match delete_app_data(&state.db, &paths.data_dir) {
-        Ok(deleted) => deleted,
+    let report = match delete_app_data(&state.db, &paths.data_dir) {
+        Ok(report) => report,
         Err(error) => {
+            // 仅"无法释放数据库句柄"会走这里（尚未删除任何文件）；把真实文件
+            // 重新挂回，避免出现"状态可用但句柄是空占位库"的不一致。
             let code = error.code();
-            // `delete_app_data` 会先把连接切到内存占位库；若删除中途失败且删除前
-            // 数据库可用，必须把真实文件重新挂回（文件仍在则数据完好；已被删则重建
-            // 空库），避免出现"状态可用但句柄是空占位库"的不一致。挂回失败时标记
-            // 不可用，交给恢复界面检查后重试。
             if state.runtime.db_available() {
                 if let Err(reopen_error) = state.db.reopen_at(&paths.db_path) {
                     let failure = classify_open_error(&reopen_error);
@@ -350,28 +389,38 @@ fn delete_data_for_state(
         }
     };
 
-    // 删除后重建空数据库：失败时标记不可用，由恢复界面提示重试。
+    // 无论是否部分删除，都重新打开/重建数据库：主库仍在则挂回原数据，
+    // 已删除则创建空库。失败时标记不可用，由恢复界面提示重试。
     if let Err(error) = state.db.reopen_at(&paths.db_path) {
         let failure = classify_open_error(&error);
         let code = failure.as_str();
         state
             .runtime
             .mark_db_available(false, Some(code.to_string()));
-        state.runtime.record("data", "deleted", code);
-        return Err(AppCommandError::new(
-            code,
-            "本地数据已删除，但重建空数据库失败；请检查数据目录权限后在恢复界面重试",
-        ));
+        state.runtime.record("data", "failed", code);
+        let hint = if report.incomplete {
+            "本地数据删除未完成，且数据库无法重新打开；请在恢复界面检查后重试"
+        } else {
+            "本地数据已删除，但重建空数据库失败；请检查数据目录权限后在恢复界面重试"
+        };
+        return Err(AppCommandError::new(code, hint));
     }
 
     state.runtime.mark_db_available(true, None);
-    state.runtime.record("data", "deleted", "ok");
-    Ok(DeleteDataResult { deleted })
+    if report.incomplete {
+        state.runtime.record("data", "deleted", "partial");
+    } else {
+        state.runtime.record("data", "deleted", "ok");
+    }
+    Ok(DeleteDataResult {
+        deleted: report.deleted,
+        incomplete: report.incomplete,
+    })
 }
 
 /// 外部链接打开逻辑（可注入启动器便于单测；生产使用 `platform::browser`）。
 ///
-/// 校验通过后才调用 `launch`；日志只记录 `external_link/opened|rejected/code`，
+/// 校验通过后才调用 `launch`；日志只记录 `external_link/opened|failed|rejected`，
 /// 绝不记录完整 URL。非法 URL 不会触发任何进程启动。
 fn open_external_url_with<F>(state: &AppState, url: &str, launch: F) -> Result<(), AppCommandError>
 where
@@ -393,7 +442,7 @@ where
             Ok(())
         }
         Err(code) => {
-            state.runtime.record("external_link", "opened", code);
+            state.runtime.record("external_link", "failed", code);
             Err(AppCommandError::new(
                 code,
                 "无法通过系统浏览器打开链接；请手动复制官方链接到浏览器打开",
@@ -922,6 +971,7 @@ mod tests {
             result.deleted, preview.will_delete,
             "实际删除项应与预览清单一致"
         );
+        assert!(!result.incomplete, "全部删除成功时不应标记 incomplete");
 
         // 应用本地数据已删除 / 重建。
         assert!(state.runtime.db_available());
@@ -983,8 +1033,8 @@ mod tests {
         state.runtime.record("test", "seeded", "ok");
         state.runtime.log.flush();
 
-        // 日志目录只读：数据库文件（在可写数据目录下）先被删除，随后删除日志失败，
-        // 模拟"删除中途失败"（此时 delete_app_data 已把连接切到内存占位库）。
+        // 日志目录只读：日志无法删除，但其它类别继续删除、数据库主文件最后才删，
+        // 结果如实标记 incomplete=true 并列出实际删除项（不会谎报全部成功或全部失败）。
         std::fs::set_permissions(&paths.log_dir, std::fs::Permissions::from_mode(0o555))
             .expect("日志目录设为只读");
         let result = delete_data_for_state(state, DELETE_CONFIRMATION_PHRASE);
@@ -994,23 +1044,29 @@ mod tests {
         if std::env::var("USER").as_deref() == Ok("root") {
             return;
         }
-        let error = result.expect_err("日志目录只读时删除应失败");
-        assert_eq!(error.code, "delete_failed");
-        assert!(!error.message.is_empty());
-        // 失败后绝不能停留在"状态可用但句柄是空占位库"：命令应重新挂回真实路径。
+        let result = result.expect("部分删除仍应返回结果并如实标记 incomplete");
+        assert!(result.incomplete, "日志未能删除时必须标记 incomplete");
+        assert!(
+            result
+                .deleted
+                .contains(&"本地数据库（主机与分组）".to_string()),
+            "数据库主文件最后删除，不应被日志失败阻断: {:?}",
+            result.deleted
+        );
+        assert!(!result.deleted.contains(&"本地日志".to_string()));
+        assert!(
+            paths.log_dir.join("auronex.log").is_file(),
+            "只读目录中的日志应保留"
+        );
+        // 删除后状态必须一致：数据库可用、为空库，且不是"可用但占位"的假象。
         assert!(
             state.runtime.db_available(),
-            "删除失败后数据库状态应保持一致"
+            "部分删除后数据库状态应保持一致"
         );
-        assert!(ctx.db_path.exists(), "失败后应重新建立/挂回真实数据库文件");
+        assert!(ctx.db_path.exists(), "删除后应重建空数据库文件");
         assert_eq!(host_count(&state.db), 0);
         let inspection = inspect_database_for_state(state);
         assert_eq!(inspection.integrity, "ok");
-        let log = log_text(state);
-        assert!(
-            log.contains("category=data result=failed error_code=delete_failed"),
-            "应记录删除失败原因码: {log}"
-        );
     }
 
     #[test]
@@ -1038,6 +1094,7 @@ mod tests {
             result.deleted, preview.will_delete,
             "恢复模式下实际删除项应与预览一致"
         );
+        assert!(!result.incomplete);
         // 删除后重建空库并标记可用，损坏文件不再存在。
         assert!(state.runtime.db_available());
         assert!(ctx.db_path.exists());
@@ -1464,8 +1521,8 @@ mod tests {
         assert!(!error.message.is_empty());
         let log = log_text(state);
         assert!(
-            log.contains("category=external_link result=opened error_code=browser_launch_failed"),
-            "应记录 browser_launch_failed: {log}"
+            log.contains("category=external_link result=failed error_code=browser_launch_failed"),
+            "应记录 failed 与 browser_launch_failed: {log}"
         );
         assert!(!log.contains("github.com"), "日志不得记录 URL: {log}");
     }
