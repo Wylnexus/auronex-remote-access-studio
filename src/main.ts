@@ -265,11 +265,16 @@ function escapeHtml(value: string): string {
 }
 
 function initThemeControl(): void {
-  theme = initTheme(
-    document.documentElement,
-    window.localStorage,
-    window.matchMedia.bind(window),
-  );
+  // 存储或 matchMedia 不可用时静默降级：主题不应阻止应用启动。
+  let storage: Storage | null = null;
+  try {
+    storage = window.localStorage;
+  } catch {
+    storage = null;
+  }
+  const matchMediaFn =
+    typeof window.matchMedia === "function" ? window.matchMedia.bind(window) : undefined;
+  theme = initTheme(document.documentElement, storage, matchMediaFn);
   themeSelect.value = theme.getPreference();
   themeSelect.addEventListener("change", () => {
     const next = themeSelect.value as ThemePreference;
