@@ -210,4 +210,106 @@ mod tests {
     fn app_version_returns_package_version() {
         assert_eq!(app_version(), env!("CARGO_PKG_VERSION").to_string());
     }
+
+    /// 回归守护（真实应用不可用的根因）：Tauri v2 应用命令必须同时出现在
+    /// （1）`generate_handler!` 注册表、（2）`build.rs` 的 `AppManifest::commands`、
+    /// （3）`capabilities/minimal.json` 的 `allow-<kebab-command>` 权限中；
+    /// 任一遗漏都会在运行时被 ACL 拒绝（`not allowed. Command not found`），
+    /// 导致 `startup_status` 等全部 IPC 失败、应用启动即报“核心启动失败”。
+    #[test]
+    fn every_registered_command_is_acl_allowlisted() {
+        let handler_src = include_str!("lib.rs");
+        let build_src = include_str!("../build.rs");
+        let cap_src = include_str!("../capabilities/minimal.json");
+
+        // 1) 解析 generate_handler![ ... ] 中的命令名。
+        let marker = "generate_handler![";
+        let start = handler_src.find(marker).expect("generate_handler! marker") + marker.len();
+        let end = handler_src[start..]
+            .find(']')
+            .expect("generate_handler! closing bracket")
+            + start;
+        let mut handler_commands: Vec<String> = handler_src[start..end]
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .map(str::to_string)
+            .collect();
+        handler_commands.sort();
+        handler_commands.dedup();
+        assert_eq!(handler_commands.len(), 42, "registered command count");
+
+        // 2) 解析 build.rs 中 AppManifest::commands(&[ ... ]) 的命令名。
+        let manifest_marker = "commands(&[";
+        let m_start = build_src
+            .find(manifest_marker)
+            .expect("AppManifest::commands marker")
+            + manifest_marker.len();
+        let m_end = build_src[m_start..]
+            .find("])")
+            .expect("AppManifest::commands closing")
+            + m_start;
+        let manifest_inner = &build_src[m_start..m_end];
+        let mut manifest_commands: Vec<String> = Vec::new();
+        let mut parts = manifest_inner.split('"');
+        while let Some(_before) = parts.next() {
+            if let Some(quoted) = parts.next() {
+                manifest_commands.push(quoted.to_string());
+            }
+        }
+        manifest_commands.sort();
+        manifest_commands.dedup();
+        assert_eq!(
+            manifest_commands, handler_commands,
+            "build.rs AppManifest::commands 必须与 generate_handler! 完全一致"
+        );
+
+        // 3) 解析 capability 权限：只允许 core:event:default + 每个命令的 allow-<kebab>。
+        let capability: serde_json::Value =
+            serde_json::from_str(cap_src).expect("minimal.json 应为合法 JSON");
+        let permissions: Vec<String> = capability["permissions"]
+            .as_array()
+            .expect("permissions 数组")
+            .iter()
+            .map(|value| value.as_str().expect("permission 必须为字符串").to_string())
+            .collect();
+        let mut allow_permissions: Vec<String> = permissions
+            .iter()
+            .filter(|p| p.starts_with("allow-"))
+            .cloned()
+            .collect();
+        allow_permissions.sort();
+        allow_permissions.dedup();
+        let mut expected_allow: Vec<String> = handler_commands
+            .iter()
+            .map(|command| format!("allow-{}", command.replace('_', "-")))
+            .collect();
+        expected_allow.sort();
+        assert_eq!(
+            allow_permissions, expected_allow,
+            "capabilities/minimal.json 的 allow-* 权限必须覆盖全部注册命令且无多余项"
+        );
+
+        let non_allow: Vec<&String> = permissions
+            .iter()
+            .filter(|p| !p.starts_with("allow-"))
+            .collect();
+        assert_eq!(
+            non_allow,
+            vec![&"core:event:default".to_string()],
+            "除应用命令 allowlist 外只允许 core:event:default（ssh://event、sftp://event 监听）"
+        );
+
+        // 严禁引入高权限插件权限。
+        for forbidden in [
+            "shell", "fs:", "http:", "opener:", "dialog:", "updater:", "process:",
+        ] {
+            assert!(
+                permissions
+                    .iter()
+                    .all(|permission| !permission.contains(forbidden)),
+                "capability 不得包含高权限插件权限: {forbidden}"
+            );
+        }
+    }
 }

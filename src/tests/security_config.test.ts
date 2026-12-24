@@ -142,7 +142,72 @@ describe("Tauri 能力与 IPC 最小化（RT-12-08/09，阶段 1 基线保持）
     const cap = JSON.parse(
       readFileSync(resolve(root, "src-tauri/capabilities/minimal.json"), "utf8"),
     ) as { permissions: string[] };
-    expect(cap.permissions).toEqual([]);
+    // 只允许 core:event:default（ssh/sftp 事件监听）与应用命令 allowlist。
+    expect(cap.permissions.filter((p) => !p.startsWith("allow-"))).toEqual([
+      "core:event:default",
+    ]);
+    for (const forbidden of [
+      "shell:",
+      "fs:",
+      "http:",
+      "opener:",
+      "dialog:",
+      "updater:",
+      "process:",
+    ]) {
+      expect(cap.permissions.some((permission) => permission.includes(forbidden))).toBe(false);
+    }
+  });
+
+  it("allows every registered app command in build.rs/capability ACL (真实 IPC 可用性回归)", () => {
+    // 根因回归：Tauri v2 在 AppManifest 声明命令后，未列入 AppManifest 或未在
+    // capability 授予 allow-<kebab> 的命令会在运行时被 ACL 拒绝
+    // （"not allowed. Command not found"），导致 startup_status 等全部 IPC 失败、
+    // 真实应用启动即显示“核心启动失败”。此测试锁定三处清单一致。
+    const libSource = readFileSync(resolve(root, "src-tauri/src/lib.rs"), "utf8");
+    const buildSource = readFileSync(resolve(root, "src-tauri/build.rs"), "utf8");
+    const cap = JSON.parse(
+      readFileSync(resolve(root, "src-tauri/capabilities/minimal.json"), "utf8"),
+    ) as { permissions: string[] };
+
+    const handlerMarker = "generate_handler![";
+    const handlerStart = libSource.indexOf(handlerMarker) + handlerMarker.length;
+    const handlerBlock = libSource.slice(handlerStart, libSource.indexOf("]", handlerStart));
+    const commands = handlerBlock
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    expect(commands).toHaveLength(42);
+
+    const manifestMarker = "commands(&[";
+    const manifestStart = buildSource.indexOf(manifestMarker) + manifestMarker.length;
+    const manifestBlock = buildSource.slice(
+      manifestStart,
+      buildSource.indexOf("])", manifestStart),
+    );
+    const manifestCommands = [...manifestBlock.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+    expect([...manifestCommands].sort()).toEqual([...commands].sort());
+
+    const allowPermissions = cap.permissions.filter((p) => p.startsWith("allow-")).sort();
+    const expectedAllow = commands.map((command) => `allow-${command.replace(/_/g, "-")}`).sort();
+    expect(allowPermissions).toEqual(expectedAllow);
+
+    // services/tauri_api/* 中实际 invoke 的每个命令都必须已注册且已授权。
+    const apiDir = resolve(root, "src/services/tauri_api");
+    const invoked = new Set<string>();
+    for (const file of readdirSync(apiDir)) {
+      const text = readFileSync(resolve(apiDir, file), "utf8");
+      for (const match of text.matchAll(/invoke(?:<[^>]+>)?\("([^"]+)"/g)) {
+        invoked.add(match[1]!);
+      }
+    }
+    expect(invoked.size).toBeGreaterThan(20);
+    for (const command of invoked) {
+      expect(commands, `command invoked by frontend but not registered: ${command}`).toContain(
+        command,
+      );
+      expect(allowPermissions).toContain(`allow-${command.replace(/_/g, "-")}`);
+    }
   });
 
   it("exposes only the allowlisted app commands via services/tauri_api/app.ts, with invoke only (no listen)", () => {
