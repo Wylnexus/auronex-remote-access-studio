@@ -51,7 +51,7 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Rust clippy
         working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets --locked -- -D warnings
       - name: Frontend typecheck and build
         run: pnpm build
       # 发布供应链静态门禁（阶段 10）：离线使用仓库内缓存与锁文件；
@@ -195,7 +195,10 @@ jobs:
             --license-audit release-inputs/license-audit.json \
             --notices release-inputs/THIRD-PARTY-NOTICES.md \
             --release-notes release-inputs/release-notes.md
-          python3 scripts/verify_release.py --release-dir candidate --allow-unsigned
+          python3 scripts/verify_release.py --release-dir candidate --allow-unsigned \
+            --expected-commit "${{ github.sha }}" \
+            --expected-run-id "${{ github.run_id }}" \
+            --expected-run-attempt "${{ github.run_attempt }}"
       - uses: actions/upload-artifact@v4
         with:
           name: release-candidate-0.1.0

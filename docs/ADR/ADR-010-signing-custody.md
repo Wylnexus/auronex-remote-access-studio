@@ -28,6 +28,7 @@ PRD §13 与 RELEASE §5 要求：
 - CI 不执行签名/公证；`release-candidate` job 产出的包显式标记 `signature.status = "unsigned-candidate"`、`signed=false`、`notarized=false`、`publishReady=false`，`releaseBlockers` 含 `signing-notarization-pending`、`human-approval-pending`。
 - `scripts/verify_release.py` **默认严格模式**要求 `signed-notarized` + `publishReady=true` + `approval.status="approved"`；只有显式 `--allow-unsigned` 才允许候选包通过（且强制 unsigned 字段一致、`publishReady=false`）。
 - 未签名候选包**不得**作为正式稳定版发布；仅用于内部候选验收。
+- **严格模式的边界（重要，阶段 10 复验后补充）**：当前 `verify_release.py` 严格模式是**字段/一致性门禁**，不是密码学签名验证：它校验 metadata 字段自洽（签名状态、审批人/批准时间非空合法、`releaseBlockers` 为空、`candidate=false`、版本/commit/run 一致）、产物与支撑文件大小/SHA-256、`SHA256SUMS`、跨文件版本与 commit 绑定（`test-report`、SBOM、审计），并可接受 CI 传入的 `--expected-commit/--expected-run-id/--expected-run-attempt` 绑定真实 run；但它**不调用** `codesign`/`spctl`/`notarytool`/`signtool`，也不对 `release-metadata.json` 自身做签名（metadata 与 `SHA256SUMS` 互不包含）。因此手改 metadata（把状态改成 signed/approved 等）可以绕过字段门禁（已在隔离副本中验证）。正式发布前必须：(a) 真实签名/公证并由阶段 11 增加真实签名校验（`codesign --verify --deep --strict`、`spctl -a -vv`、`stapler validate`、`signtool verify /pa`）；(b) metadata/审批记录由受控签名流程生成或纳入受保护归档（如签名/公证/CI artifact digest 与人工批准记录），不以可手改的本地 JSON 作为唯一信任根；(c) 人工批准核对证书指纹、公证 ID 与 CI artifact digest。阶段 10 仅将其作为候选/字段门禁，不宣称已完成密码学签名验证。
 
 ### 目标方案（Q-16 确认后实施，阶段 11 前）
 - 凭据仅存于 GitHub Actions Secrets（受保护环境 + 审批），不入库、不入日志/产物、不出现在 PR 触发的 workflow：
@@ -35,6 +36,7 @@ PRD §13 与 RELEASE §5 要求：
   - Windows：受控代码签名证书（`.pfx` 或云 KMS/HSM 签名服务）→ `signtool sign`（含时间戳）→ `signtool verify /pa`；若使用云签名需记录签名服务与证书指纹；随后对最终 MSI 重新计算 SHA-256。
   - Linux：DEB/RPM 不做代码签名；发布 SHA-256；DEB 可附 `debsigs`/仓库签名（Q-16 确认是否需要）。
 - 发布元数据增加：`signature.status="signed-notarized"`、`signed/notarized=true`、证书指纹/签名时间/公证提交 ID（不含私钥）、最终产物哈希；`approval` 由人工批准后填写 `approver/approvedAt` 并更新元数据。
+- 阶段 11 发布流程应把 `release-metadata.json` 本身纳入受控归档/签名（或以 CI OIDC attestation/受保护 artifact digest 绑定），使严格模式校验的元数据不可被本地手改伪造；在此之前不得把严格模式 PASS 当作签名真实性证明。
 - CI 权限：`permissions: contents: read` 保持最小；签名 job 仅在 tag/受保护分支运行，使用 environment 保护与 required reviewers；上传产物前执行 `verify_release.py`（严格模式）；发布（创建 GitHub Release/上传）使用单独受控 job 与最小权限 token，避免 PR 可写。
 - 签名后必须重跑 `verify_release.py` 与安装包级冒烟（macOS 挂载/启动、Windows 安装/启动、Linux 安装/启动）并归档证据；"测试产物与发布产物一致"以最终签名文件哈希为准。
 

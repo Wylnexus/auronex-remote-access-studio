@@ -2,7 +2,9 @@
 """Self-contained, read-only verification of a release-candidate bundle.
 
 Usage:
-    python3 scripts/verify_release.py --release-dir DIR [--allow-unsigned] [--repo-root DIR]
+    python3 scripts/verify_release.py --release-dir DIR [--allow-unsigned] \\
+      [--repo-root DIR] [--expected-commit SHA] [--expected-run-id N] \\
+      [--expected-run-attempt N]
 
 ``DIR`` is the output of ``scripts/generate_release_metadata.py --output-dir DIR``.
 The verifier never writes to ``DIR``, never uses the network, and only needs
@@ -12,9 +14,14 @@ repository checkout (default: the parent of ``scripts/``; override with
 
 Checks (contract section 3.2):
 - release-metadata.json: valid JSON object, schemaVersion 1, product,
-  version, source, timestamps, buildEnvironment, sizeLimit, checks block.
+  version, source (commit 7-40 lowercase hex; runId/runAttempt positive
+  integers), timestamps, buildEnvironment, sizeLimit, checks block, candidate.
 - Version: package.json == src-tauri/Cargo.toml == src-tauri/tauri.conf.json
   == metadata.version.
+- Cross-file bindings: SBOM ``metadata.component.version`` == metadata.version;
+  license audit ``version`` (when present) == metadata.version;
+  test report ``version`` == metadata.version and test report ``commit`` ==
+  metadata.source.commit (both modes; "unknown"/missing commits fail).
 - Artifacts: exactly 5, mapping exactly {2 DMG (macos aarch64 + x86_64),
   MSI (windows x86_64), DEB + RPM (linux x86_64)}; bare unique file names;
   each file exists, actual size/SHA-256 match metadata, sizeGate == pass,
@@ -32,15 +39,26 @@ Checks (contract section 3.2):
   hashes.
 - Signature/approval:
     strict (default): signature.status == "signed-notarized",
-      signed/notarized/publishReady == true, approval.status == "approved"
-      with non-empty approver, releaseBlockers == [].
+      candidate == false, signed/notarized/publishReady == true,
+      approval.status == "approved" with non-empty approver and non-empty valid
+      ISO-8601 approvedAt, releaseBlockers == [].
     candidate (``--allow-unsigned``): signature.status == "unsigned-candidate",
-      signed/notarized/publishReady == false; approval pending is allowed
-      (approved is accepted when consistent); releaseBlockers must include
-      "signing-notarization-pending" and match the approval state.
+      candidate == true, signed/notarized/publishReady == false, approval
+      pending (approver/approvedAt null), releaseBlockers ==
+      ["signing-notarization-pending", "human-approval-pending"].
+    signed-notarized + approval pending is a valid metadata state
+    (candidate=false, publishReady=true, releaseBlockers=["human-approval-pending"])
+    but fails strict mode until approval is recorded.
   publishReady semantics follow contract section 3.1: it tracks signature
   readiness (true for signed-notarized even while human approval is pending);
   human approval is enforced separately via approval/releaseBlockers.
+
+Optional CI bindings (read-only, no files written): ``--expected-commit``
+(7-40 hex), ``--expected-run-id``, ``--expected-run-attempt`` must each equal
+metadata.source.commit / runId / runAttempt, otherwise [FAIL] and exit 1.
+They are validated as arguments (bad formats exit 2). CI passes them to bind
+the verified bundle to the actual workflow run; without them only format and
+internal consistency checks apply.
 
 Output: one ``[PASS]``/``[FAIL]`` line per check, then a RESULT summary.
 Exit codes: 0 all checks passed; 1 verification failure; 2 invalid arguments.
@@ -79,6 +97,7 @@ from release_common import (  # noqa: E402
     sha256_file,
     validate_basename,
     validate_checks_block,
+    validate_commit_sha,
     validate_signature_policy,
     validate_supporting_bytes,
 )
@@ -112,6 +131,23 @@ class Checker:
         return 0
 
 
+def _commit_arg(value: str) -> str:
+    error = validate_commit_sha(value)
+    if error:
+        raise argparse.ArgumentTypeError(f"--expected-commit {error}")
+    return value
+
+
+def _positive_int_arg(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not an integer: {value!r}") from exc
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer (>= 1)")
+    return parsed
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Verify a self-contained release-candidate bundle (read-only).",
@@ -127,6 +163,24 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="repository root containing package.json / src-tauri version files (default: derived from script location)",
     )
+    parser.add_argument(
+        "--expected-commit",
+        type=_commit_arg,
+        default=None,
+        help="expected source commit SHA (7-40 lowercase hex); must equal metadata.source.commit",
+    )
+    parser.add_argument(
+        "--expected-run-id",
+        type=_positive_int_arg,
+        default=None,
+        help="expected CI run id (positive integer); must equal metadata.source.runId",
+    )
+    parser.add_argument(
+        "--expected-run-attempt",
+        type=_positive_int_arg,
+        default=None,
+        help="expected CI run attempt (positive integer); must equal metadata.source.runAttempt",
+    )
     return parser
 
 
@@ -136,8 +190,8 @@ def _validate_metadata_schema(metadata: Dict[str, Any]) -> List[str]:
     schema_version = metadata.get("schemaVersion")
     if type(schema_version) is not int or schema_version != SCHEMA_VERSION:
         errors.append(f"schemaVersion: expected {SCHEMA_VERSION}, got {schema_version!r}")
-    if metadata.get("candidate") is not True:
-        errors.append(f"candidate: expected true, got {metadata.get('candidate')!r}")
+    if type(metadata.get("candidate")) is not bool:
+        errors.append(f"candidate: must be a boolean, got {metadata.get('candidate')!r}")
     if metadata.get("product") != PRODUCT:
         errors.append(f"product: expected {PRODUCT!r}, got {metadata.get('product')!r}")
     version = metadata.get("version")
@@ -148,14 +202,15 @@ def _validate_metadata_schema(metadata: Dict[str, Any]) -> List[str]:
     if not isinstance(source, dict):
         errors.append("source: must be an object")
     else:
-        if not isinstance(source.get("commit"), str) or not source.get("commit").strip():
-            errors.append("source.commit: must be a non-empty string")
+        commit_error = validate_commit_sha(source.get("commit"))
+        if commit_error:
+            errors.append(f"source.commit: {commit_error}")
         if not isinstance(source.get("ref"), str):
             errors.append("source.ref: must be a string")
-        if type(source.get("runId")) is not int or source.get("runId") < 0:
-            errors.append(f"source.runId: must be a non-negative integer, got {source.get('runId')!r}")
+        if type(source.get("runId")) is not int or source.get("runId") < 1:
+            errors.append(f"source.runId: must be a positive integer (>= 1), got {source.get('runId')!r}")
         if type(source.get("runAttempt")) is not int or source.get("runAttempt") < 1:
-            errors.append(f"source.runAttempt: must be a positive integer, got {source.get('runAttempt')!r}")
+            errors.append(f"source.runAttempt: must be a positive integer (>= 1), got {source.get('runAttempt')!r}")
         if not isinstance(source.get("event"), str) or not source.get("event").strip():
             errors.append("source.event: must be a non-empty string")
         if not isinstance(source.get("workflow"), str) or not source.get("workflow").strip():
@@ -231,7 +286,14 @@ def _validate_metadata_schema(metadata: Dict[str, Any]) -> List[str]:
     return errors
 
 
-def verify_release(release_dir: str, repo_root: str, allow_unsigned: bool) -> int:
+def verify_release(
+    release_dir: str,
+    repo_root: str,
+    allow_unsigned: bool,
+    expected_commit: Optional[str] = None,
+    expected_run_id: Optional[int] = None,
+    expected_run_attempt: Optional[int] = None,
+) -> int:
     checker = Checker()
     mode_label = "candidate mode --allow-unsigned" if allow_unsigned else "strict release mode"
 
@@ -284,6 +346,23 @@ def verify_release(release_dir: str, repo_root: str, allow_unsigned: bool) -> in
         f"version {version} matches package.json, src-tauri/Cargo.toml and "
         "src-tauri/tauri.conf.json",
     )
+
+    # ---- optional CI environment bindings (--expected-*) ------------------
+    source = metadata.get("source") if isinstance(metadata.get("source"), dict) else {}
+    for label, actual_value, expected_value in (
+        ("commit", source.get("commit"), expected_commit),
+        ("run-id", source.get("runId"), expected_run_id),
+        ("run-attempt", source.get("runAttempt"), expected_run_attempt),
+    ):
+        if expected_value is None:
+            continue
+        if actual_value != expected_value:
+            checker.fail(
+                f"expected {label} mismatch: metadata.source has {actual_value!r}, "
+                f"expected {expected_value!r}"
+            )
+        else:
+            checker.ok(f"expected {label} {expected_value!r} matches metadata.source")
 
     # ---- artifact structure and mapping ---------------------------------
     artifact_errors: List[str] = []
@@ -505,6 +584,13 @@ def verify_release(release_dir: str, repo_root: str, allow_unsigned: bool) -> in
     )
 
     # ---- supporting file content + hashes --------------------------------
+    expected_version = version if isinstance(version, str) and version.strip() else None
+    source_commit_raw = source.get("commit")
+    expected_commit_value = (
+        source_commit_raw
+        if isinstance(source_commit_raw, str) and source_commit_raw.strip()
+        else None
+    )
     supporting_file_names = set()
     for entry in supporting_records:
         role = entry.get("role")
@@ -543,7 +629,12 @@ def verify_release(release_dir: str, repo_root: str, allow_unsigned: bool) -> in
                 errors.append(
                     f"sha256 mismatch: metadata says {declared_hash}, actual file is {actual_hash}"
                 )
-            for content_error in validate_supporting_bytes(role, data):
+            for content_error in validate_supporting_bytes(
+                role,
+                data,
+                expected_version=expected_version,
+                expected_commit=expected_commit_value,
+            ):
                 errors.append(f"content check failed: {content_error}")
         label = f"supporting file '{name}' (role={role})"
         if errors:
@@ -676,7 +767,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     repo_root = (
         os.path.realpath(args.repo_root) if args.repo_root else default_repo_root(__file__)
     )
-    return verify_release(release_dir, repo_root, args.allow_unsigned)
+    return verify_release(
+        release_dir,
+        repo_root,
+        args.allow_unsigned,
+        expected_commit=args.expected_commit,
+        expected_run_id=args.expected_run_id,
+        expected_run_attempt=args.expected_run_attempt,
+    )
 
 
 if __name__ == "__main__":

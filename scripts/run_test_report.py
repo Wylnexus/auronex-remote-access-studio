@@ -6,9 +6,12 @@ Usage:
       [--output PATH] [--version 0.1.0] [--commit SHA] [--pnpm CMD]
 
 Suites (run sequentially from the repository root derived from this script):
-1. rust-unit:      cargo test --manifest-path src-tauri/Cargo.toml   (timeout 1800s)
+1. rust-unit:      cargo test --manifest-path src-tauri/Cargo.toml --locked (timeout 1800s)
 2. frontend-unit:  <pnpm> test                                      (timeout 600s)
 3. scripts-unit:   python3 -m unittest discover -s scripts/tests    (timeout 600s)
+
+``--locked`` prevents cargo from silently rewriting Cargo.lock during CI test
+runs (the lockfile is checked in and must stay fixed for reproducible builds).
 
 ``--pnpm`` (or env ``PNPM``) overrides the pnpm executable/command; e.g.
 ``--pnpm /tmp/dshbin/pnpm`` for a local install. Each command's stdout+stderr
@@ -24,10 +27,15 @@ is captured, printed, and parsed:
 
 Output schema (schemaVersion 1):
     {version, commit, generatedAt, platform:{system,release,machine},
+     [ci:{runId, runAttempt, workflow}],
      suites:[{id, command, exitCode, status, passed, failed, ignored,
               durationMs, failedCases, failedCasesTruncated, [error]}],
      summary:{passed, failed, ignored, total,
               failedCases, failedCasesTruncated}, allPassed}
+
+``ci`` is included only when GitHub Actions environment variables are present
+(``GITHUB_RUN_ID`` -> int runId, ``GITHUB_RUN_ATTEMPT`` -> int runAttempt,
+``GITHUB_WORKFLOW`` -> workflow; each key is emitted only when available).
 
 ``failedCases`` lists failed-test identifiers parsed from the suite output
 (cargo ``test <path> ... FAILED``; vitest ``FAIL  <file> > <name>`` and
@@ -76,6 +84,15 @@ DEFAULT_TIMEOUTS: Dict[str, int] = {
     FRONTEND_SUITE_ID: 600,
     SCRIPTS_SUITE_ID: 600,
 }
+
+# ``--locked`` keeps CI from silently updating Cargo.lock.
+CARGO_TEST_COMMAND: List[str] = [
+    "cargo",
+    "test",
+    "--manifest-path",
+    "src-tauri/Cargo.toml",
+    "--locked",
+]
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 CARGO_RESULT_RE = re.compile(
@@ -278,6 +295,7 @@ def build_report(
     suites: Sequence[Dict[str, Any]],
     generated_at: Optional[str] = None,
     platform_info: Optional[Dict[str, str]] = None,
+    ci_info: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Assemble the test-report.json document from suite result dicts.
 
@@ -289,6 +307,9 @@ def build_report(
     ``False`` so older suite dicts remain accepted. ``summary.failedCases`` is
     the total number of recorded identifiers; ``summary.failedCasesTruncated``
     is true when any suite hit the cap.
+    ``ci_info`` (optional: runId/runAttempt/workflow from GitHub Actions) is
+    copied to the top-level ``ci`` field only when provided and non-empty; it
+    is purely additive metadata.
     """
     suite_list: List[Dict[str, Any]] = []
     for suite in suites:
@@ -320,7 +341,7 @@ def build_report(
             "release": platform.release(),
             "machine": platform.machine(),
         }
-    return {
+    report: Dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
         "version": version,
         "commit": commit,
@@ -337,6 +358,9 @@ def build_report(
         },
         "allPassed": all_passed,
     }
+    if ci_info:
+        report["ci"] = dict(ci_info)
+    return report
 
 
 def execute_suite(
@@ -469,6 +493,48 @@ def child_environment(pnpm_parts: Sequence[str]) -> Dict[str, str]:
     return env
 
 
+def build_suite_specs(
+    pnpm_parts: Sequence[str],
+) -> List[Tuple[str, List[str], int, Callable[[str, int], Dict[str, Any]]]]:
+    """Return the ordered (suite_id, command, timeout, parser) run specifications."""
+    return [
+        (
+            RUST_SUITE_ID,
+            list(CARGO_TEST_COMMAND),
+            DEFAULT_TIMEOUTS[RUST_SUITE_ID],
+            parse_cargo_test_output,
+        ),
+        (
+            FRONTEND_SUITE_ID,
+            list(pnpm_parts) + ["test"],
+            DEFAULT_TIMEOUTS[FRONTEND_SUITE_ID],
+            parse_vitest_output,
+        ),
+        (
+            SCRIPTS_SUITE_ID,
+            [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"],
+            DEFAULT_TIMEOUTS[SCRIPTS_SUITE_ID],
+            parse_unittest_output,
+        ),
+    ]
+
+
+def resolve_ci_info(env: Optional[Dict[str, str]] = None) -> Optional[Dict[str, Any]]:
+    """Collect optional GitHub Actions run info; returns None when nothing is set."""
+    source = os.environ if env is None else env
+    info: Dict[str, Any] = {}
+    raw_run_id = str(source.get("GITHUB_RUN_ID", "")).strip()
+    if raw_run_id.isdigit() and int(raw_run_id) > 0:
+        info["runId"] = int(raw_run_id)
+    raw_attempt = str(source.get("GITHUB_RUN_ATTEMPT", "")).strip()
+    if raw_attempt.isdigit() and int(raw_attempt) > 0:
+        info["runAttempt"] = int(raw_attempt)
+    workflow = str(source.get("GITHUB_WORKFLOW", "")).strip()
+    if workflow:
+        info["workflow"] = workflow
+    return info or None
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run Rust/frontend/script test suites and write test-report.json.",
@@ -501,39 +567,21 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     commit = resolve_commit(args.commit, repo_root)
     child_env = child_environment(pnpm_parts)
-
-    cargo_command = ["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml"]
-    frontend_command = pnpm_parts + ["test"]
-    unittest_command = [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"]
+    ci_info = resolve_ci_info()
 
     suites = [
         execute_suite(
-            RUST_SUITE_ID,
-            cargo_command,
+            suite_id,
+            command,
             repo_root,
-            DEFAULT_TIMEOUTS[RUST_SUITE_ID],
-            parse_cargo_test_output,
+            timeout,
+            parser,
             env=child_env,
-        ),
-        execute_suite(
-            FRONTEND_SUITE_ID,
-            frontend_command,
-            repo_root,
-            DEFAULT_TIMEOUTS[FRONTEND_SUITE_ID],
-            parse_vitest_output,
-            env=child_env,
-        ),
-        execute_suite(
-            SCRIPTS_SUITE_ID,
-            unittest_command,
-            repo_root,
-            DEFAULT_TIMEOUTS[SCRIPTS_SUITE_ID],
-            parse_unittest_output,
-            env=child_env,
-        ),
+        )
+        for suite_id, command, timeout, parser in build_suite_specs(pnpm_parts)
     ]
 
-    report = build_report(version, commit, suites)
+    report = build_report(version, commit, suites, ci_info=ci_info)
 
     output_path = os.path.abspath(args.output)
     try:

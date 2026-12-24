@@ -286,6 +286,7 @@ describe("阶段 9 UI 源码契约（静态检查）", () => {
     expect(help).toContain("#help-third-party-notices");
     expect(help).toContain("notices-text");
     expect(help).toContain("与仓库根 THIRD-PARTY-NOTICES.md 同源");
+    expect(help).toContain("#help-notices-status");
     const app = read("src/services/tauri_api/app.ts");
     expect(app).toContain('invoke<ThirdPartyNotices>("third_party_notices")');
     const css = read("src/styles.css");

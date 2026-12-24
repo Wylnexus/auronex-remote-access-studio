@@ -241,12 +241,12 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` | 0 | 通过 |
 | `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings` | 0 | 无 warning |
 | `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 0 | **12 文件 / 341 passed / 0 failed**（+1：应用内第三方通知契约） |
-| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 0 | index 0.69 kB、CSS 35.87 kB（gzip 8.43 kB）、JS 446.92 kB（gzip 118.67 kB） |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 0 | index 0.69 kB、CSS 35.87 kB（gzip 8.43 kB）、JS 447.06 kB（gzip 118.68 kB）（复验整改后；候选 C1 时为 446.92 kB） |
 | `python3 scripts/generate_sbom.py --check` | 0 | PASS：637 组件（cargo 536/npm 101），与缓存/锁文件同步 |
 | `python3 scripts/check_licenses.py` | 0 | PASS：allowed 582 / review 55 / blocked 0 / unknown 0，审计与 SBOM 一致 |
 | `python3 scripts/generate_notices.py --check` | 0 | PASS：`THIRD-PARTY-NOTICES.md` 1,233,708 bytes 与缓存同步 |
-| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests` | 0 | **Ran 237 tests, OK**（包体门禁 9 + 许可证/SBOM 79 + 发布元数据 78 + 测试报告 71） |
-| `PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_test_report.py --pnpm /tmp/dshbin/pnpm --output /tmp/s10-test-report.json` | 0 | rust-unit 420/0/1、frontend-unit 341/0/0、scripts-unit 237/0/0；summary passed 998 / failed 0 / ignored 1 / total 999；`allPassed=true`、`failedCases=0` |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests` | 0 | **Ran 256 tests, OK**（复验整改后；包体门禁 9 + 许可证/SBOM 79 + 发布元数据 91 + 测试报告 77；C1 时为 237） |
+| `PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_test_report.py --pnpm /tmp/dshbin/pnpm --output /tmp/c3-test-report.json` | 0 | rust-unit 420/0/1（`cargo test --locked`）、frontend-unit 341/0/0、scripts-unit 256/0/0；summary passed 1017 / failed 0 / ignored 1 / total 1018；`allPassed=true`、`failedCases=0`（C1 时为 998/1/999） |
 | `git diff --check` | 0 | 无空白错误 |
 
 ### 9.2 CI 与候选包（run 51488136584，attempt 3）
@@ -265,7 +265,7 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 
 - 5 包合计 35,881,617 bytes；最大 RPM 8,028,712 bytes（限额 50,000,000 的 16.1%）。
 - 支撑文件：`sbom.cdx.json` 703,422（`cb004d27…`）、`license-audit.json` 32,832（`992bf6c3…`）、`THIRD-PARTY-NOTICES.md` 1,233,708（`c2addc94…`）、`release-notes.md` 7,209（`01a65507…`）、`test-report.json` 1,313（`1ef294d0…`）；完整见 `release/0.1.0/candidate/SHA256SUMS`。
-- 本机下载候选包复验：`verify_release.py --allow-unsigned` → exit 0（18 checks PASS）；严格模式（无 flag）→ exit 1（3 项 FAIL：未签名/未批准/blockers 非空，符合候选预期）。
+- 本机下载候选包复验：C1 原始脚本 `verify_release.py --allow-unsigned` → exit 0（18 checks PASS）；严格模式（无 flag）→ exit 1（3 项 FAIL）。复验整改后的加固脚本（C3）对同一 C1 候选包：`--allow-unsigned --expected-commit 642eac2c… --expected-run-id 51488136584 --expected-run-attempt 3` → **exit 0（21 checks PASS）**；严格模式 → exit 1（4 项 FAIL：未签名/candidate 非 false/未批准/blockers 非空，符合候选预期）。
 - **macOS aarch64 DMG 实机冒烟**：`hdiutil attach` 成功；应用二进制为 Mach-O arm64，版本 0.1.0，bundle id `studio.auronex.remote-access`；隔离 `HOME` 启动后创建 `auronex.sqlite`/`logs/auronex.log`（`app started`）/`backups/`/`runtime.marker`；`osascript … quit` 正常退出后日志记录 `app exit` 且 marker 被清除。未安装到 `/Applications`、未做核心功能回归/卸载。
 
 ### 9.3 未执行/未验证（不得视为已通过）
@@ -289,3 +289,22 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 4. **签名状态为声明值**：脚本不调用 `codesign`/`notarytool`/`signtool`，不伪造签名结果；`signed-notarized` 仅可在真实签名后由流程显式传入并复核。
 5. **CI aarch64 runner 不稳定**：`macos-latest` arm64 托管 runner 曾多次排队 15 分钟后被取消；本候选经重跑成功。若持续不可用，可评估改为在 Intel runner 交叉编译（需验证产物/体积/启动）或使用受控 runner，属后续 CI 改进。
 6. **候选包二进制不入库**：仓库仅归档元数据/哈希/测试报告（`release/0.1.0/candidate/`）；安装包以 CI artifact 与 `SHA256SUMS` 为准，长期归档策略属阶段 11。
+
+### 9.5 独立 verifier 复验与整改（2026-12-24，C3）
+
+独立 verifier 复验 `642eac2`（候选）与 `67c116c`（归档提交）结论：**PASS-WITH-ISSUES（无高危；候选可作为未签名内部候选验收；不阻断阶段 10 候选）**；正式发布仍按声明被 Q-16/Q-18/人工验收阻断。独立复验结果：artifact zip SHA-256 与 GitHub digest 一致；`SHA256SUMS` 10/10 吻合；archive 三文件与 artifact 逐字节一致；`docs/BUILD_BASELINE.md` §9 的 5 包大小/SHA-256 全部吻合；`--allow-unsigned` PASS、strict 按预期 FAIL；候选包内无 `/Users/`、无秘密；DMG 挂载 + 隔离 HOME 启动/退出冒烟由 verifier 本机复现成功；HEAD `67c116c` 的 run 51497742951 经核验 attempt 3 全绿。已整改：
+
+| 编号 | 问题（verifier） | 整改 |
+| --- | --- | --- |
+| V1（中） | `verify_release.py` 严格模式可被手改 `release-metadata.json` 绕过（metadata/SHA256SUMS 互不包含；脚本不调用 codesign/spctl/notarytool/signtool）；文档把严格模式当正式发布门禁 | 文档明确边界（ADR-010、RELEASE_CHECKLIST、本文件 §9.4）：阶段 10 严格模式仅为**字段/一致性门禁**，不构成签名真实性证明；正式发布前必须真实签名/公证、阶段 11 增加真实签名校验，并由受控签名流程/受保护归档/签名绑定 metadata 与审批记录。候选实际 strict FAIL 4 项，符合预期。 |
+| V2（中） | 跨文件绑定不足：`source.commit` 仅非空；不校验 test-report/SBOM/审计的 version/commit；runId/runAttempt 任意；`approvedAt` 非必填；`candidate` 恒 true（正式签名后也无法通过严格模式） | `generate_release_metadata.py`：`--commit` 必须 7–40 位小写 hex、`--run-id/--run-attempt` 正整数；`candidate = (signature=="unsigned-candidate")`；unsigned+approved 拒绝；生成时即校验 SBOM/audit/test-report 的 version/commit 与输入一致。`verify_release.py`：commit/run 格式校验；`candidate` 与签名模式一致（allow-unsigned 要求 true、严格模式要求 false）；`approved` 必须有非空 approver + 合法非空 ISO `approvedAt`；两种模式强制跨文件 version/commit 绑定；新增 `--expected-commit/--expected-run-id/--expected-run-attempt`（CI release-candidate 传入真实 `github.sha/run_id/run_attempt`，不匹配 FAIL）；`releaseBlockers` 按状态精确匹配。单测覆盖手改反例（tampered commit、test-report 不一致、approvedAt=null、candidate 不一致、expected-* 不匹配等）。 |
+| V3（低） | CI cargo 未 `--locked`（无 `--locked` 时可能静默改 Cargo.lock） | `run_test_report.py` 的 cargo 命令改为 `cargo test --manifest-path src-tauri/Cargo.toml --locked`；CI static clippy 增加 `--locked`；测试断言命令含 `--locked`。 |
+| V4（低） | 支撑文件内容校验偏弱（仅 allPassed/单组件/1000B） | 结合 V2 增加跨文件 version/commit 校验；保留真实生成/static 校验链。 |
+| V5（低） | `LICENSE_AUDIT.md` §2.1/§6 "405 本地 + 107" 口径不准确（实际本地命中 429：405 有文本 + 24 无 LICENSE 文件） | 已更正为 429 本地（405 文本 + 24 无文件）+ 107 API（89 文本 + 18 无文件）。 |
+| V6（低） | 仓库 `release/0.1.0/{sbom,audit}` 与候选包内文件仅 timestamp 不同 | 已用候选包内文件替换仓库副本：`release/0.1.0/sbom.cdx.json` SHA-256 `cb004d27…`、`license-audit.json` `992bf6c3…`，与候选 `SHA256SUMS`/`release-metadata.json` 完全一致；`--check` 仍通过。 |
+| V7（低） | 关于页通知失败提示写入 `#help-backup-status`（位于"数据与卸载"区） | 关于页新增 `#help-notices-status` 状态区，`showThirdPartyNotices` 失败写入该处；`stage9Ui` 断言。 |
+| V8（低） | `release-notes` 缺"首次发布无上一稳定版"说明 | 不在冻结的候选发布说明中改动（保持与候选内 `release-notes.md` 哈希 `01a65507…` 一致）；在 `docs/RELEASE_CANDIDATE_0.1.0.md` §4 记录，发布前（阶段 11）补入正式发布说明。 |
+| V9（低） | `test-report` 无 runId/产物标识 | `run_test_report.py` 新增可选顶层 `ci:{runId,runAttempt,workflow}`（仅 CI 环境变量存在时）；候选 C1 的报告生成于加固前不含该字段（靠 metadata/CI 绑定）；C3 起新报告含 `ci`。 |
+| V10（低） | 严格模式字段门禁边界、非规范支撑文件名、签名后哈希重算等 | ADR-010/CHECKLIST/§9.4 已如实记录；正式发布前按 RELEASE_CHECKLIST 人工核对与阶段 11 真实签名流程处理。 |
+
+整改后（C3 工作区）门禁：Rust 420/0/1；前端 341；脚本 **256**（+19：元数据 78→91、测试报告 71→77）；`run_test_report.py` e2e 1017 passed / 0 failed / 1 ignored / total 1018。**候选记录仍绑定 C1（`642eac2`，run 51488136584）**：C3 为候选后的复验加固（校验脚本/CI `--locked`/expected 绑定/一处关于页错误提示位置/文档），不改变已归档候选包的元数据与哈希；正式发布/阶段 11 必须从最终签名提交重新构建、签名、重算哈希并复验。C3 提交的 CI run 见最终汇报。

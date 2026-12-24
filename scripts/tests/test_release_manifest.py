@@ -101,14 +101,18 @@ def write_repo_root(root: Path, package: str = VERSION, cargo: str = VERSION, ta
     return root
 
 
-def make_sbom_bytes(components=None, **overrides) -> bytes:
+def make_sbom_bytes(components=None, component_version=VERSION, **overrides) -> bytes:
     sbom = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
         "version": 1,
         "metadata": {
             "timestamp": "2026-12-24T00:00:00Z",
-            "component": {"type": "application", "name": rc.PRODUCT, "version": VERSION},
+            "component": {
+                "type": "application",
+                "name": rc.PRODUCT,
+                "version": component_version,
+            },
         },
         "components": components
         if components is not None
@@ -125,7 +129,9 @@ def make_sbom_bytes(components=None, **overrides) -> bytes:
     return (json.dumps(sbom, indent=2) + "\n").encode("utf-8")
 
 
-def make_audit_bytes(blocked: int = 0, blocked_list=None, **overrides) -> bytes:
+def make_audit_bytes(
+    blocked: int = 0, blocked_list=None, omit_version: bool = False, **overrides
+) -> bytes:
     if blocked_list is None:
         blocked_list = [
             {"name": f"bad-pkg-{i}", "version": "1.0.0", "ecosystem": "cargo", "license": "GPL-3.0-only", "reason": "strong copyleft"}
@@ -141,6 +147,8 @@ def make_audit_bytes(blocked: int = 0, blocked_list=None, **overrides) -> bytes:
         "review": [],
         "licenseCounts": {"MIT": 100},
     }
+    if omit_version:
+        audit.pop("version", None)
     audit.update(overrides)
     return (json.dumps(audit, indent=2) + "\n").encode("utf-8")
 
@@ -189,6 +197,7 @@ def make_report_bytes(all_passed: bool = True, failed: int = 0, suites=None, **o
         "commit": COMMIT,
         "generatedAt": "2026-12-24T00:00:00Z",
         "platform": {"system": "Linux", "release": "6.8.0", "machine": "x86_64"},
+        "ci": {"runId": 12345, "runAttempt": 1, "workflow": "CI"},
         "suites": suites,
         "summary": {
             "passed": passed_total,
@@ -368,11 +377,26 @@ class ReleaseFixture(unittest.TestCase):
         return proc
 
     # ---- verifier helpers ------------------------------------------------
-    def verify(self, release_dir=None, allow_unsigned=True, repo_root=None, extra=None):
+    def verify(
+        self,
+        release_dir=None,
+        allow_unsigned=True,
+        repo_root=None,
+        extra=None,
+        expected_commit=None,
+        expected_run_id=None,
+        expected_run_attempt=None,
+    ):
         args = ["--release-dir", str(release_dir or self.output_dir)]
         if allow_unsigned:
             args.append("--allow-unsigned")
         args += ["--repo-root", str(repo_root or self.repo_root)]
+        if expected_commit is not None:
+            args += ["--expected-commit", str(expected_commit)]
+        if expected_run_id is not None:
+            args += ["--expected-run-id", str(expected_run_id)]
+        if expected_run_attempt is not None:
+            args += ["--expected-run-attempt", str(expected_run_attempt)]
         if extra:
             args += [str(item) for item in extra]
         return run_script(VERIFY, args)
@@ -694,6 +718,14 @@ class GenerateAndVerifyHappyPathTests(ReleaseFixture):
         self.assertFalse(copied_report["suites"][0]["failedCasesTruncated"])
         self.assertEqual(copied_report["summary"]["failedCases"], 0)
         self.assertFalse(copied_report["summary"]["failedCasesTruncated"])
+        self.assertEqual(copied_report["ci"], {"runId": 12345, "runAttempt": 1, "workflow": "CI"})
+        # Cross-file bindings: test report, SBOM and audit agree with metadata.
+        self.assertEqual(copied_report["version"], metadata["version"])
+        self.assertEqual(copied_report["commit"], metadata["source"]["commit"])
+        copied_sbom = json.loads((self.output_dir / "sbom.cdx.json").read_text(encoding="utf-8"))
+        self.assertEqual(copied_sbom["metadata"]["component"]["version"], metadata["version"])
+        copied_audit = json.loads((self.output_dir / "license-audit.json").read_text(encoding="utf-8"))
+        self.assertEqual(copied_audit["version"], metadata["version"])
 
     def test_sha256sums_format_and_coverage(self) -> None:
         self.generate_ok()
@@ -813,32 +845,56 @@ class GenerateAndVerifyHappyPathTests(ReleaseFixture):
             metadata["approval"],
             {"status": "approved", "approver": "Release Manager", "approvedAt": "2026-12-24T00:00:00Z"},
         )
+        self.assertIs(metadata["candidate"], False)
         self.assertIs(metadata["publishReady"], True)
         self.assertEqual(metadata["releaseBlockers"], [])
         self.assertTrue(all(entry["signatureStatus"] == "signed-notarized" for entry in metadata["artifacts"]))
-        self.verify_ok(release_dir=out, allow_unsigned=False)
+        self.verify_ok(
+            release_dir=out,
+            allow_unsigned=False,
+            expected_commit=COMMIT,
+            expected_run_id=12345,
+            expected_run_attempt=1,
+        )
         self.assert_verify_fails(
             release_dir=out,
             allow_unsigned=True,
             expect="--allow-unsigned only accepts",
         )
-
-    def test_unsigned_with_approved_is_accepted_in_candidate_mode(self) -> None:
-        out = self.tmp / "unsigned-approved"
-        self.generate_ok(
-            output_dir=out,
-            approval_status="approved",
-            approver="QA Lead",
-            approved_at="2026-12-24T00:00:00Z",
-        )
-        metadata = self.load_metadata(out)
-        self.assertIs(metadata["publishReady"], False)
-        self.assertEqual(metadata["releaseBlockers"], ["signing-notarization-pending"])
-        self.verify_ok(release_dir=out, allow_unsigned=True)
+        # Expected CI bindings that disagree with metadata must fail even in
+        # an otherwise valid signed+approved bundle.
         self.assert_verify_fails(
             release_dir=out,
             allow_unsigned=False,
-            expect="正式发布需要签名/公证",
+            expected_commit="f" * 40,
+            expect="expected commit mismatch",
+        )
+        self.assert_verify_fails(
+            release_dir=out,
+            allow_unsigned=False,
+            expected_run_id=999,
+            expect="expected run-id mismatch",
+        )
+        self.assert_verify_fails(
+            release_dir=out,
+            allow_unsigned=False,
+            expected_run_attempt=2,
+            expect="expected run-attempt mismatch",
+        )
+
+    def test_short_commit_sha_is_supported_and_bound(self) -> None:
+        short_commit = "abc1234"  # lower bound of ^[0-9a-f]{7,40}$
+        supporting = dict(self.supporting_paths)
+        report_path = self.tmp / "short-commit-report.json"
+        report_path.write_bytes(make_report_bytes(commit=short_commit))
+        supporting["test-report"] = report_path
+        self.generate_ok(commit=short_commit, supporting=supporting)
+        metadata = self.load_metadata()
+        self.assertEqual(metadata["source"]["commit"], short_commit)
+        self.verify_ok(expected_commit=short_commit, expected_run_id=12345, expected_run_attempt=1)
+        self.assert_verify_fails(
+            expected_commit=COMMIT,  # 40-hex commit differs from the 7-hex one
+            expect="expected commit mismatch",
         )
 
     def test_verify_does_not_modify_release_directory(self) -> None:
@@ -1002,6 +1058,12 @@ class GenerateFailureTests(ReleaseFixture):
         self.assert_no_metadata()
 
     def test_structural_supporting_failures_write_no_metadata(self) -> None:
+        sbom_missing_component = json.loads(make_sbom_bytes())
+        del sbom_missing_component["metadata"]["component"]
+        report_missing_commit = json.loads(make_report_bytes())
+        del report_missing_commit["commit"]
+        report_missing_version = json.loads(make_report_bytes())
+        del report_missing_version["version"]
         # (role, bad bytes, expected stderr substring)
         cases = [
             ("sbom", b"{not json", "not valid JSON"),
@@ -1009,12 +1071,32 @@ class GenerateFailureTests(ReleaseFixture):
             ("sbom", make_sbom_bytes(specVersion="1.4"), "specVersion"),
             ("sbom", make_sbom_bytes(components=[]), "components"),
             ("sbom", make_sbom_bytes(components=[{"type": "library"}]), "missing a non-empty 'name'"),
+            ("sbom", make_sbom_bytes(component_version="9.9.9"), "SBOM metadata.component.version"),
+            (
+                "sbom",
+                json.dumps(sbom_missing_component).encode("utf-8"),
+                "'metadata.component' must be an object",
+            ),
             ("sbom", b"[]", "root must be a JSON object"),
             ("license-audit", b"{bad", "license audit is not valid JSON"),
             ("license-audit", json.dumps({"summary": {}}).encode(), "summary.blocked"),
+            ("license-audit", make_audit_bytes(version="9.9.9"), "license audit version"),
             ("test-report", b"{bad", "test report is not valid JSON"),
             ("test-report", json.dumps({"allPassed": "yes", "summary": {"failed": 0}}).encode(), "allPassed"),
             ("test-report", json.dumps({"allPassed": True, "summary": {"failed": "0"}}).encode(), "summary.failed"),
+            ("test-report", make_report_bytes(version="9.9.9"), "test report version"),
+            ("test-report", make_report_bytes(commit="deadbeef" * 5), "test report commit"),
+            ("test-report", make_report_bytes(commit="unknown"), "does not identify the source commit"),
+            (
+                "test-report",
+                json.dumps(report_missing_commit).encode("utf-8"),
+                "test report 'commit' must be a non-empty string",
+            ),
+            (
+                "test-report",
+                json.dumps(report_missing_version).encode("utf-8"),
+                "test report 'version' must be a non-empty string",
+            ),
             ("third-party-notices", b"", "third-party notices"),
             ("third-party-notices", b"x" * 1000, "too small"),
             ("release-notes", b"", "release notes are empty"),
@@ -1231,6 +1313,39 @@ class GenerateFailureTests(ReleaseFixture):
         self.generate_ok()
         self.verify_ok()
 
+    def test_commit_format_is_rejected(self) -> None:
+        for bad_commit in (
+            "abc123",  # 6 chars (too short)
+            "ABCDEF0",  # uppercase hex
+            "zzzzzzz",  # non-hex
+            "0123456789abcdef0123456789abcdef01234567a",  # 41 chars (too long)
+        ):
+            with self.subTest(commit=bad_commit):
+                proc = self.generate(commit=bad_commit)
+                self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+                self.assertIn("--commit", proc.stderr)
+                self.assertIn("7-40", proc.stderr)
+                self.assertFalse((self.output_dir / "release-metadata.json").exists())
+
+    def test_run_id_must_be_positive(self) -> None:
+        for bad_run_id in ("0", "-1", "abc", "1.5"):
+            with self.subTest(run_id=bad_run_id):
+                proc = self.generate(run_id=bad_run_id)
+                self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+                self.assertIn("--run-id", proc.stderr)
+                self.assertFalse((self.output_dir / "release-metadata.json").exists())
+
+    def test_unsigned_with_approved_is_rejected(self) -> None:
+        proc = self.generate(
+            approval_status="approved",
+            approver="QA Lead",
+            approved_at="2026-12-24T00:00:00Z",
+        )
+        self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+        self.assertIn("--approval-status approved requires --signature-status signed-notarized", proc.stderr)
+        self.assertIn("unsigned-candidate must remain approval pending", proc.stderr)
+        self.assertFalse((self.output_dir / "release-metadata.json").exists())
+
     # ---- argument errors (exit 2) ----------------------------------------
     def test_limit_above_hard_gate_rejected(self) -> None:
         for extra in (["--limit", "60"], ["--unit", "MiB", "--limit", "50"]):
@@ -1246,11 +1361,28 @@ class GenerateFailureTests(ReleaseFixture):
             (["--limit", "nan"], "limit"),
             (["--unit", "GB"], "unit"),
             (["--run-id", "-1"], "run-id"),
+            (["--run-id", "0"], "run-id"),
             (["--run-id", "abc"], "run-id"),
             (["--run-attempt", "0"], "run-attempt"),
             (["--built-at", "not-a-date"], "built-at"),
-            (["--approval-status", "approved"], "approver"),
-            (["--approval-status", "approved", "--approver", "X", "--approved-at", "nope"], "approved-at"),
+            (["--approval-status", "approved"], "signed-notarized"),
+            (
+                ["--signature-status", "signed-notarized", "--approval-status", "approved"],
+                "approver",
+            ),
+            (
+                [
+                    "--signature-status",
+                    "signed-notarized",
+                    "--approval-status",
+                    "approved",
+                    "--approver",
+                    "X",
+                    "--approved-at",
+                    "nope",
+                ],
+                "approved-at",
+            ),
             (["--approver", "X"], "approval-status approved"),
             (["--approved-at", "2026-01-01T00:00:00Z"], "approval-status approved"),
             (["--commit", "   "], "commit"),
@@ -1375,10 +1507,27 @@ class VerifyFailureTests(ReleaseFixture):
             ("schemaVersion-2", lambda m: m.__setitem__("schemaVersion", 2), "schemaVersion"),
             ("schemaVersion-bool", lambda m: m.__setitem__("schemaVersion", True), "schemaVersion"),
             ("candidate-false", lambda m: m.__setitem__("candidate", False), "candidate"),
+            ("candidate-missing", lambda m: m.pop("candidate"), "candidate"),
+            ("candidate-string", lambda m: m.__setitem__("candidate", "true"), "candidate"),
             ("product", lambda m: m.__setitem__("product", "Other Product"), "product"),
             ("version", lambda m: m.__setitem__("version", "9.9.9"), "version mismatch"),
             ("source-runId-str", lambda m: m["source"].__setitem__("runId", "123"), "source.runId"),
+            ("source-runId-zero", lambda m: m["source"].__setitem__("runId", 0), "source.runId"),
+            ("source-runId-negative", lambda m: m["source"].__setitem__("runId", -1), "source.runId"),
+            ("source-runAttempt-zero", lambda m: m["source"].__setitem__("runAttempt", 0), "source.runAttempt"),
             ("source-commit-empty", lambda m: m["source"].__setitem__("commit", " "), "source.commit"),
+            ("source-commit-short", lambda m: m["source"].__setitem__("commit", "abc123"), "7-40"),
+            (
+                "source-commit-uppercase",
+                lambda m: m["source"].__setitem__("commit", "0123456789ABCDEF0123456789ABCDEF01234567"),
+                "source.commit",
+            ),
+            ("source-commit-nonhex", lambda m: m["source"].__setitem__("commit", "zzzzzzz"), "source.commit"),
+            (
+                "source-commit-too-long",
+                lambda m: m["source"].__setitem__("commit", "0123456789abcdef0123456789abcdef01234567a"),
+                "source.commit",
+            ),
             ("source-workflow-empty", lambda m: m["source"].__setitem__("workflow", ""), "source.workflow"),
             ("builtAt-invalid", lambda m: m.__setitem__("builtAt", "yesterday"), "builtAt"),
             ("generatedAt-missing", lambda m: m.pop("generatedAt"), "generatedAt"),
@@ -1419,7 +1568,15 @@ class VerifyFailureTests(ReleaseFixture):
             ("sig-notarized-true", lambda m: m["signature"].__setitem__("notarized", True), "signature.notarized must be false"),
             ("sig-status-signed", lambda m: m["signature"].__setitem__("status", "signed-notarized"), "--allow-unsigned only accepts"),
             ("sig-unknown-status", lambda m: m["signature"].__setitem__("status", "maybe-signed"), "signature.status"),
-            ("blockers-empty", lambda m: m.__setitem__("releaseBlockers", []), "releaseBlockers must include"),
+            ("blockers-empty", lambda m: m.__setitem__("releaseBlockers", []), "releaseBlockers must be"),
+            (
+                "blockers-extra",
+                lambda m: m.__setitem__(
+                    "releaseBlockers",
+                    ["signing-notarization-pending", "human-approval-pending", "extra-blocker"],
+                ),
+                "releaseBlockers must be",
+            ),
             ("blockers-not-list", lambda m: m.__setitem__("releaseBlockers", "nope"), "releaseBlockers"),
             (
                 "approval-approved-no-approver",
@@ -1427,9 +1584,41 @@ class VerifyFailureTests(ReleaseFixture):
                 "approver is empty",
             ),
             (
+                "approval-approved-no-approvedAt",
+                lambda m: (
+                    m["approval"].__setitem__("status", "approved"),
+                    m["approval"].__setitem__("approver", "Release Manager"),
+                    m["approval"].__setitem__("approvedAt", None),
+                ),
+                "approvedAt is missing or empty",
+            ),
+            (
+                "approval-approved-bad-approvedAt",
+                lambda m: (
+                    m["approval"].__setitem__("status", "approved"),
+                    m["approval"].__setitem__("approver", "Release Manager"),
+                    m["approval"].__setitem__("approvedAt", "yesterday"),
+                ),
+                "not a valid ISO-8601 timestamp",
+            ),
+            (
+                "approval-approved-valid-on-unsigned",
+                lambda m: (
+                    m["approval"].__setitem__("status", "approved"),
+                    m["approval"].__setitem__("approver", "Release Manager"),
+                    m["approval"].__setitem__("approvedAt", "2026-12-24T00:00:00Z"),
+                ),
+                "only valid for signed-notarized",
+            ),
+            (
                 "approval-pending-with-approver",
                 lambda m: m["approval"].__setitem__("approver", "Someone"),
                 "approver is set",
+            ),
+            (
+                "approval-pending-with-approvedAt",
+                lambda m: m["approval"].__setitem__("approvedAt", "2026-12-24T00:00:00Z"),
+                "approvedAt is set",
             ),
             (
                 "approval-unknown-status",
@@ -1620,12 +1809,14 @@ class VerifyFailureTests(ReleaseFixture):
 
     # ---- signature modes -------------------------------------------------
     def test_strict_mode_rejects_unsigned_candidate(self) -> None:
+        self.assertIs(self.load_metadata()["candidate"], True)
         proc = self.assert_verify_fails(
             allow_unsigned=False,
             expect=[
                 "正式发布需要签名/公证",
                 "--allow-unsigned",
                 "approval.status == 'approved'",
+                "candidate == false",
             ],
         )
         self.assertIn("strict release mode", proc.stdout)
@@ -1642,6 +1833,7 @@ class VerifyFailureTests(ReleaseFixture):
         self.assertIs(metadata["signature"]["notarized"], True)
         self.assertIs(metadata["signature"]["publishReady"], True)
         self.assertIs(metadata["publishReady"], True)
+        self.assertIs(metadata["candidate"], False)
         self.assertEqual(metadata["approval"]["status"], "pending")
         self.assertEqual(metadata["releaseBlockers"], ["human-approval-pending"])
         self.assert_verify_fails(
@@ -1652,7 +1844,7 @@ class VerifyFailureTests(ReleaseFixture):
         self.assert_verify_fails(
             release_dir=out,
             allow_unsigned=True,
-            expect=["--allow-unsigned only accepts"],
+            expect=["--allow-unsigned only accepts", "candidate == true"],
         )
 
     def test_allow_unsigned_rejects_signed_bundle(self) -> None:
@@ -1667,7 +1859,10 @@ class VerifyFailureTests(ReleaseFixture):
         self.assert_verify_fails(
             release_dir=out,
             allow_unsigned=True,
-            expect=["--allow-unsigned only accepts signature.status 'unsigned-candidate'"],
+            expect=[
+                "--allow-unsigned only accepts signature.status 'unsigned-candidate'",
+                "candidate == true",
+            ],
         )
 
     def test_strict_mode_rejects_signed_with_signature_blocker(self) -> None:
@@ -1687,8 +1882,241 @@ class VerifyFailureTests(ReleaseFixture):
         self.assert_verify_fails(
             release_dir=out,
             allow_unsigned=False,
-            expect=["signing/notarization blockers", "releaseBlockers 为空"],
+            expect=["releaseBlockers must be []", "releaseBlockers 为空"],
         )
+
+    def test_signed_notarized_with_candidate_true_fails(self) -> None:
+        out = self.tmp / "signed-approved-candidate-true"
+        self.generate_ok(
+            output_dir=out,
+            signature_status="signed-notarized",
+            approval_status="approved",
+            approver="Release Manager",
+            approved_at="2026-12-24T00:00:00Z",
+        )
+
+        def force_candidate_true(metadata):
+            metadata["candidate"] = True
+
+        self.mutate_metadata(force_candidate_true, out)
+        self.assert_verify_fails(
+            release_dir=out,
+            allow_unsigned=False,
+            expect=[
+                "candidate must be false for signature.status 'signed-notarized'",
+                "正式发布要求 candidate == false",
+            ],
+        )
+        self.assert_verify_fails(
+            release_dir=out,
+            allow_unsigned=True,
+            expect=["--allow-unsigned only accepts", "candidate"],
+        )
+
+    def test_allow_unsigned_rejects_candidate_false(self) -> None:
+        self.mutate_metadata(lambda metadata: metadata.__setitem__("candidate", False))
+        self.assert_verify_fails(
+            allow_unsigned=True,
+            expect=[
+                "candidate must be true for signature.status 'unsigned-candidate'",
+                "--allow-unsigned requires candidate == true",
+            ],
+        )
+
+    def test_approved_without_valid_approved_at_fails(self) -> None:
+        out = self.tmp / "signed-approved-bad-at"
+        self.generate_ok(
+            output_dir=out,
+            signature_status="signed-notarized",
+            approval_status="approved",
+            approver="Release Manager",
+            approved_at="2026-12-24T00:00:00Z",
+        )
+        base = (out / "release-metadata.json").read_text(encoding="utf-8")
+        try:
+            for label, bad_value in (
+                ("null", None),
+                ("empty", ""),
+                ("whitespace", "   "),
+                ("not-iso", "yesterday"),
+                ("out-of-range", "2026-13-40T99:99:99Z"),
+            ):
+                with self.subTest(case=label):
+                    metadata = json.loads(base)
+                    metadata["approval"]["approvedAt"] = bad_value
+                    self.save_metadata(metadata, out)
+                    self.assert_verify_fails(
+                        release_dir=out,
+                        allow_unsigned=False,
+                        expect=[
+                            "approvedAt is missing or empty" if label in ("null", "empty", "whitespace") else "not a valid ISO-8601 timestamp",
+                            "正式发布需要非空且合法的 approval.approvedAt",
+                        ],
+                    )
+        finally:
+            (out / "release-metadata.json").write_text(base, encoding="utf-8")
+        self.verify_ok(release_dir=out, allow_unsigned=False)
+
+    def test_approved_without_approver_fails(self) -> None:
+        out = self.tmp / "signed-approved-bad-approver"
+        self.generate_ok(
+            output_dir=out,
+            signature_status="signed-notarized",
+            approval_status="approved",
+            approver="Release Manager",
+            approved_at="2026-12-24T00:00:00Z",
+        )
+        base = (out / "release-metadata.json").read_text(encoding="utf-8")
+        try:
+            for bad_approver in (None, "", "   "):
+                with self.subTest(approver=bad_approver):
+                    metadata = json.loads(base)
+                    metadata["approval"]["approver"] = bad_approver
+                    self.save_metadata(metadata, out)
+                    self.assert_verify_fails(
+                        release_dir=out,
+                        allow_unsigned=False,
+                        expect=[
+                            "approver is empty",
+                            "正式发布需要非空的 approval.approver",
+                        ],
+                    )
+        finally:
+            (out / "release-metadata.json").write_text(base, encoding="utf-8")
+
+    def test_unsigned_with_approved_metadata_fails(self) -> None:
+        def approve_unsigned(metadata):
+            metadata["approval"] = {
+                "status": "approved",
+                "approver": "Release Manager",
+                "approvedAt": "2026-12-24T00:00:00Z",
+            }
+
+        self.mutate_metadata(approve_unsigned)
+        self.assert_verify_fails(
+            allow_unsigned=True,
+            expect="only valid for signed-notarized releases",
+        )
+        self.assert_verify_fails(
+            allow_unsigned=False,
+            expect=["only valid for signed-notarized releases", "正式发布需要签名/公证"],
+        )
+
+    # ---- CI environment bindings (--expected-*) ---------------------------
+    def test_expected_ci_bindings_match_passes(self) -> None:
+        proc = self.verify_ok(
+            expected_commit=COMMIT,
+            expected_run_id=12345,
+            expected_run_attempt=1,
+        )
+        self.assertIn("expected commit", proc.stdout)
+        self.assertIn("expected run-id", proc.stdout)
+        self.assertIn("expected run-attempt", proc.stdout)
+
+    def test_expected_ci_bindings_mismatch_fails(self) -> None:
+        self.assert_verify_fails(
+            expected_commit="f" * 40,
+            expect=["expected commit mismatch", COMMIT],
+        )
+        self.assert_verify_fails(
+            expected_run_id=999,
+            expect=["expected run-id mismatch", "12345"],
+        )
+        self.assert_verify_fails(
+            expected_run_attempt=2,
+            expect=["expected run-attempt mismatch"],
+        )
+        proc = self.assert_verify_fails(
+            expected_commit="f" * 40,
+            expected_run_id=999,
+            expected_run_attempt=9,
+            expect=[
+                "expected commit mismatch",
+                "expected run-id mismatch",
+                "expected run-attempt mismatch",
+            ],
+        )
+        self.assertIn("RESULT: FAIL", proc.stdout)
+
+    def test_expected_arguments_are_validated_as_arguments(self) -> None:
+        base = ["--release-dir", str(self.output_dir), "--repo-root", str(self.repo_root)]
+        cases = [
+            (["--expected-commit", "xyz"], "expected-commit"),
+            (["--expected-commit", "abc123"], "expected-commit"),
+            (["--expected-commit", "ABCDEF0"], "expected-commit"),
+            (["--expected-run-id", "0"], "expected-run-id"),
+            (["--expected-run-id", "abc"], "expected-run-id"),
+            (["--expected-run-attempt", "0"], "expected-run-attempt"),
+        ]
+        for extra, expected in cases:
+            with self.subTest(extra=extra):
+                proc = run_script(VERIFY, base + extra)
+                self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+                self.assertIn(expected, proc.stderr)
+
+    # ---- cross-file bindings ---------------------------------------------
+    def test_cross_file_binding_mismatches_fail(self) -> None:
+        report_no_version = json.loads(make_report_bytes())
+        report_no_version.pop("version")
+        report_no_commit = json.loads(make_report_bytes())
+        report_no_commit.pop("commit")
+        cases = [
+            (
+                "sbom",
+                make_sbom_bytes(component_version="9.9.9"),
+                ["content check failed", "SBOM metadata.component.version", "9.9.9"],
+            ),
+            (
+                "test-report",
+                make_report_bytes(version="9.9.9"),
+                ["content check failed", "test report version", "9.9.9"],
+            ),
+            (
+                "test-report",
+                make_report_bytes(commit="deadbeef" * 5),
+                ["content check failed", "test report commit", "does not match"],
+            ),
+            (
+                "test-report",
+                make_report_bytes(commit="unknown"),
+                ["content check failed", "does not identify the source commit"],
+            ),
+            (
+                "test-report",
+                json.dumps(report_no_version).encode("utf-8"),
+                ["content check failed", "test report 'version' must be a non-empty string"],
+            ),
+            (
+                "test-report",
+                json.dumps(report_no_commit).encode("utf-8"),
+                ["content check failed", "test report 'commit' must be a non-empty string"],
+            ),
+            (
+                "license-audit",
+                make_audit_bytes(version="9.9.9"),
+                ["content check failed", "license audit version", "9.9.9"],
+            ),
+        ]
+        for role, data, expected in cases:
+            with self.subTest(role=role, expected=expected[1]):
+                self.rewrite_supporting(role, data)
+                self.assert_verify_fails(expect=expected)
+
+    def test_sbom_missing_component_fails_and_audit_version_is_optional(self) -> None:
+        sbom = json.loads(make_sbom_bytes())
+        del sbom["metadata"]["component"]
+        self.rewrite_supporting("sbom", json.dumps(sbom).encode("utf-8"))
+        self.assert_verify_fails(
+            expect=["content check failed", "'metadata.component' must be an object"]
+        )
+        # Restore a valid SBOM; an audit without a version field is tolerated
+        # (A's audit includes version, which is enforced when present).
+        self.rewrite_supporting("sbom", make_sbom_bytes())
+        self.rewrite_supporting("license-audit", make_audit_bytes(omit_version=True))
+        self.verify_ok()
+        # When the version field is present it must match the release version.
+        self.rewrite_supporting("license-audit", make_audit_bytes(version="0.2.0"))
+        self.assert_verify_fails(expect=["license audit version", "does not match"])
 
     # ---- CLI argument errors --------------------------------------------
     def test_missing_release_dir_argument_exits_two(self) -> None:

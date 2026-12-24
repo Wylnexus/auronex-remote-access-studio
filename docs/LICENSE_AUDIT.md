@@ -40,8 +40,8 @@
 ### 2.1 数据来源
 
 - **Rust / crates.io**
-  - 优先读取本机 cargo registry 已解包的 `~/.cargo/registry/src/*/<name>-<version>/Cargo.toml`（`license`、`repository`、`homepage`）与许可证文件；当前 405 个外部包命中本地 registry。
-  - 其余 **107** 个本地缺失包（多为 Linux/Windows-only 平台依赖）通过 `https://crates.io/api/v1/crates/<name>/<version>` 获取元数据（带 User-Agent），并下载 `https://static.crates.io/crates/<name>/<name>-<version>.crate` 提取 `LICENSE*`/`LICENCE*`/`COPYING*`/`NOTICE*`/`COPYRIGHT*`（含非测试/示例目录的嵌套许可证文件）。
+  - 优先读取本机 cargo registry 已解包的 `~/.cargo/registry/src/*/<name>-<version>/Cargo.toml`（`license`、`repository`、`homepage`）与许可证文件；当前 **429** 个外部包命中本地 registry（其中 405 个取得上游许可文本，24 个上游发布包未随附 LICENSE 文件，见 §8）。
+  - 其余 **107** 个本地缺失包（多为 Linux/Windows-only 平台依赖）通过 `https://crates.io/api/v1/crates/<name>/<version>` 获取元数据（带 User-Agent），并下载 `https://static.crates.io/crates/<name>/<name>-<version>.crate` 提取 `LICENSE*`/`LICENCE*`/`COPYING*`/`NOTICE*`/`COPYRIGHT*`（含非测试/示例目录的嵌套许可证文件）；其中 89 个取得许可文本，18 个上游 tarball 未附 LICENSE 文件（见 §8）。
   - 校验和取自 `Cargo.lock` 的 `checksum`（SHA-256 hex），写入 SBOM 的 `hashes`；缓存中与锁文件逐包核对。
 - **npm / pnpm-lock**
   - 优先读取 `node_modules/.pnpm` 已安装的 47 个唯一包（`package.json` 的 `license`/`repository` 与包根目录许可证文件）。
@@ -186,7 +186,7 @@
 | 维度 | v1（2026-12-21） | v2（2026-12-24） |
 | --- | --- | --- |
 | 审计对象 | `Cargo.lock` 527 包（外部 526） | `Cargo.lock` 537 包（外部 536，+10）+ `pnpm-lock.yaml` 101 包；合计外部 637 |
-| 数据来源 | crates.io API 逐包查询 license（526/527 成功；应用自身除外） | 本地 cargo registry 405 + crates.io API/static.crates.io 107；npm 本地 node_modules 47 + registry/tarball 54；全部 536+101 取得元数据 |
+| 数据来源 | crates.io API 逐包查询 license（526/527 成功；应用自身除外） | 本地 cargo registry 429（405 有许可文本 + 24 上游无 LICENSE 文件）+ crates.io API/static.crates.io 107（89 有文本 + 18 上游 tarball 无 LICENSE 文件）；npm 本地 node_modules 47 + registry/tarball 54；全部 536+101 取得元数据 |
 | 阻断项 | 0 | 0（无强 copyleft 必选、无未知/缺失） |
 | 复核项 | 13（AND / WITH / 可选 LGPL；旧规则仅列这些） | **55**：旧 13 项全部保留；按明确规则新增：≥3 个 OR 分支 24 项（如 `Zlib OR Apache-2.0 OR MIT`、`BSD-3-Clause OR MIT OR Apache-2.0`、`0BSD OR MIT OR Apache-2.0` 等，含新出现的 `fiat-crypto` 的 `MIT OR Apache-2.0 OR BSD-1-Clause`）+ MPL-2.0 5 项（Rust：`cssparser`、`cssparser-macros`、`dtoa-short`、`option-ext`、`selectors`）+ npm MPL-2.0 13 项（`lightningcss` 系列）。复核项均不阻断，逐条给出消费侧建议。 |
 | npm | 未审计 | 101 包：MIT 50、Apache-2.0 23、Apache-2.0 OR MIT 13、MPL-2.0 13、BSD-3-Clause 1、ISC 1；0 阻断；13 个 MPL-2.0 复核（均为 build scope，不随应用分发） |

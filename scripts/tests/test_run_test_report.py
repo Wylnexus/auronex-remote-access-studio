@@ -770,6 +770,118 @@ class FailedCasesExtractionTests(unittest.TestCase):
         self.assertEqual(parsed["failed"], 201)
 
 
+class LockedCargoAndCiFieldTests(unittest.TestCase):
+    PLATFORM = {"system": "Linux", "release": "6.8.0", "machine": "x86_64"}
+    FIXED_TIME = "2026-12-24T00:00:00Z"
+
+    def test_cargo_command_uses_locked(self) -> None:
+        self.assertIn("--locked", rtr.CARGO_TEST_COMMAND)
+        specs = rtr.build_suite_specs(["/tmp/dshbin/pnpm"])
+        self.assertEqual(
+            [spec[0] for spec in specs],
+            ["rust-unit", "frontend-unit", "scripts-unit"],
+        )
+        self.assertEqual(
+            specs[0][1],
+            ["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "--locked"],
+        )
+        self.assertIn("--locked", specs[0][1])
+        self.assertEqual(specs[0][2], 1800)
+        self.assertEqual(specs[1][1], ["/tmp/dshbin/pnpm", "test"])
+        self.assertEqual(specs[1][2], 600)
+        self.assertEqual(specs[2][1][0], sys.executable)
+        self.assertIn("unittest", specs[2][1])
+        self.assertIn("scripts/tests", specs[2][1])
+        self.assertEqual(specs[2][2], 600)
+        self.assertIs(specs[0][3], rtr.parse_cargo_test_output)
+        self.assertIs(specs[1][3], rtr.parse_vitest_output)
+        self.assertIs(specs[2][3], rtr.parse_unittest_output)
+
+    def test_suite_specs_do_not_share_mutable_command_lists(self) -> None:
+        specs = rtr.build_suite_specs(["pnpm"])
+        specs[0][1].append("--offline")
+        self.assertNotIn("--offline", rtr.CARGO_TEST_COMMAND)
+
+    def test_resolve_ci_info_full(self) -> None:
+        env = {
+            "GITHUB_RUN_ID": "51488136584",
+            "GITHUB_RUN_ATTEMPT": "3",
+            "GITHUB_WORKFLOW": "CI",
+        }
+        self.assertEqual(
+            rtr.resolve_ci_info(env),
+            {"runId": 51488136584, "runAttempt": 3, "workflow": "CI"},
+        )
+
+    def test_resolve_ci_info_none_when_absent_or_invalid(self) -> None:
+        self.assertIsNone(rtr.resolve_ci_info({}))
+        self.assertIsNone(
+            rtr.resolve_ci_info(
+                {"GITHUB_RUN_ID": "", "GITHUB_RUN_ATTEMPT": "abc", "GITHUB_WORKFLOW": "   "}
+            )
+        )
+        self.assertEqual(
+            rtr.resolve_ci_info(
+                {"GITHUB_RUN_ID": "0", "GITHUB_RUN_ATTEMPT": "-1", "GITHUB_WORKFLOW": "Release"}
+            ),
+            {"workflow": "Release"},
+        )
+        self.assertEqual(
+            rtr.resolve_ci_info({"GITHUB_RUN_ID": "42", "GITHUB_WORKFLOW": ""}),
+            {"runId": 42},
+        )
+
+    def test_build_report_includes_ci_only_when_provided(self) -> None:
+        suites = [_suite("rust-unit")]
+        github_env = {
+            "GITHUB_RUN_ID": "999",
+            "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_WORKFLOW": "CI",
+        }
+        with mock.patch.dict(os.environ, github_env, clear=False):
+            # build_report stays pure: env alone does not add "ci".
+            plain = rtr.build_report(
+                "0.1.0",
+                "abc",
+                suites,
+                generated_at=self.FIXED_TIME,
+                platform_info=self.PLATFORM,
+            )
+            self.assertNotIn("ci", plain)
+            with_ci = rtr.build_report(
+                "0.1.0",
+                "abc",
+                suites,
+                generated_at=self.FIXED_TIME,
+                platform_info=self.PLATFORM,
+                ci_info=rtr.resolve_ci_info(),
+            )
+            self.assertEqual(
+                with_ci["ci"], {"runId": 999, "runAttempt": 2, "workflow": "CI"}
+            )
+            document = json.loads(json.dumps(with_ci))
+            self.assertEqual(document["ci"]["runId"], 999)
+            self.assertEqual(document["ci"]["runAttempt"], 2)
+            self.assertEqual(document["ci"]["workflow"], "CI")
+            self.assertNotIn(
+                "ci",
+                rtr.build_report(
+                    "0.1.0",
+                    "abc",
+                    suites,
+                    generated_at=self.FIXED_TIME,
+                    platform_info=self.PLATFORM,
+                    ci_info={},
+                ),
+            )
+
+    def test_ci_info_is_copied_not_aliased(self) -> None:
+        info = {"runId": 1, "runAttempt": 1, "workflow": "CI"}
+        report = rtr.build_report("0.1.0", "abc", [_suite("rust-unit")], ci_info=info)
+        report["ci"]["runId"] = 99
+        self.assertEqual(info["runId"], 1)
+
+
 class FailedCasesReportTests(unittest.TestCase):
     PLATFORM = {"system": "Linux", "release": "6.8.0", "machine": "x86_64"}
     FIXED_TIME = "2026-12-24T00:00:00Z"

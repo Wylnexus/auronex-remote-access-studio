@@ -251,6 +251,7 @@ export class HelpPage {
           <div class="help-backup-actions">
             <button id="help-third-party-notices" type="button" class="button button-secondary">查看第三方通知</button>
           </div>
+          <p id="help-notices-status" class="help-status" role="status" aria-live="polite"></p>
           <p id="help-offline-about" class="help-note"></p>
         </section>
 
@@ -867,7 +868,10 @@ export class HelpPage {
       });
     } catch (value) {
       if (this.disposed) return;
-      this.setBackupStatus(`无法读取第三方通知：${describeAppError(value, "请稍后重试")}`);
+      const status = this.root.querySelector<HTMLElement>("#help-notices-status");
+      if (status) {
+        status.textContent = `无法读取第三方通知：${describeAppError(value, "请稍后重试")}`;
+      }
     } finally {
       if (!this.disposed && button) button.disabled = false;
     }

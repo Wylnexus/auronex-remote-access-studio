@@ -38,11 +38,11 @@
 | `Auronex Remote Access Studio-0.1.0-1.x86_64.rpm` | RPM | Linux x86_64 | **8,028,712** | `c40dbe272d03f77f8094172beafdecbb71650a1afd7b55542f7ad6ef0f8c8213` | pass | unsigned-candidate |
 
 - 5 个产物合计 35,881,617 bytes；全部 ≤ 50,000,000 bytes（最大 RPM 8,028,712，占限额 16.1%）；`release-metadata.json` `sizeGate=pass`。
-- 支撑文件（`release-metadata.json` 与 `SHA256SUMS` 记录哈希）：`sbom.cdx.json`（703,422 / `cb004d27…`）、`license-audit.json`（32,832 / `992bf6c3…`）、`THIRD-PARTY-NOTICES.md`（1,233,708 / `c2addc94…`）、`release-notes.md`（7,209 / `01a65507…`）、`test-report.json`（1,313 / `1ef294d0…`）。完整哈希见 `release/0.1.0/candidate/SHA256SUMS`。
+- 支撑文件（`release-metadata.json` 与 `SHA256SUMS` 记录哈希）：`sbom.cdx.json`（703,422 / `cb004d27…`）、`license-audit.json`（32,832 / `992bf6c3…`）、`THIRD-PARTY-NOTICES.md`（1,233,708 / `c2addc94…`）、`release-notes.md`（7,209 / `01a65507…`）、`test-report.json`（1,313 / `1ef294d0…`）。完整哈希见 `release/0.1.0/candidate/SHA256SUMS`。仓库内 `release/0.1.0/{sbom.cdx.json,license-audit.json}` 已同步为与候选包内文件**逐字节一致**的副本（`cb004d27…`/`992bf6c3…`）；`THIRD-PARTY-NOTICES.md` 与 `docs/RELEASE_NOTES_0.1.0.md` 亦与候选支撑文件同哈希。
 
 本机对下载候选包（CI artifact `release-candidate-0.1.0`，35,728,186 bytes zip，解压 12 个文件）的独立复验：
-- `python3 scripts/verify_release.py --release-dir /tmp/auronex-candidate --allow-unsigned` → **exit 0，PASS（18 checks）**；
-- `python3 scripts/verify_release.py --release-dir /tmp/auronex-candidate`（严格模式）→ **exit 1，3 项 FAIL**（`signature.status` 非 signed-notarized、`approval.status` 非 approved、`releaseBlockers` 非空），符合候选预期；
+- C1 时期原始脚本：`python3 scripts/verify_release.py --release-dir /tmp/auronex-candidate --allow-unsigned` → **exit 0，PASS（18 checks）**；严格模式（无 `--allow-unsigned`）→ **exit 1，3 项 FAIL**（`signature.status` 非 signed-notarized、`approval.status` 非 approved、`releaseBlockers` 非空），符合候选预期；
+- 复验加固后的脚本（C3，含跨文件绑定与 CI `--expected-*`）：`--allow-unsigned --expected-commit 642eac2c731c993a31fee91b98b5a73f32bde586 --expected-run-id 51488136584 --expected-run-attempt 3` → **exit 0，PASS（21 checks）**；严格模式 → **exit 1，4 项 FAIL**（增加 `candidate == false` 要求），符合候选预期；
 - `release-metadata.json`：version 0.1.0、candidate true、`source.commit=642eac2…`、`runId=51488136584`、`runAttempt=3`、`sizeGate=pass`、`testReportAllPassed=true`、`licenseAuditBlocked=0`、`publishReady=false`、`releaseBlockers=["signing-notarization-pending","human-approval-pending"]`。
 
 ### 2.1 macOS aarch64 DMG 挂载与启动冒烟（本机 arm64 macOS 实机）
@@ -66,8 +66,16 @@
 2. **应用自身许可证与版权声明（Q-18）**：仓库无根 `LICENSE`；关于页/通知如实标注"待确认"；需确认许可证文本、版权归属/年份并补 `LICENSE`、`Cargo.toml`/`package.json` license 字段。
 3. **三平台安装包级验收与人工批准**：见 `docs/RELEASE_CHECKLIST.md`（均未执行/未批准）。
 4. **法律/格式确认**：Q-05 许可证政策与 55 项复核的消费侧选择；Q-15 SBOM 格式/归档位置确认。
+5. **上一稳定版/回退说明**：本次为 0.1.0 首次发布，无上一稳定版；回退说明与保留策略属阶段 11（`docs/RELEASE_NOTES_0.1.0.md` 发布前需补一句"首次发布无上一稳定版"；候选归档副本保持冻结，不再改动以维持哈希一致）。
 
 ## 5. 结论
 
 - **候选发布 0.1.0**：自动门禁（构建、包体、SBOM、许可证审计、第三方通知、测试报告、哈希/元数据、候选校验）已具备，可作为内部候选验收对象。
 - **正式发布**：**不具备条件**。上述阻断项全部关闭前不得发布或宣称稳定版。
+
+## 6. 独立复验与候选后加固（C3）
+
+- 独立 verifier 对 `642eac2`/`67c116c` 的复验结论为 **PASS-WITH-ISSUES（无高危）**：独立复算 artifact zip SHA-256 与 GitHub digest 一致、`SHA256SUMS` 10/10、归档三文件与 artifact 逐字节一致、5 包大小/SHA-256 与文档一致、候选包无 `/Users/` 与秘密、DMG 挂载/隔离 HOME 启动/退出由其本机复现、HEAD `67c116c` 的 CI run 51497742951 全绿；不阻断阶段 10 候选。
+- 复验发现的中危项均为**正式发布门禁层面**：(1) 严格模式是字段/一致性门禁而非密码学签名验证，`release-metadata.json` 未纳入 `SHA256SUMS`，手改 metadata 可绕过字段门禁；(2) 跨文件版本/commit/run 绑定不足、`approvedAt` 非必填、`candidate` 恒 true。低危项含 CI cargo 未 `--locked`、`LICENSE_AUDIT` 口径、仓库 SBOM/审计与候选时间戳差异、关于页错误提示位置等。
+- 已整改（提交 C3，详见 `docs/BUILD_BASELINE.md` §9.5）：`verify_release.py`/`generate_release_metadata.py`/`release_common.py` 增加 commit/run 格式校验、`candidate` 语义（unsigned→true、signed→false）、unsigned+approved 拒绝、`approved` 必须非空 approver + 合法非空 `approvedAt`、跨文件 version/commit 绑定、`--expected-commit/--expected-run-id/--expected-run-attempt` CI 绑定、`releaseBlockers` 精确匹配；`run_test_report.py` 使用 `cargo test --locked` 并可选记录 CI 元数据；CI static clippy 增加 `--locked`、release-candidate 传入 expected 参数；关于页通知错误状态移入 `#help-notices-status`；仓库 SBOM/审计副本与候选一致；文档明确**严格模式仅为字段门禁**，正式发布前必须真实签名/公证、阶段 11 增加真实签名校验并对 metadata/审批做受控绑定（ADR-010）。
+- **候选记录保持不变**（C1=`642eac2`，run 51488136584，§2 哈希冻结）；C3 是候选后的校验/CI/文档加固（含一处关于页错误提示位置修正，前端 JS 字节变化不影响候选归档）。正式发布（阶段 11）必须从最终签名提交重新构建、签名/公证、重算哈希并重新复验，不得直接沿用本候选包作为正式发布物。

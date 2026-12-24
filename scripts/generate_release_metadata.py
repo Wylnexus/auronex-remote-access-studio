@@ -15,6 +15,8 @@ Usage:
 What it does (contract section 3.1):
 - Verifies package.json == src-tauri/Cargo.toml == src-tauri/tauri.conf.json ==
   --version (exit 1 on mismatch).
+- Validates --commit as 7-40 lowercase hexadecimal characters and --run-id /
+  --run-attempt as positive integers (argument errors exit 2).
 - Recursively scans --artifacts-dir for the five expected release artifacts
   (macOS aarch64 DMG, macOS x86_64 DMG, Windows x86_64 MSI, Linux x86_64 DEB,
   Linux x86_64 RPM); duplicate/missing/unknown entries fail with exit 1.
@@ -27,6 +29,9 @@ What it does (contract section 3.1):
 - Validates supporting content: CycloneDX 1.5 SBOM with components, license
   audit blocked == 0, test report allPassed == true and failed == 0, notices
   non-trivial UTF-8 text (> 1000 bytes), release notes non-empty.
+- Cross-file bindings: SBOM ``metadata.component.version`` and license audit
+  ``version`` (when present) must equal --version; test report ``version`` must
+  equal --version and test report ``commit`` must equal --commit.
 - Writes release-metadata.json (schemaVersion 1) and SHA256SUMS covering every
   file in --output-dir except release-metadata.json and SHA256SUMS itself
   (sorted by file name, ``<sha256>  <fileName>`` per line).
@@ -39,6 +44,17 @@ release-metadata.json, then exit 1.
 Note: release-metadata.json is intentionally not listed in SHA256SUMS (that
 would be circular); verify_release.py validates its schema and the hashes of
 every file it references.
+
+Signature / approval state machine (releaseBlockers are fixed):
+- ``unsigned-candidate``: ``candidate=true``, ``publishReady=false``,
+  approval must be ``pending`` (approver/approvedAt null),
+  ``releaseBlockers=[signing-notarization-pending, human-approval-pending]``.
+- ``signed-notarized`` + approval ``pending``: ``candidate=false``,
+  ``publishReady=true``, ``releaseBlockers=[human-approval-pending]``.
+- ``signed-notarized`` + approval ``approved``: ``candidate=false``,
+  ``publishReady=true``, non-empty ``--approver`` and ``--approved-at``,
+  ``releaseBlockers=[]``.
+``--approval-status approved`` is rejected (exit 2) with unsigned-candidate.
 """
 
 from __future__ import annotations
@@ -64,7 +80,9 @@ from release_common import (  # noqa: E402
     METADATA_FILE_NAME,
     PRODUCT,
     SCHEMA_VERSION,
+    SIGNATURE_SIGNED,
     SIGNATURE_STATUSES,
+    SIGNATURE_UNSIGNED,
     SUPPORTING_ROLE_FILES,
     SUPPORTING_ROLES,
     UNIT_MULTIPLIERS,
@@ -78,6 +96,7 @@ from release_common import (  # noqa: E402
     clean_number,
     default_repo_root,
     dump_json,
+    license_audit_binding_errors,
     license_audit_gate_errors,
     limit_bytes,
     normalize_iso8601,
@@ -86,9 +105,12 @@ from release_common import (  # noqa: E402
     parse_license_audit,
     parse_sbom,
     parse_test_report,
+    sbom_binding_errors,
     sha256_file,
     source_date_epoch_iso,
+    test_report_binding_errors,
     test_report_gate_errors,
+    validate_commit_sha,
     validate_notices_bytes,
     validate_release_notes_bytes,
 )
@@ -112,16 +134,6 @@ def _positive_float(value: str) -> float:
     return parsed
 
 
-def _non_negative_int(value: str) -> int:
-    try:
-        parsed = int(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"not an integer: {value!r}") from exc
-    if parsed < 0:
-        raise argparse.ArgumentTypeError("must be >= 0")
-    return parsed
-
-
 def _positive_int(value: str) -> int:
     try:
         parsed = int(value)
@@ -140,9 +152,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--artifacts-dir", required=True, help="directory containing the 5 build artifacts (searched recursively)")
     parser.add_argument("--output-dir", required=True, help="directory to populate (must be absent or empty)")
     parser.add_argument("--version", default=DEFAULT_VERSION, help=f"release version (default: {DEFAULT_VERSION})")
-    parser.add_argument("--commit", required=True, help="source commit SHA the artifacts were built from")
-    parser.add_argument("--run-id", type=_non_negative_int, required=True, help="CI run id")
-    parser.add_argument("--run-attempt", type=_positive_int, default=1, help="CI run attempt (default: 1)")
+    parser.add_argument(
+        "--commit",
+        required=True,
+        help="source commit SHA the artifacts were built from (7-40 lowercase hex characters)",
+    )
+    parser.add_argument("--run-id", type=_positive_int, required=True, help="positive CI run id")
+    parser.add_argument(
+        "--run-attempt", type=_positive_int, default=1, help="positive CI run attempt (default: 1)"
+    )
     parser.add_argument("--ref", default="unknown", help="source git ref (default: unknown)")
     parser.add_argument("--event", default="manual", help="triggering event (default: manual)")
     parser.add_argument("--built-at", default=None, help="artifact build timestamp (ISO-8601; default: SOURCE_DATE_EPOCH or now)")
@@ -280,8 +298,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     commit = (args.commit or "").strip()
-    if not commit:
-        print("ERROR: --commit must not be empty", file=sys.stderr)
+    commit_error = validate_commit_sha(commit)
+    if commit_error:
+        print(f"ERROR: --commit {commit_error}", file=sys.stderr)
         return 2
     ref = (args.ref or "").strip()
     if not ref:
@@ -309,6 +328,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     approver: Optional[str] = None
     approved_at: Optional[str] = None
     if args.approval_status == "approved":
+        if args.signature_status != SIGNATURE_SIGNED:
+            print(
+                "ERROR: --approval-status approved requires --signature-status signed-notarized; "
+                "unsigned-candidate must remain approval pending",
+                file=sys.stderr,
+            )
+            return 2
         approver = (args.approver or "").strip()
         if not approver:
             print("ERROR: --approval-status approved requires a non-empty --approver", file=sys.stderr)
@@ -380,18 +406,30 @@ def main(argv: Optional[List[str]] = None) -> int:
     structural_errors: List[str] = []
     gate_failures: List[Tuple[str, str]] = []  # (label, message)
 
-    _sbom_obj, sbom_errors = parse_sbom(supporting_data["sbom"])
+    sbom_obj, sbom_errors = parse_sbom(supporting_data["sbom"])
     structural_errors.extend(f"sbom: {error}" for error in sbom_errors)
+    if not sbom_errors:
+        structural_errors.extend(
+            f"sbom: {error}" for error in sbom_binding_errors(sbom_obj, args.version)
+        )
 
     audit_obj, blocked, audit_errors = parse_license_audit(supporting_data["license-audit"])
     structural_errors.extend(f"license-audit: {error}" for error in audit_errors)
     if not audit_errors:
         for error in license_audit_gate_errors(audit_obj, blocked):
             gate_failures.append(("license-audit", error))
+        structural_errors.extend(
+            f"license-audit: {error}"
+            for error in license_audit_binding_errors(audit_obj, args.version)
+        )
 
     report_obj, all_passed, report_errors = parse_test_report(supporting_data["test-report"])
     structural_errors.extend(f"test-report: {error}" for error in report_errors)
     if not report_errors:
+        structural_errors.extend(
+            f"test-report: {error}"
+            for error in test_report_binding_errors(report_obj, args.version, commit)
+        )
         for error in test_report_gate_errors(report_obj, all_passed):
             gate_failures.append(("test-report", error))
 
@@ -523,6 +561,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         approved_at=approved_at if args.approval_status == "approved" else None,
     )
     blockers = build_release_blockers(args.signature_status, args.approval_status)
+    candidate = args.signature_status == SIGNATURE_UNSIGNED
     size_gate = (
         "fail"
         if size_gate_failures or any(item["sizeGate"] != "pass" for item in artifact_records)
@@ -530,7 +569,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     metadata: Dict[str, Any] = {
         "schemaVersion": SCHEMA_VERSION,
-        "candidate": True,
+        "candidate": candidate,
         "product": PRODUCT,
         "version": args.version,
         "source": {
@@ -603,7 +642,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         f"ref: {ref}  event: {event}"
     )
     print(
-        f"Signature: {signature['status']} "
+        f"Signature: {signature['status']} candidate={str(candidate).lower()} "
         f"(signed={str(signature['signed']).lower()}, "
         f"notarized={str(signature['notarized']).lower()}, "
         f"publishReady={str(signature['publishReady']).lower()})"

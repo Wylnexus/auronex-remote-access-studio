@@ -78,6 +78,8 @@ BLOCKER_APPROVAL = "human-approval-pending"
 
 MIN_NOTICES_BYTES = 1000
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+# Git commit id binding: 7-40 lowercase hexadecimal characters (short or full SHA-1).
+COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
 
 
 def dump_json(obj: Any) -> str:
@@ -209,6 +211,16 @@ def validate_basename(name: Any, allow_reserved: bool = False) -> Optional[str]:
         return f"file name must not have leading/trailing whitespace: {name!r}"
     if not allow_reserved and name in RESERVED_FILE_NAMES:
         return f"file name is reserved: {name!r}"
+    return None
+
+
+def validate_commit_sha(value: Any) -> Optional[str]:
+    """Validate a git commit SHA (7-40 lowercase hex chars). Returns error or None."""
+    if not isinstance(value, str) or not COMMIT_RE.match(value):
+        return (
+            f"must be 7-40 lowercase hexadecimal characters matching "
+            f"^[0-9a-f]{{7,40}}$, got {value!r}"
+        )
     return None
 
 
@@ -406,6 +418,36 @@ def parse_sbom(data: bytes) -> Tuple[Optional[Dict[str, Any]], List[str]]:
     return obj, errors
 
 
+def sbom_binding_errors(
+    obj: Optional[Dict[str, Any]], expected_version: Optional[str]
+) -> List[str]:
+    """Cross-file binding: SBOM metadata.component.version == release version."""
+    if obj is None or expected_version is None:
+        return []
+    errors: List[str] = []
+    metadata = obj.get("metadata")
+    if not isinstance(metadata, dict):
+        errors.append(
+            "SBOM 'metadata' must be an object containing component.version for version binding"
+        )
+        return errors
+    component = metadata.get("component")
+    if not isinstance(component, dict):
+        errors.append(
+            "SBOM 'metadata.component' must be an object containing the application version"
+        )
+        return errors
+    actual = component.get("version")
+    if not isinstance(actual, str) or not actual.strip():
+        errors.append("SBOM 'metadata.component.version' must be a non-empty string")
+    elif actual != expected_version:
+        errors.append(
+            f"SBOM metadata.component.version {actual!r} does not match "
+            f"release version {expected_version!r}"
+        )
+    return errors
+
+
 def parse_license_audit(
     data: bytes,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[int], List[str]]:
@@ -461,6 +503,25 @@ def license_audit_gate_errors(
             f"{', '.join(names)}{suffix}"
         )
     return errors
+
+
+def license_audit_binding_errors(
+    obj: Optional[Dict[str, Any]], expected_version: Optional[str]
+) -> List[str]:
+    """Cross-file binding: license audit version (when present) == release version."""
+    if not isinstance(obj, dict) or expected_version is None:
+        return []
+    if "version" not in obj:
+        return []
+    actual = obj.get("version")
+    if not isinstance(actual, str) or not actual.strip():
+        return ["license audit 'version' must be a non-empty string when present"]
+    if actual != expected_version:
+        return [
+            f"license audit version {actual!r} does not match "
+            f"release version {expected_version!r}"
+        ]
+    return []
 
 
 def parse_test_report(
@@ -550,6 +611,43 @@ def test_report_gate_errors(
     return errors
 
 
+def test_report_binding_errors(
+    obj: Optional[Dict[str, Any]],
+    expected_version: Optional[str],
+    expected_commit: Optional[str],
+) -> List[str]:
+    """Cross-file binding: test report version/commit must match the release."""
+    if not isinstance(obj, dict):
+        return []
+    errors: List[str] = []
+    if expected_version is not None:
+        actual_version = obj.get("version")
+        if not isinstance(actual_version, str) or not actual_version.strip():
+            errors.append("test report 'version' must be a non-empty string")
+        elif actual_version != expected_version:
+            errors.append(
+                f"test report version {actual_version!r} does not match "
+                f"release version {expected_version!r}"
+            )
+    if expected_commit is not None:
+        actual_commit = obj.get("commit")
+        if not isinstance(actual_commit, str) or not actual_commit.strip():
+            errors.append(
+                "test report 'commit' must be a non-empty string matching metadata.source.commit"
+            )
+        elif actual_commit.strip() in ("unknown", "local", "none"):
+            errors.append(
+                f"test report commit {actual_commit!r} does not identify the source commit; "
+                f"expected {expected_commit!r}"
+            )
+        elif actual_commit != expected_commit:
+            errors.append(
+                f"test report commit {actual_commit!r} does not match "
+                f"metadata.source.commit {expected_commit!r}"
+            )
+    return errors
+
+
 def validate_notices_bytes(data: bytes) -> List[str]:
     """Third-party notices must be non-trivial UTF-8 text (> 1000 bytes)."""
     try:
@@ -578,20 +676,42 @@ def validate_release_notes_bytes(data: bytes) -> List[str]:
     return []
 
 
-def validate_supporting_bytes(role: str, data: bytes) -> List[str]:
-    """Validate a supporting file's content according to its role."""
+def validate_supporting_bytes(
+    role: str,
+    data: bytes,
+    expected_version: Optional[str] = None,
+    expected_commit: Optional[str] = None,
+) -> List[str]:
+    """Validate a supporting file's content according to its role.
+
+    When ``expected_version`` / ``expected_commit`` are supplied, cross-file
+    bindings are enforced as well: SBOM ``metadata.component.version`` and
+    license audit ``version`` (when present) must equal ``expected_version``;
+    test report ``version`` must equal ``expected_version`` and test report
+    ``commit`` must equal ``expected_commit``.
+    """
     if role == "sbom":
-        return parse_sbom(data)[1]
+        obj, errors = parse_sbom(data)
+        if errors:
+            return errors
+        return sbom_binding_errors(obj, expected_version)
     if role == "license-audit":
         obj, blocked, errors = parse_license_audit(data)
         if errors:
             return errors
-        return license_audit_gate_errors(obj, blocked)
+        errors = license_audit_gate_errors(obj, blocked)
+        errors.extend(license_audit_binding_errors(obj, expected_version))
+        return errors
     if role == "test-report":
         obj, all_passed, errors = parse_test_report(data)
         if errors:
             return errors
-        return test_report_gate_errors(obj, all_passed)
+        errors = test_report_gate_errors(obj, all_passed)
+        if expected_version is not None or expected_commit is not None:
+            errors.extend(
+                test_report_binding_errors(obj, expected_version, expected_commit)
+            )
+        return errors
     if role == "third-party-notices":
         return validate_notices_bytes(data)
     if role == "release-notes":
@@ -684,32 +804,62 @@ def build_approval(
 
 
 def build_release_blockers(signature_status: str, approval_status: str) -> List[str]:
-    blockers: List[str] = []
-    if signature_status != SIGNATURE_SIGNED:
-        blockers.append(BLOCKER_SIGNING)
-    if approval_status != "approved":
-        blockers.append(BLOCKER_APPROVAL)
-    return blockers
+    """Derive the fixed releaseBlockers list from signature/approval state.
+
+    - unsigned-candidate (must be approval pending): [signing, human-approval]
+    - signed-notarized + approval pending: [human-approval]
+    - signed-notarized + approval approved: []
+    """
+    if signature_status == SIGNATURE_UNSIGNED:
+        if approval_status != "pending":
+            raise ValueError(
+                "unsigned-candidate requires approval status 'pending' "
+                "(approval is only valid for signed-notarized releases)"
+            )
+        return [BLOCKER_SIGNING, BLOCKER_APPROVAL]
+    if signature_status == SIGNATURE_SIGNED:
+        if approval_status == "pending":
+            return [BLOCKER_APPROVAL]
+        if approval_status == "approved":
+            return []
+        raise ValueError(f"unsupported approval status: {approval_status!r}")
+    raise ValueError(f"unsupported signature status: {signature_status!r}")
 
 
 def validate_signature_policy(metadata: Dict[str, Any], allow_unsigned: bool) -> List[str]:
-    """Validate signature/approval/publishReady/releaseBlockers for the chosen mode.
+    """Validate signature/approval/candidate/publishReady/releaseBlockers.
 
-    Strict mode (default): signed-notarized + publishReady + approval approved
-    with non-empty approver + releaseBlockers empty.
-    Candidate mode (``--allow-unsigned``): unsigned-candidate + publishReady
-    false + not signed/notarized; approval pending is allowed.
+    State machine (contract section 3.1 + stage-10 hardening):
+    - unsigned-candidate: candidate=true, signed=false, notarized=false,
+      publishReady=false, approval pending with empty approver/approvedAt,
+      releaseBlockers=[signing-notarization-pending, human-approval-pending].
+    - signed-notarized + approval pending: candidate=false, signed/notarized/
+      publishReady=true, approver/approvedAt empty,
+      releaseBlockers=[human-approval-pending].
+    - signed-notarized + approval approved: candidate=false, signed/notarized/
+      publishReady=true, non-empty approver and non-empty valid ISO-8601
+      approvedAt, releaseBlockers=[].
+
+    Strict mode (default) requires signed-notarized + approval approved
+    (candidate false, releaseBlockers empty). Candidate mode
+    (``--allow-unsigned``) requires unsigned-candidate (candidate true,
+    publishReady false).
     """
     errors: List[str] = []
     signature = metadata.get("signature")
     approval = metadata.get("approval")
     blockers_value = metadata.get("releaseBlockers")
     top_publish_ready = metadata.get("publishReady")
+    candidate = metadata.get("candidate")
 
+    # (signed, notarized, publishReady, candidate)
     expected_flags = {
-        SIGNATURE_UNSIGNED: (False, False, False),
-        SIGNATURE_SIGNED: (True, True, True),
+        SIGNATURE_UNSIGNED: (False, False, False, True),
+        SIGNATURE_SIGNED: (True, True, True, False),
     }
+
+    if type(candidate) is not bool:
+        errors.append(f"candidate must be a boolean, got {candidate!r}")
 
     status: Optional[str] = None
     if not isinstance(signature, dict):
@@ -722,7 +872,12 @@ def validate_signature_policy(metadata: Dict[str, Any], allow_unsigned: bool) ->
             )
         else:
             status = raw_status
-            expected_signed, expected_notarized, expected_publish = expected_flags[status]
+            (
+                expected_signed,
+                expected_notarized,
+                expected_publish,
+                expected_candidate,
+            ) = expected_flags[status]
             for key, expected_value in (
                 ("signed", expected_signed),
                 ("notarized", expected_notarized),
@@ -736,6 +891,11 @@ def validate_signature_policy(metadata: Dict[str, Any], allow_unsigned: bool) ->
                         f"signature.{key} must be {str(expected_value).lower()} for status "
                         f"{status!r}, got {str(actual).lower()}"
                     )
+            if type(candidate) is bool and candidate != expected_candidate:
+                errors.append(
+                    f"candidate must be {str(expected_candidate).lower()} for signature.status "
+                    f"{status!r}, got {str(candidate).lower()}"
+                )
         if not isinstance(signature.get("note"), str):
             errors.append("signature.note must be a string")
 
@@ -775,11 +935,23 @@ def validate_signature_policy(metadata: Dict[str, Any], allow_unsigned: bool) ->
             else:
                 if not isinstance(approver, str) or not approver.strip():
                     errors.append("approval.status is 'approved' but approval.approver is empty")
-                if approved_at not in (None, ""):
-                    if not isinstance(approved_at, str) or parse_iso8601(approved_at) is None:
-                        errors.append(
-                            f"approval.approvedAt is not a valid ISO-8601 timestamp: {approved_at!r}"
-                        )
+                if not isinstance(approved_at, str) or not approved_at.strip():
+                    errors.append(
+                        "approval.status is 'approved' but approval.approvedAt is missing or empty"
+                    )
+                elif parse_iso8601(approved_at) is None:
+                    errors.append(
+                        "approval.status is 'approved' but approval.approvedAt is not a valid "
+                        f"ISO-8601 timestamp: {approved_at!r}"
+                    )
+
+    # Unsigned candidates are never approved; human approval only applies to
+    # signed-notarized releases.
+    if status == SIGNATURE_UNSIGNED and approval_status == "approved":
+        errors.append(
+            "approval.status 'approved' is only valid for signed-notarized releases; "
+            "unsigned-candidate must remain pending"
+        )
 
     blockers: List[str] = []
     if not isinstance(blockers_value, list) or any(
@@ -791,37 +963,39 @@ def validate_signature_policy(metadata: Dict[str, Any], allow_unsigned: bool) ->
         if len(set(blockers)) != len(blockers):
             errors.append("releaseBlockers contains duplicate entries")
         if status == SIGNATURE_UNSIGNED:
-            if BLOCKER_SIGNING not in blockers:
+            expected_blockers = [BLOCKER_SIGNING, BLOCKER_APPROVAL]
+            if blockers != expected_blockers:
                 errors.append(
-                    f"releaseBlockers must include {BLOCKER_SIGNING!r} for unsigned-candidate"
-                )
-            if approval_status == "approved" and BLOCKER_APPROVAL in blockers:
-                errors.append(
-                    f"releaseBlockers must not include {BLOCKER_APPROVAL!r} when approval is approved"
-                )
-            if approval_status == "pending" and BLOCKER_APPROVAL not in blockers:
-                errors.append(
-                    f"releaseBlockers must include {BLOCKER_APPROVAL!r} while approval is pending"
+                    f"releaseBlockers must be {expected_blockers} for unsigned-candidate, "
+                    f"got {blockers}"
                 )
         elif status == SIGNATURE_SIGNED:
-            signing_like = [
-                item
-                for item in blockers
-                if "sign" in item.lower() or "notar" in item.lower() or "unsigned" in item.lower()
-            ]
-            if signing_like:
-                errors.append(
-                    "releaseBlockers must not list signing/notarization blockers for "
-                    f"signed-notarized: {signing_like}"
-                )
-            if approval_status == "pending" and BLOCKER_APPROVAL not in blockers:
-                errors.append(
-                    f"releaseBlockers must include {BLOCKER_APPROVAL!r} while approval is pending"
-                )
-            if approval_status == "approved" and blockers:
-                errors.append(
-                    f"releaseBlockers must be empty when signed and approved, got {blockers}"
-                )
+            if approval_status == "pending":
+                expected_blockers = [BLOCKER_APPROVAL]
+                if blockers != expected_blockers:
+                    errors.append(
+                        f"releaseBlockers must be {expected_blockers} for signed-notarized "
+                        f"with approval pending, got {blockers}"
+                    )
+            elif approval_status == "approved":
+                if blockers:
+                    errors.append(
+                        "releaseBlockers must be [] for signed-notarized with approval approved, "
+                        f"got {blockers}"
+                    )
+            else:
+                signing_like = [
+                    item
+                    for item in blockers
+                    if "sign" in item.lower()
+                    or "notar" in item.lower()
+                    or "unsigned" in item.lower()
+                ]
+                if signing_like:
+                    errors.append(
+                        "releaseBlockers must not list signing/notarization blockers for "
+                        f"signed-notarized: {signing_like}"
+                    )
 
     if allow_unsigned:
         if status != SIGNATURE_UNSIGNED:
@@ -829,16 +1003,29 @@ def validate_signature_policy(metadata: Dict[str, Any], allow_unsigned: bool) ->
                 f"--allow-unsigned only accepts signature.status {SIGNATURE_UNSIGNED!r}; "
                 f"got {status!r} (use strict mode for signed releases)"
             )
+        if type(candidate) is bool and candidate is not True:
+            errors.append("--allow-unsigned requires candidate == true (unsigned-candidate)")
     else:
         if status != SIGNATURE_SIGNED:
             errors.append(
                 f"正式发布需要签名/公证（signature.status == {SIGNATURE_SIGNED!r}）；"
                 "候选发布请加 --allow-unsigned"
             )
+        if type(candidate) is bool and candidate is not False:
+            errors.append("正式发布要求 candidate == false（signed-notarized）")
         if approval_status != "approved":
             errors.append("正式发布需要人工批准（approval.status == 'approved'）")
-        elif not isinstance(approver, str) or not approver.strip():
-            errors.append("正式发布需要非空的 approval.approver")
+        else:
+            if not isinstance(approver, str) or not approver.strip():
+                errors.append("正式发布需要非空的 approval.approver")
+            approved_at_value = (
+                approval.get("approvedAt") if isinstance(approval, dict) else None
+            )
+            if (
+                not isinstance(approved_at_value, str)
+                or parse_iso8601(approved_at_value) is None
+            ):
+                errors.append("正式发布需要非空且合法的 approval.approvedAt")
         if blockers:
             errors.append(f"正式发布要求 releaseBlockers 为空，当前为 {blockers}")
     return errors
