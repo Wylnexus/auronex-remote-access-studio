@@ -228,3 +228,64 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | R9 | 新 UI 分支缺自动化断言 | `stage9Ui` 新增"复验整改契约"测试：toast 调用、`aria-current`、`sftpPage.dispose`、移除 `currentView`、`hasSelection()` 空白选区保护、`resizeObserver?.disconnect()`；R2/R3 新增 Rust 行为测试 |
 
 第二轮整改后门禁（2026-12-23，工作区）：`cargo test` **419 passed / 0 failed / 1 ignored**（+3：恢复模式损坏库 2 项 + 不可读目录 1 项）；`cargo fmt --check` 0；`cargo clippy --all-targets -- -D warnings` 0；`pnpm test` **340 passed / 12 文件**（+1 契约测试）；`pnpm build` 通过（JS 445.63 kB / gzip 118.34 kB，CSS 35.35 kB）；`git diff --check` 0。
+
+## 9. 阶段 10 实测记录（2026-12-24，发布供应链与候选版本）
+
+> 候选提交 **`642eac2`**；CI run **[51488136584](https://github.com/Wylnexus/auronex-remote-access-studio/actions/runs/51488136584)**（attempt 3，**completed / success**）。候选产物/元数据另见 `docs/RELEASE_CANDIDATE_0.1.0.md` 与 `release/0.1.0/candidate/`。
+
+### 9.1 本机实测（macOS aarch64，cargo/rustc 1.100.1，Python 3.9.6，Node 24.22.3 / pnpm 11.28.5）
+
+| 命令 | 退出码 | 结果 |
+| --- | --- | --- |
+| `cargo test --manifest-path src-tauri/Cargo.toml` | 0 | **420 passed / 0 failed / 1 ignored**（+1：`third_party_notices` 嵌入测试；ignored 为既有 Keychain 交互） |
+| `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` | 0 | 通过 |
+| `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings` | 0 | 无 warning |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 0 | **12 文件 / 341 passed / 0 failed**（+1：应用内第三方通知契约） |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 0 | index 0.69 kB、CSS 35.87 kB（gzip 8.43 kB）、JS 446.92 kB（gzip 118.67 kB） |
+| `python3 scripts/generate_sbom.py --check` | 0 | PASS：637 组件（cargo 536/npm 101），与缓存/锁文件同步 |
+| `python3 scripts/check_licenses.py` | 0 | PASS：allowed 582 / review 55 / blocked 0 / unknown 0，审计与 SBOM 一致 |
+| `python3 scripts/generate_notices.py --check` | 0 | PASS：`THIRD-PARTY-NOTICES.md` 1,233,708 bytes 与缓存同步 |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests` | 0 | **Ran 237 tests, OK**（包体门禁 9 + 许可证/SBOM 79 + 发布元数据 78 + 测试报告 71） |
+| `PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_test_report.py --pnpm /tmp/dshbin/pnpm --output /tmp/s10-test-report.json` | 0 | rust-unit 420/0/1、frontend-unit 341/0/0、scripts-unit 237/0/0；summary passed 998 / failed 0 / ignored 1 / total 999；`allPassed=true`、`failedCases=0` |
+| `git diff --check` | 0 | 无空白错误 |
+
+### 9.2 CI 与候选包（run 51488136584，attempt 3）
+
+- `Static checks (all platforms)`：success（fmt/clippy/pnpm build、许可证/SBOM/通知漂移门禁、`run_test_report.py`、上传 `test-report`）。
+- 构建：macOS aarch64 DMG、macOS x86_64 DMG、Windows x86_64 MSI、Linux x86_64 DEB/RPM 全部 success。**aarch64 job 在 attempt 1/2 因 GitHub 托管 arm64 runner 排队 15 分钟无步骤被取消**（非代码失败；同 run 其余构建一次通过）；attempt 3 获得 runner 后成功，`Release candidate bundle (unsigned)` 同次重跑 success。
+- 候选包 artifact `release-candidate-0.1.0`：35,728,186 bytes（zip），解压 12 个文件（5 安装包 + 5 支撑 + `release-metadata.json` + `SHA256SUMS`）。
+
+| 产物 | 平台/架构 | 字节数 | SHA-256 | 门禁 | 签名 |
+| --- | --- | --- | --- | --- | --- |
+| `Auronex Remote Access Studio_0.1.0_aarch64.dmg` | macOS aarch64 | 6,268,663 | `ff80c89d367303ded320de4f7a9504cfb75c6fe1f8b65d5af9a34437b5cd6b41` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio_0.1.0_x64.dmg` | macOS x86_64 | 6,692,052 | `d3900b475c7979c27dfb0b4a852ead0c37f74867c12646872dd04e5faf359d11` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio_0.1.0_x64_en-US.msi` | Windows x86_64 | 6,868,992 | `7d46eda97ccb75c7a983e3f65efcb6f92974bcf9617012a44d5a82d0e93cce25` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio_0.1.0_amd64.deb` | Linux x86_64 | 8,023,198 | `695d8692204192190b9cbaace3151f1a5009d0a552e0d6e1ac57f35e0213f195` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio-0.1.0-1.x86_64.rpm` | Linux x86_64 | 8,028,712 | `c40dbe272d03f77f8094172beafdecbb71650a1afd7b55542f7ad6ef0f8c8213` | pass | unsigned-candidate |
+
+- 5 包合计 35,881,617 bytes；最大 RPM 8,028,712 bytes（限额 50,000,000 的 16.1%）。
+- 支撑文件：`sbom.cdx.json` 703,422（`cb004d27…`）、`license-audit.json` 32,832（`992bf6c3…`）、`THIRD-PARTY-NOTICES.md` 1,233,708（`c2addc94…`）、`release-notes.md` 7,209（`01a65507…`）、`test-report.json` 1,313（`1ef294d0…`）；完整见 `release/0.1.0/candidate/SHA256SUMS`。
+- 本机下载候选包复验：`verify_release.py --allow-unsigned` → exit 0（18 checks PASS）；严格模式（无 flag）→ exit 1（3 项 FAIL：未签名/未批准/blockers 非空，符合候选预期）。
+- **macOS aarch64 DMG 实机冒烟**：`hdiutil attach` 成功；应用二进制为 Mach-O arm64，版本 0.1.0，bundle id `studio.auronex.remote-access`；隔离 `HOME` 启动后创建 `auronex.sqlite`/`logs/auronex.log`（`app started`）/`backups/`/`runtime.marker`；`osascript … quit` 正常退出后日志记录 `app exit` 且 marker 被清除。未安装到 `/Applications`、未做核心功能回归/卸载。
+
+### 9.3 未执行/未验证（不得视为已通过）
+
+| 项 | 状态/原因 |
+| --- | --- |
+| 签名/公证（macOS）/代码签名（Windows） | **未执行**：Q-16 未配置证书/CI Secrets；候选包 `unsigned-candidate`、`publishReady=false`；`verify_release.py` 严格模式阻断；ADR-010 记录目标流程 |
+| 应用自身许可证与根 `LICENSE` | **未完成**（Q-18）：关于页/通知如实标注"待确认"；阻断正式发布 |
+| 三平台安装包级安装/启动/回归/卸载 | 未执行：仅 macOS aarch64 DMG 挂载 + 启动/正常退出冒烟；Windows/Linux 与 macOS x64 的安装/启动/卸载未做 |
+| 真实 GUI 人工验收（崩溃恢复/DB 损坏/更新检查真实网络/剪贴板/系统浏览器/屏幕阅读器/窗口内容） | 未执行 |
+| 真实失败套件的 `failedCases` 提取 | 仅格式样例单测覆盖；CI 全绿时为空 |
+| 55 项复核许可的消费侧选择与法律确认（Q-05）；SBOM 格式/归档确认（Q-15） | 待负责人/法律确认；候选政策已落脚本与审计 |
+| 上一稳定版/回退说明、正式发布页与归档（保留至版本停止维护） | 阶段 11；Q-20 待确认 |
+| 逐字节可复现构建 | 未验证；锁文件/工具链已固定，SBOM/审计/通知确定性生成并有 `--check` |
+
+### 9.4 已知限制
+
+1. **69 个组件（Rust 42 + npm 27）无上游 LICENSE 文本**：均为上游发布包未随附 LICENSE/COPYING/NOTICE 文件（npm 主要为 `@rolldown/binding-*`、`@tauri-apps/cli-*` 平台二进制包；Rust 为 `ndk*`/`winapi-*`/部分 `objc2` 等）；通知 §4 与审计如实列出缺口、不编造文本；许可证声明取自 Cargo.toml/package.json/crates.io/npm registry。若法律要求补齐全文，需人工核对上游源码仓库。
+2. **SBOM 未生成依赖图**：`components` 完整（637）、`metadata.component` + 属性说明；未输出 `dependencies` 关系图（已在 SBOM `auronex:dependenciesNote` 与 ADR-009 说明）。
+3. **Rust scope 口径**：Cargo.lock 不区分 runtime/build，Rust 536 个统一标 `runtime`（含编译期依赖）；npm 101 个按 importer 依赖图分 runtime 3 / build 98。
+4. **签名状态为声明值**：脚本不调用 `codesign`/`notarytool`/`signtool`，不伪造签名结果；`signed-notarized` 仅可在真实签名后由流程显式传入并复核。
+5. **CI aarch64 runner 不稳定**：`macos-latest` arm64 托管 runner 曾多次排队 15 分钟后被取消；本候选经重跑成功。若持续不可用，可评估改为在 Intel runner 交叉编译（需验证产物/体积/启动）或使用受控 runner，属后续 CI 改进。
+6. **候选包二进制不入库**：仓库仅归档元数据/哈希/测试报告（`release/0.1.0/candidate/`）；安装包以 CI artifact 与 `SHA256SUMS` 为准，长期归档策略属阶段 11。

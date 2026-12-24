@@ -8,14 +8,14 @@
 
 | # | 检查项 | 要求 | 当前证据/状态 |
 | --- | --- | --- | --- |
-| 1 | 源码提交与版本 | 元数据记录的 commit 与构建 commit 一致；`package.json`/`Cargo.toml`/`tauri.conf.json` 版本一致（0.1.0） | 脚本校验；候选 run 见 `docs/RELEASE_CANDIDATE_0.1.0.md` |
+| 1 | 源码提交与版本 | 元数据记录的 commit 与构建 commit 一致；`package.json`/`Cargo.toml`/`tauri.conf.json` 版本一致（0.1.0） | 脚本校验通过；候选 run 51488136584（commit `642eac2`，attempt 3）见 `docs/RELEASE_CANDIDATE_0.1.0.md` |
 | 2 | 静态检查与单元测试 | fmt/clippy 通过；Rust / 前端 / 脚本测试全部通过；测试报告 `allPassed=true` | CI static job；详见 BUILD_BASELINE 阶段 10 |
-| 3 | 构建矩阵 | macOS aarch64、macOS x86_64、Windows x86_64、Linux x86_64（DEB/RPM）均有产物 | CI build job |
-| 4 | 包体 50 MB 门禁 | 2×DMG、MSI、DEB、RPM 逐包 ≤ 50,000,000 bytes（十进制 MB，Q-07 候选） | CI + `release-metadata.json` `sizeGate=pass` |
-| 5 | 产物哈希与一致性 | `SHA256SUMS` 覆盖除 `release-metadata.json` 与 `SHA256SUMS` 自身外的全部文件（5 个安装包 + 5 个支撑文件）；`release-metadata.json` 覆盖 5 个安装包与 5 个支撑文件的哈希；`verify_release.py` 通过（候选加 `--allow-unsigned`） | CI release-candidate job；本地复验记录 |
-| 6 | 许可证审计 | 0 阻断；复核项逐条给出消费侧选择；Rust + npm 全量 | `release/0.1.0/license-audit.json`、`docs/LICENSE_AUDIT.md` v2 |
+| 3 | 构建矩阵 | macOS aarch64、macOS x86_64、Windows x86_64、Linux x86_64（DEB/RPM）均有产物 | CI build job 全部 success（aarch64 job 因托管 runner 排队在 attempt 3 成功；详见候选记录） |
+| 4 | 包体 50 MB 门禁 | 2×DMG、MSI、DEB、RPM 逐包 ≤ 50,000,000 bytes（十进制 MB，Q-07 候选） | CI + `release-metadata.json` `sizeGate=pass`：DMG aarch64 6,268,663 / x64 6,692,052、MSI 6,868,992、DEB 8,023,198、RPM 8,028,712（均 ≤ 50,000,000） |
+| 5 | 产物哈希与一致性 | `SHA256SUMS` 覆盖除 `release-metadata.json` 与 `SHA256SUMS` 自身外的全部文件（5 个安装包 + 5 个支撑文件）；`release-metadata.json` 覆盖 5 个安装包与 5 个支撑文件的哈希；`verify_release.py` 通过（候选加 `--allow-unsigned`） | CI release-candidate job PASS；本机对下载候选包 `--allow-unsigned` PASS（18 checks）、严格模式按预期 FAIL（3 项）；哈希见 `release/0.1.0/candidate/SHA256SUMS` |
+| 6 | 许可证审计 | 0 阻断；复核项逐条给出消费侧选择；Rust + npm 全量 | `release/0.1.0/license-audit.json`（637 组件，allowed 582 / review 55 / blocked 0 / unknown 0）、`docs/LICENSE_AUDIT.md` v2；`check_licenses.py` 独立复核通过 |
 | 7 | SBOM | CycloneDX 1.5 JSON，组件=536 Rust 外部 + 101 npm；随版本归档 | `release/0.1.0/sbom.cdx.json` |
-| 8 | 第三方通知 | 组件索引 + 上游许可文本/版权行 + 缺口清单；应用内"关于 → 查看第三方通知"可查看；随候选包提供 | `THIRD-PARTY-NOTICES.md`、候选包 |
+| 8 | 第三方通知 | 组件索引 + 上游许可文本/版权行 + 缺口清单；应用内"关于 → 查看第三方通知"可查看；随候选包提供 | `THIRD-PARTY-NOTICES.md` 1,233,708 bytes（320 份文本，覆盖 568/637，缺口 69 均上游未附 LICENSE 文件）；候选包内同文件；应用内入口由 Rust/前端契约测试覆盖（真实 GUI 点击未人工验收） |
 | 9 | 签名/公证 | macOS DMG 签名+公证；Windows MSI 签名；Linux SHA-256 | **未通过（未配置证书，Q-16）**：候选为 `unsigned-candidate`，`verify_release.py` 严格模式阻断 |
 | 10 | 人工批准 | `release-metadata.json` `approval.status="approved"`、approver/approvedAt；`publishReady=true` | **未执行（待人工）** |
 | 11 | 测试产物与发布产物一致 | 测试报告/元数据绑定的哈希与最终发布文件一致；签名后重算 | 候选阶段已绑定；签名后需重跑 |
@@ -25,7 +25,7 @@
 
 | 平台 | 安装 | 启动/系统 WebView | 核心回归（SSH/终端/查找/剪贴板/SFTP/恢复） | 卸载与数据保留 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| macOS DMG | 需在 macOS 实机挂载/安装 | 需在 macOS 实机启动 | 需三平台人工/回归 | 需实机 | **未执行**（阶段 10 仅可做挂载/结构检查；本轮未完成实机安装/启动/回归） |
+| macOS DMG | 需在 macOS 实机挂载/安装 | 需在 macOS 实机启动 | 需三平台人工/回归 | 需实机 | **部分**：已本机挂载 aarch64 DMG、核对 arm64 二进制/版本/标识，并在隔离 HOME 下启动 + 正常退出（数据目录/DB/日志/marker 创建、正常退出清除 marker）；未安装到 `/Applications`、未做核心回归/卸载 |
 | Windows MSI | 需 Windows 实机 | 需 Windows 实机（WebView2） | 同上 | 需实机 | **未执行** |
 | Linux DEB | 需 Debian/Ubuntu 实机 | 需 Linux 实机（WebKitGTK） | 同上 | 需实机 | **未执行** |
 | Linux RPM | 需 RHEL/Fedora 实机 | 需 Linux 实机 | 同上 | 需实机 | **未执行** |
@@ -44,7 +44,7 @@
 
 ## 4. 当前结论
 
-- **候选发布（0.1.0）**：构建、包体门禁、SBOM、许可证审计、第三方通知、测试报告、哈希元数据与候选校验已具备；可用于内部验收。
+- **候选发布（0.1.0，commit `642eac2`，CI run 51488136584 attempt 3）**：构建、包体门禁、SBOM、许可证审计、第三方通知、测试报告、哈希元数据与候选校验已具备；本机已对下载候选包复验并完成 macOS aarch64 DMG 挂载/启动/正常退出冒烟；可用于内部验收。
 - **正式发布**：**未满足**。阻断项：
   1. 签名/公证未完成（Q-16；`signature.status=unsigned-candidate`，`verify_release.py` 严格模式阻断）；
   2. 应用自身许可证/版权声明未确认（Q-18；无根 `LICENSE`/`THIRD-PARTY-NOTICES.md` 之外的应用许可声明）；

@@ -1,6 +1,6 @@
 # 需求追溯矩阵（Requirement → Implementation → Test）
 
-- 版本：1.3（阶段 9：异常退出恢复/日志轮转与保留/数据库恢复入口/手动更新检查/帮助与关于/平台预检；RT-09、RT-11-04/12/13/14~20/23、RT-12、RT-13-01~09 状态更新）
+- 版本：1.4（阶段 10：发布供应链——SBOM/许可证审计/第三方通知/候选元数据与校验/测试报告/CI 候选包；RT-13-10、RT-14-07/09、RT-15-01~06、RT-17-01、RT-HARD-04~08/10~12 状态更新）
 - 依据：`PRD.md`、`ARCHITECTURE.md`、`TEST_PLAN.md`、`SECURITY.md`、`AGENTS.md`
 - 需求基线：PRD 1.0，已确认阶段 1–205（摘要，逐字原文部分缺失，见 PRD §18）
 
@@ -23,15 +23,15 @@
 | RT-HARD-01 | 后端使用 Rust | PRD §3.1 / AGENTS §1 | 静态检查 Cargo.toml | 1 | 未实现 |
 | RT-HARD-02 | 桌面框架 Tauri | PRD §3.1 / AGENTS §1 | 静态检查 tauri.conf.json | 1 | 未实现 |
 | RT-HARD-03 | 使用系统 WebView，不默认捆绑浏览器运行时 | PRD §3.1 | 构建产物检查 / PKG | 1 | 未实现 |
-| RT-HARD-04 | 首发支持 macOS、Windows、Linux | PRD §3.1 | CP 三平台构建 | 1 | 进行中（三平台构建已由 CI 实测通过 2026-12-22 run 50957457645：macOS arm64/x64、Windows MSVC、Linux GNU；Windows/Linux 安装与启动冒烟未做） |
-| RT-HARD-05 | macOS DMG ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（CI 实测 2026-12-22：aarch64 DMG 5,588,670 bytes、x64 DMG 5,997,398 bytes，均 ≤ 50,000,000 且产物已上传；未签名，签名/公证属阶段 10） |
-| RT-HARD-06 | Windows MSI ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（CI 实测 2026-12-22：MSI 6,156,288 bytes ≤ 50,000,000，门禁 PASS，产物已上传；安装/启动冒烟未做） |
-| RT-HARD-07 | Linux DEB ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（CI 实测 2026-12-22：DEB 7,321,802 bytes ≤ 50,000,000，门禁 PASS，产物已上传；安装/启动冒烟未做） |
-| RT-HARD-08 | Linux RPM ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（CI 实测 2026-12-22：RPM 7,328,934 bytes ≤ 50,000,000，门禁 PASS，产物已上传；安装/启动冒烟未做） |
+| RT-HARD-04 | 首发支持 macOS、Windows、Linux | PRD §3.1 | CP 三平台构建 | 1 | 进行中（三平台构建已由 CI 实测通过：2026-12-22 run 50957457645；2026-12-24 run 51488136584 候选包 5 个产物全部构建成功；Windows/Linux 安装与启动冒烟未做） |
+| RT-HARD-05 | macOS DMG ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（2026-12-24 候选 run 实测：aarch64 DMG 6,268,663 bytes、x64 DMG 6,692,052 bytes，均 ≤ 50,000,000，门禁 PASS；**未签名/未公证**（Q-16），候选状态 `unsigned-candidate`；签名后需重算哈希并复验） |
+| RT-HARD-06 | Windows MSI ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（2026-12-24 候选 run 实测：MSI 6,868,992 bytes ≤ 50,000,000，门禁 PASS；**未签名**（Q-16）；安装/启动冒烟未做） |
+| RT-HARD-07 | Linux DEB ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（2026-12-24 候选 run 实测：DEB 8,023,198 bytes ≤ 50,000,000，门禁 PASS，SHA-256 见候选元数据；安装/启动冒烟未做） |
+| RT-HARD-08 | Linux RPM ≤ 50 MB（实测发布包） | PRD §3.2 / RELEASE §4 | PKG 包体门禁 | 1,10 | 已实现-未验证（2026-12-24 候选 run 实测：RPM 8,028,712 bytes ≤ 50,000,000，门禁 PASS，SHA-256 见候选元数据；安装/启动冒烟未做） |
 | RT-HARD-09 | 目标架构：macOS ARM64+x86_64、Windows x86_64、Linux x86_64；其他需单独验证 | PRD §3.1 | CP / PKG | 待确认 | 未实现 |
-| RT-HARD-10 | 只发布稳定正式版，不发布预览版 | PRD §3.3 / RELEASE §1 | 发布门禁 | 11 | 未实现 |
-| RT-HARD-11 | 任一硬门禁失败阻断对应平台包发布 | PRD §3.3 / TEST_PLAN §11 | 发布门禁 | 10,11 | 未实现 |
-| RT-HARD-12 | 测试产物与发布产物必须为同一产物（含哈希一致） | PRD §3.3 / RELEASE §8 | PKG 哈希核验 | 10 | 未实现 |
+| RT-HARD-10 | 只发布稳定正式版，不发布预览版 | PRD §3.3 / RELEASE §1 | 发布门禁 | 11 | 进行中（阶段 10 仅产出内部候选包，未发布；`release-metadata.json` 显式 `candidate=true`/`publishReady=false`；正式发布需阶段 11 与 RELEASE_CHECKLIST 人工批准；尚无实际发布记录） |
+| RT-HARD-11 | 任一硬门禁失败阻断对应平台包发布 | PRD §3.3 / TEST_PLAN §11 | 发布门禁 | 10,11 | 已实现-已验证（CI：构建/包体门禁/许可证/SBOM/通知/测试报告/release-candidate 校验任一失败即使 job 失败；`verify_release.py` 默认严格模式阻断未签名/未批准/哈希不符/包体超限/支撑文件缺失；`generate_release_metadata.py` 对超限/缺件/阻断退出 1；单元测试覆盖各失败分支；真实发布动作未执行） |
+| RT-HARD-12 | 测试产物与发布产物必须为同一产物（含哈希一致） | PRD §3.3 / RELEASE §8 | PKG 哈希核验 | 10 | 已实现-已验证（`release-metadata.json` 绑定 commit/run/产物大小/SHA-256/支撑文件哈希；`SHA256SUMS` 与 `verify_release.py` 核验实际文件；测试报告与候选包同 run 生成/归档；**签名后重算哈希并重验**待 Q-16；未做签名后流程） |
 | RT-HARD-13 | 全部 205 阶段已确认需求必须保留 | AGENTS §3 / AI_AGENT_RULES §1 | 文档审计 | 1–205 | 基线已建立（见 §7 缺口） |
 | RT-HARD-14 | 不删减/弱化/绕过已确认安全要求 | AGENTS §3 / SECURITY 全文 | S + 文档审计 | 全阶段 | 基线已建立 |
 
@@ -317,6 +317,8 @@
 | 2026-12-23 | 阶段 9 独立 verifier 第一轮复验整改（PASS-WITH-ISSUES，无高危）：M1 备份/恢复前完整性检查 + 帮助页正常模式只读数据库检查入口 + 可打开但损坏库走保留原文件恢复；M2 恢复面板按 abnormalExit 区分"异常退出/上次退出"文案、上传远端 `.auronex-part` 提示；M3 删除本地数据改为尽力而为、数据库最后删、返回 `incomplete` 并在 UI 如实显示"部分删除"；L1~L12：移除死代码/导航 `aria-current`、SFTP dispose 与 ResizeObserver 断开、外部链接失败日志 `failed`、marker 写失败回退旧 marker、恢复确认文案区分事务/文件级恢复、复制空白限制披露与纯空白选区不误发 ^C、`Database::open` 先校验后切 WAL、`-journal` 侧车处理、RT-13 证据/状态如实化、BUILD_BASELINE 计数修正、`sftp_upload/download` DB 守卫、`local_log` 注释 | verifier-stage9 复验 3 项中危 + 若干低危/文档偏差 | `storage/{recovery,database}.rs`、`commands/{app_commands,sftp_commands}.rs`、`lib.rs`、`telemetry/local_log.rs`、`pages/{help/helpPage,help/helpContent,recovery/recoveryPanel,terminal/terminalPage}.ts`、`main.ts`、`app.ts`、`tests/{stage9Ui,helpContent}.test.ts`、docs（BUILD_BASELINE §8.5、SECURITY、README、TRACEABILITY） | Rust 单测 415→416（+部分删除 1 项）；前端 337→339（+2）；`cargo test` 416 / `pnpm test` 339 / `pnpm build` / fmt / clippy 全绿；详见 BUILD_BASELINE §8.5 |
 | 2026-12-23 | 阶段 9 独立 verifier 第二轮复验整改（PASS-WITH-ISSUES，不阻断；无高危）：R1 删除/恢复结果通过跨页面 toast 保留（用户可见"部分删除"）；R2 不可读日志/备份目录标记 `incomplete`；R3 新增损坏可打开库备份拒绝/文件级恢复/原字节保留/失败挂回测试 + 切换前先标不可用 + 原库缺失不新建空库；R4 `database_integrity_failed` 文案；R5 文案/注释/RT-11-11/RT-11-16/构建体积同步；R6 重复导航先 dispose 旧 HelpPage；R7 阻断/恢复页清除 `aria-current`；R8 侧车删除失败即停止并保留主库；R9 新增 UI 契约测试 | verifier-stage9 二次复验 1 项中危残余 + 低危 R2~R9 | `storage/recovery.rs`、`commands/app_commands.rs`、`pages/{help/helpPage,recovery/recoveryPanel}.ts`、`main.ts`、`app.ts`、`tests/stage9Ui.test.ts`、docs（BUILD_BASELINE §8.6、SECURITY、README、TRACEABILITY、OPEN_QUESTIONS） | Rust 单测 416→419（+3）；前端 339→340（+1）；`cargo test` 419 / `pnpm test` 340 / `pnpm build`（JS 445.63 kB）/ fmt / clippy 全绿；详见 BUILD_BASELINE §8.6 |
 
+| 2026-12-24 | 阶段 10 发布供应链：许可证/SBOM/第三方通知（`scripts/{generate_sbom,check_licenses,generate_notices,license_*}.py`、`scripts/data/` 缓存、`release/0.1.0/{sbom.cdx.json,license-audit.json}`、`THIRD-PARTY-NOTICES.md`、`docs/LICENSE_AUDIT.md` v2）；发布元数据/校验/测试报告（`scripts/{generate_release_metadata,verify_release,run_test_report,release_common}.py`）；CI `static` 增加 cargo test/许可证/SBOM/通知漂移门禁/测试报告，新增 `release-candidate` job 生成并校验 `release-candidate-0.1.0`；应用内“关于 → 查看第三方通知”（`third_party_notices` 命令，编译期嵌入，跨平台一致）；ADR-009/ADR-010、RELEASE_CHECKLIST、RELEASE_NOTES_0.1.0、RELEASE_CANDIDATE_0.1.0、OPEN_QUESTIONS（Q-05/07/15/16/18/20）；RT-13-10、RT-14-07/09、RT-15-01~06、RT-17-01、RT-HARD-04~08/10~12 状态更新 | ROADMAP 阶段 10 交付；不新增运行时/构建依赖；Q-05/Q-07/Q-15/Q-16/Q-18/Q-20 候选/待确认；签名/公证与应用自身许可证未完成（阻断正式发布） | `scripts/`、`release/0.1.0/`、`scripts/data/`、`THIRD-PARTY-NOTICES.md`、`.github/workflows/ci.yml`、`src-tauri/src/commands/{app_commands,mod}.rs`、`lib.rs`、`src/{services/tauri_api/app.ts,pages/help/*,styles.css,tests/*}`、`docs/*` | 新增 Rust 测试 +1（420 passed / 0 failed / 1 ignored）、前端 +1（341 passed / 12 文件）、脚本 +228（237 passed：包体 9 + 许可证/SBOM 79 + 元数据 78 + 测试报告 71）；`run_test_report.py` e2e 998 passed/1 ignored；SBOM 637 组件（Rust 536 + npm 101），allowed 582/review 55/blocked 0/unknown 0；通知 1,233,708 bytes（320 文本，覆盖 568/637，缺口 69 上游无 LICENSE 文件）；CI run 51488136584 attempt 3 全绿（aarch64 runner attempt 1/2 被取消）；候选 5 包 6.27–8.03 MB 均 ≤ 50 MB |
+| 2026-12-24 | 候选发布 0.1.0 归档与本机复验：`release/0.1.0/candidate/{release-metadata.json,SHA256SUMS,test-report.json}` 归档；本机下载 CI `release-candidate-0.1.0` artifact，`verify_release.py --allow-unsigned` PASS（18 checks）、严格模式按预期 FAIL（3 项签名/审批）；macOS aarch64 DMG 挂载 + arm64/版本/标识核对 + 隔离 HOME 启动（DB/日志/marker 创建）+ `osascript quit` 正常退出（exit 日志 + marker 清除） | 阶段 10 候选记录与安装包级冒烟证据；签名/公证/人工批准/三平台安装回归仍未执行 | `release/0.1.0/candidate/`、`docs/RELEASE_CANDIDATE_0.1.0.md`、`docs/BUILD_BASELINE.md` §9、`docs/RELEASE_CHECKLIST.md`、`README.md` | 无代码/测试计数变化；候选 5 包字节数/SHA-256 已记录（aarch64 DMG 6,268,663 / x64 6,692,052 / MSI 6,868,992 / DEB 8,023,198 / RPM 8,028,712） |
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。
 
 ## 6. 已知缺口（未臆造）

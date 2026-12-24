@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "candidate": true,
+  "product": "Auronex Remote Access Studio",
+  "version": "0.1.0",
+  "source": {
+    "commit": "642eac2c731c993a31fee91b98b5a73f32bde586",
+    "ref": "refs/heads/main",
+    "runId": 51488136584,
+    "runAttempt": 3,
+    "event": "push",
+    "workflow": "CI"
+  },
+  "builtAt": "2026-12-24T02:50:44Z",
+  "generatedAt": "2026-12-24T02:50:44Z",
+  "buildEnvironment": {
+    "os": "linux",
+    "runner": "github-actions",
+    "unit": "MB"
+  },
+  "sizeLimit": {
+    "unit": "MB",
+    "limit": 50,
+    "limitBytes": 50000000
+  },
+  "signature": {
+    "status": "unsigned-candidate",
+    "signed": false,
+    "notarized": false,
+    "publishReady": false,
+    "note": "Q-16 证书未配置；仅候选发布，正式发布前必须签名/公证"
+  },
+  "approval": {
+    "status": "pending",
+    "approver": null,
+    "approvedAt": null
+  },
+  "artifacts": [
+    {
+      "fileName": "Auronex Remote Access Studio_0.1.0_amd64.deb",
+      "kind": "deb",
+      "platform": "linux",
+      "arch": "x86_64",
+      "sizeBytes": 8023198,
+      "sha256": "695d8692204192190b9cbaace3151f1a5009d0a552e0d6e1ac57f35e0213f195",
+      "sizeGate": "pass",
+      "signatureStatus": "unsigned-candidate"
+    },
+    {
+      "fileName": "Auronex Remote Access Studio-0.1.0-1.x86_64.rpm",
+      "kind": "rpm",
+      "platform": "linux",
+      "arch": "x86_64",
+      "sizeBytes": 8028712,
+      "sha256": "c40dbe272d03f77f8094172beafdecbb71650a1afd7b55542f7ad6ef0f8c8213",
+      "sizeGate": "pass",
+      "signatureStatus": "unsigned-candidate"
+    },
+    {
+      "fileName": "Auronex Remote Access Studio_0.1.0_aarch64.dmg",
+      "kind": "dmg",
+      "platform": "macos",
+      "arch": "aarch64",
+      "sizeBytes": 6268663,
+      "sha256": "ff80c89d367303ded320de4f7a9504cfb75c6fe1f8b65d5af9a34437b5cd6b41",
+      "sizeGate": "pass",
+      "signatureStatus": "unsigned-candidate"
+    },
+    {
+      "fileName": "Auronex Remote Access Studio_0.1.0_x64.dmg",
+      "kind": "dmg",
+      "platform": "macos",
+      "arch": "x86_64",
+      "sizeBytes": 6692052,
+      "sha256": "d3900b475c7979c27dfb0b4a852ead0c37f74867c12646872dd04e5faf359d11",
+      "sizeGate": "pass",
+      "signatureStatus": "unsigned-candidate"
+    },
+    {
+      "fileName": "Auronex Remote Access Studio_0.1.0_x64_en-US.msi",
+      "kind": "msi",
+      "platform": "windows",
+      "arch": "x86_64",
+      "sizeBytes": 6868992,
+      "sha256": "7d46eda97ccb75c7a983e3f65efcb6f92974bcf9617012a44d5a82d0e93cce25",
+      "sizeGate": "pass",
+      "signatureStatus": "unsigned-candidate"
+    }
+  ],
+  "supportingFiles": [
+    {
+      "fileName": "license-audit.json",
+      "role": "license-audit",
+      "sizeBytes": 32832,
+      "sha256": "992bf6c302dbd07c3f3d131e1d1fd7feca4f1daeb0281fcd7aef7cfe4a533e4f"
+    },
+    {
+      "fileName": "release-notes.md",
+      "role": "release-notes",
+      "sizeBytes": 7209,
+      "sha256": "01a6550784785bcde548619d0ab62dcee9561bdcc0442df2b9ddee925eca85a0"
+    },
+    {
+      "fileName": "sbom.cdx.json",
+      "role": "sbom",
+      "sizeBytes": 703422,
+      "sha256": "cb004d27d78d99d933bf7e9013081211d094cebc045a53c4968c65c43ed1622d"
+    },
+    {
+      "fileName": "test-report.json",
+      "role": "test-report",
+      "sizeBytes": 1313,
+      "sha256": "1ef294d00a8ffca1fb649d1debe0a5cf48665de8b121f371712279296148b0b4"
+    },
+    {
+      "fileName": "THIRD-PARTY-NOTICES.md",
+      "role": "third-party-notices",
+      "sizeBytes": 1233708,
+      "sha256": "c2addc94136a8ce2d7187881fe91edc9c03b535b1310b8e8f435cba2d2a7e5ba"
+    }
+  ],
+  "checks": {
+    "artifactCount": 5,
+    "expectedArtifactCount": 5,
+    "sizeGate": "pass",
+    "allArtifactsPresent": true,
+    "allSupportingFilesPresent": true,
+    "versionConsistent": true,
+    "testReportAllPassed": true,
+    "licenseAuditBlocked": 0
+  },
+  "publishReady": false,
+  "releaseBlockers": [
+    "signing-notarization-pending",
+    "human-approval-pending"
+  ]
+}

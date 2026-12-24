@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0",
+  "commit": "642eac2c731c993a31fee91b98b5a73f32bde586",
+  "generatedAt": "2026-12-24T02:10:06Z",
+  "platform": {
+    "system": "Linux",
+    "release": "7.0.0-1024-azure",
+    "machine": "x86_64"
+  },
+  "suites": [
+    {
+      "id": "rust-unit",
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml",
+      "exitCode": 0,
+      "status": "passed",
+      "passed": 420,
+      "failed": 0,
+      "ignored": 1,
+      "durationMs": 141982,
+      "failedCases": [],
+      "failedCasesTruncated": false
+    },
+    {
+      "id": "frontend-unit",
+      "command": "pnpm test",
+      "exitCode": 0,
+      "status": "passed",
+      "passed": 341,
+      "failed": 0,
+      "ignored": 0,
+      "durationMs": 2223,
+      "failedCases": [],
+      "failedCasesTruncated": false
+    },
+    {
+      "id": "scripts-unit",
+      "command": "/usr/bin/python3 -m unittest discover -s scripts/tests",
+      "exitCode": 0,
+      "status": "passed",
+      "passed": 237,
+      "failed": 0,
+      "ignored": 0,
+      "durationMs": 13750,
+      "failedCases": [],
+      "failedCasesTruncated": false
+    }
+  ],
+  "summary": {
+    "passed": 998,
+    "failed": 0,
+    "ignored": 1,
+    "total": 999,
+    "failedCases": 0,
+    "failedCasesTruncated": false
+  },
+  "allPassed": true
+}
