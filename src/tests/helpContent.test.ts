@@ -127,9 +127,10 @@ describe("指纹主题（RT-12-10：指纹上下文提示；RT-06-05）", () => 
 describe("SFTP 冲突主题（RT-12-10；RT-10 冲突/中断/不自动重试）", () => {
   const text = topicText("sftp-conflict");
 
-  it("说明覆盖确认与目标变化（stale）禁写", () => {
-    expect(text).toContain("覆盖确认");
-    expect(text).toContain("未确认前不会写入");
+  it("说明上传拒绝覆盖、下载不弹覆盖确认与目标变化（stale）禁写", () => {
+    expect(text).toContain("拒绝覆盖");
+    expect(text).toContain("不会覆盖已有远端文件");
+    expect(text).toContain("下载前不会弹出覆盖确认");
     expect(text).toContain("目标文件");
     expect(text).toContain("变化");
     expect(text).toContain("stale");
@@ -145,6 +146,20 @@ describe("SFTP 冲突主题（RT-12-10；RT-10 冲突/中断/不自动重试）"
     expect(text).toContain(".auronex-part");
     expect(text).toContain("保留");
     expect(text).toContain("不会自动清理");
+  });
+});
+
+describe("主机管理主题（新建/编辑/复制/删除）", () => {
+  const text = topicText("hosts");
+
+  it("说明新建/编辑/并发冲突/复制不带凭据/删除范围与依赖", () => {
+    expect(text).toContain("+ 新建主机");
+    expect(text).toContain("并发冲突");
+    expect(text).toContain("不继承已保存的凭据引用与连接历史");
+    expect(text).toContain("只移除本地配置");
+    expect(text).toContain("不会自动断开已建立的会话");
+    expect(text).toContain("显式勾选");
+    expect(text).toContain("测试连接");
   });
 });
 

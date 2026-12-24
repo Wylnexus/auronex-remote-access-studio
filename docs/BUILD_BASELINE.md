@@ -308,3 +308,37 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | V10（低） | 严格模式字段门禁边界、非规范支撑文件名、签名后哈希重算等 | ADR-010/CHECKLIST/§9.4 已如实记录；正式发布前按 RELEASE_CHECKLIST 人工核对与阶段 11 真实签名流程处理。 |
 
 整改后（C3 工作区）门禁：Rust 420/0/1；前端 341；脚本 **256**（+19：元数据 78→91、测试报告 71→77）；`run_test_report.py` e2e 1017 passed / 0 failed / 1 ignored / total 1018。**候选记录仍绑定 C1（`642eac2`，run 51488136584）**：C3 为候选后的复验加固（校验脚本/CI `--locked`/expected 绑定/一处关于页错误提示位置/文档），不改变已归档候选包的元数据与哈希；正式发布/阶段 11 必须从最终签名提交重新构建、签名、重算哈希并复验。C3 提交的 CI run 见最终汇报。
+
+## 10. 2026-12-24 补充：主机管理 UI、README 使用说明与个人开发者指南（C4）
+
+> 背景：用户要求"个人开发者如何完成 Q-18/Q-16"并"完善 README 为使用说明文档"。核对发现原候选缺少主机新建/编辑/复制/删除的界面（仅后端命令与列表/收藏/批量），README 无法给出真实可用的上手流程，故本轮同时补齐主机管理 UI 与帮助主题，再重写 README 并新增个人开发者发布指南。
+
+### 10.1 代码/文档变更
+
+- **主机管理 UI**（仅前端接线，复用既有白名单 IPC，无后端/依赖变更）：
+  - 新增 `src/stores/hostForm.ts`：表单值 ↔ `HostInput` 纯逻辑（名称/地址/端口/用户名/标签/收藏；trim、长度上限 255、端口 1–65535、标签中英文逗号去重、标签 JSON ≤4096、编辑保留 id/groupId、新建生成 id、复制名称校验、并发冲突/数据库不可用错误映射、不把可能含秘密的原始错误回显）。
+  - `src/pages/hosts/hostListPage.ts`：工具栏“+ 新建主机”、行内“编辑/复制/删除”、受控 `<dialog>` 表单（字段级错误聚焦、保存中禁用、并发冲突提示并刷新、不静默覆盖）、复制（默认“原名 副本”，新 ID，不继承凭据/历史）、删除（确认；仅本地配置）、操作状态区 `#host-status`。
+  - 帮助：`HELP_TOPICS` 新增 `hosts` 主题；修正 `sftp-conflict` 主题与实际实现一致（上传拒绝覆盖已存在远端目标；下载不弹覆盖确认、先写 `.auronex-part` 后落盘——覆盖确认/跳过/另存为 RT-10-23 仍未实现）。
+- **README**：重写为使用说明（功能概览、系统要求、获取/校验/安装、快速上手、主机管理、连接与终端、SFTP、快捷键、帮助/更新/关于、备份/恢复/清理、数据位置与隐私、故障排除、源码构建、当前限制与缺口、许可证与第三方通知、文档索引），并如实标注候选未签名与各缺口。
+- **个人开发者指南**：新增 `docs/SOLO_DEVELOPER_GUIDE.md`：Q-18 许可证选项（MIT / Apache-2.0 / MIT OR Apache-2.0 / 专有）与逐文件修改清单；Q-16 macOS（Apple Developer US$99/年、Developer ID、notarytool、stapler）与 Windows（Azure Trusted Signing 或 OV/EV 证书、signtool）步骤、费用、Secrets 清单、受保护 Environment、证书到位后的 CI 改造与禁止事项；Q-05/Q-07/Q-15/Q-20 个人确认方式与执行顺序。
+- **文档同步**：README、SOLO_DEVELOPER_GUIDE、OPEN_QUESTIONS（Q-16/Q-18 指引 + 变更记录）、RELEASE_CHECKLIST（指引）、REQUIREMENTS_TRACEABILITY v1.5（RT-05-02/04/09/10 + 变更记录）、本文件 §10。
+
+### 10.2 本机实测（C4 工作区）
+
+| 命令 | 退出码 | 结果 |
+| --- | --- | --- |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 0 | **13 文件 / 358 passed**（+17：hostForm 16 项 + 帮助主题/契约 1 项） |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 0 | JS 456.29 kB（gzip 121.57 kB）、CSS 35.87 kB（gzip 8.43 kB）、index 0.69 kB |
+| `cargo test --locked --manifest-path src-tauri/Cargo.toml` | 0 | 420 passed / 0 failed / 1 ignored（无后端改动） |
+| `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` | 0 | 通过 |
+| `cargo clippy --all-targets --locked --manifest-path src-tauri/Cargo.toml -- -D warnings` | 0 | 无 warning |
+| `python3 scripts/generate_sbom.py --check` / `check_licenses.py` / `generate_notices.py --check` | 0 | PASS（637 组件；582/55/0/0；通知 1,233,708 B 未变） |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests` | 0 | Ran 256 tests, OK |
+| `PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_test_report.py --pnpm /tmp/dshbin/pnpm --output /tmp/c4-test-report.json` | 0 | rust 420/0/1、frontend 358/0/0、scripts 256/0/0；passed 1034 / failed 0 / ignored 1 / total 1035；`allPassed=true` |
+
+### 10.3 未执行/限制
+
+- 主机表单 UI 未做真实 GUI 点击/屏幕阅读器人工验收；DOM 级交互未自动化（纯逻辑 16 项单测 + 源码接线契约测试覆盖）。
+- 主机分组/profile、SSH config 导入导出、测试连接、SFTP 覆盖确认（RT-10-23）等仍为缺口（README“当前限制”列出）；不因本轮 README/UI 补齐而宣称这些项完成。
+- Q-16/Q-18/Q-05/Q-07/Q-15/Q-20 状态不变（指南提供操作路径，不代替用户选择与付费/审批）。
+- C4 是**候选之后**的功能/文档提交：原候选记录（C1 `642eac2`）不含主机 CRUD UI；已重新构建并更新候选记录（见 `docs/RELEASE_CANDIDATE_0.1.0.md` 与 C4 CI run），正式发布仍须从最终签名提交重建。

@@ -10,6 +10,8 @@
 - 人工批准：**未批准**（`approval.status = "pending"`；`releaseBlockers = ["signing-notarization-pending", "human-approval-pending"]`）
 - 归档提交：本文件、`release/0.1.0/candidate/{release-metadata.json,SHA256SUMS,test-report.json}` 由候选 CI run 完成后的 docs-only 提交归档（候选产物仍绑定源码提交 `642eac2` 与其 CI run 51488136584）；安装包二进制不提交仓库（避免大二进制入库），以 CI artifact `release-candidate-0.1.0` 与 `SHA256SUMS` 为准，保留期遵循 GitHub Actions artifact 策略。
 
+> **C4 更新（2026-12-24）**：后续提交补齐了主机新建/编辑/复制/删除 UI、帮助主题与 README/个人开发者指南（见 BUILD_BASELINE §10）。C1 候选（`642eac2`）不含主机 CRUD 界面，已被最终提交候选取代；本文件的提交/run/产物表将在 C4 CI run 完成后更新为最终候选，`release/0.1.0/candidate/` 同步替换。C4 为功能/文档提交，其 CI run 记录见最终汇报。
+
 ## 1. 自动门禁与证据
 
 | 检查 | 结果 | 证据 |
