@@ -415,6 +415,8 @@ describe("LICENSE_NOTE 与 HELP_OFFLINE_NOTE（RT-12-12、RT-12-10、Q-18）", (
     expect(LICENSE_NOTE).toContain("第三方");
     expect(LICENSE_NOTE).toContain("版权通知");
     expect(LICENSE_NOTE).toContain("发布");
+    expect(LICENSE_NOTE).toContain("THIRD-PARTY-NOTICES.md");
+    expect(LICENSE_NOTE).toContain("查看第三方通知");
   });
 
   it("HELP_OFFLINE_NOTE 说明离线可用，且仅手动检查更新/确认外部链接才联网", () => {

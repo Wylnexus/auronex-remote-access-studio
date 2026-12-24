@@ -1,0 +1,23 @@
+{
+  "cargo": {
+    "externalCount": 536,
+    "lockSha256": "678b237611c25346d3dd52db9432c7e507e6788f19418c4455d1433b2a3eda57",
+    "lockfile": "src-tauri/Cargo.lock",
+    "packageCount": 537
+  },
+  "npm": {
+    "buildCount": 98,
+    "lockSha256": "deccca2949cd1555401b54616e764496ec4d9e7da0892ae397a514f9280ffbf0",
+    "lockfile": "pnpm-lock.yaml",
+    "lockfileVersion": "9.0",
+    "packageCount": 101,
+    "runtimeCount": 3,
+    "runtimeKeys": [
+      "@tauri-apps/api@2.13.0",
+      "@xterm/addon-fit@0.11.0",
+      "@xterm/xterm@6.0.0"
+    ],
+    "unreachableKeys": []
+  },
+  "schemaVersion": 1
+}

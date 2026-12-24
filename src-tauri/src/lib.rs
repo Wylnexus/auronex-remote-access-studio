@@ -21,7 +21,7 @@ use commands::{
     recovery_retry, search_hosts, set_host_favorite, sftp_cancel_task, sftp_connect, sftp_delete,
     sftp_download, sftp_get_file, sftp_list_dir, sftp_mkdir, sftp_pump, sftp_put_file, sftp_rename,
     sftp_start_next, sftp_tasks, sftp_upload, ssh_auth_respond, ssh_connect, ssh_disconnect,
-    ssh_resize, ssh_send_input, startup_status, update_host, TauriEventSink,
+    ssh_resize, ssh_send_input, startup_status, third_party_notices, update_host, TauriEventSink,
 };
 use storage::recovery::{self, DbFailureCode};
 use storage::Database;
@@ -138,6 +138,7 @@ pub fn run() {
             data_retention_preview,
             delete_local_data,
             open_external_url,
+            third_party_notices,
             list_hosts,
             search_hosts,
             create_host,

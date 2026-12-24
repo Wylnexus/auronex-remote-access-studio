@@ -190,7 +190,7 @@ export const UNINSTALL_GUIDE: string[] = [
  * 第三方依赖审计见 docs/LICENSE_AUDIT.md，发布时随附第三方通知。
  */
 export const LICENSE_NOTE =
-  "应用自身许可证待确认（Q-18）：项目自身许可证尚未确定，在许可证确认前不对外宣称具体许可条款。第三方依赖的许可证审计结果见 docs/LICENSE_AUDIT.md；正式发布时将在安装包或应用内随附第三方许可证与版权通知（PRD §15）。";
+  "应用自身许可证待确认（Q-18）：项目自身许可证尚未确定，在许可证确认前不对外宣称具体许可条款。第三方组件许可证与版权通知已随应用内提供（点击下方“查看第三方通知”阅读完整内容，与仓库根 THIRD-PARTY-NOTICES.md 同源），审计摘要见 docs/LICENSE_AUDIT.md；正式发布前仍需确认应用自身许可证并补齐根 LICENSE 文件。";
 
 /** 离线可用说明：帮助内容随应用内置，只有手动检查更新或确认打开外部链接时才联网。 */
 export const HELP_OFFLINE_NOTE =

@@ -23,6 +23,7 @@ const EXPECTED_APP_COMMANDS = [
   "data_retention_preview",
   "delete_local_data",
   "open_external_url",
+  "third_party_notices",
 ];
 
 function parseCsp(csp: string): Map<string, string[]> {

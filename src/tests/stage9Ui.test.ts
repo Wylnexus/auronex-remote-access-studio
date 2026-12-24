@@ -279,6 +279,20 @@ describe("阶段 9 UI 源码契约（静态检查）", () => {
     expect(source).toContain("只读执行 SQLite 完整性检查");
   });
 
+  it("应用内第三方通知（RT-15-04）：关于页入口、命令封装与嵌入全文样式", () => {
+    const help = read("src/pages/help/helpPage.ts");
+    expect(help).toContain("thirdPartyNotices");
+    expect(help).toContain("查看第三方通知");
+    expect(help).toContain("#help-third-party-notices");
+    expect(help).toContain("notices-text");
+    expect(help).toContain("与仓库根 THIRD-PARTY-NOTICES.md 同源");
+    const app = read("src/services/tauri_api/app.ts");
+    expect(app).toContain('invoke<ThirdPartyNotices>("third_party_notices")');
+    const css = read("src/styles.css");
+    expect(css).toContain(".notices-dialog");
+    expect(css).toContain(".notices-text");
+  });
+
   it("删除本地数据：先校验输入短语，再 window.confirm，最后才调用 deleteLocalData（RT-11-23）", () => {
     const help = read("src/pages/help/helpPage.ts");
     const confirmIndex = help.indexOf("window.confirm(DELETE_DATA_FINAL_CONFIRM)");

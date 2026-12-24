@@ -559,6 +559,29 @@ pub fn open_external_url(state: State<'_, AppState>, url: String) -> Result<(), 
     open_external_url_with(&state, &url, browser::open_url_in_system_browser)
 }
 
+/// 第三方组件许可证与通知全文（应用内"关于 → 查看第三方通知"）。
+///
+/// 文本与仓库根 `THIRD-PARTY-NOTICES.md` 同源（编译期嵌入），随安装包分发，
+/// 跨平台一致；应用自身许可证仍待确认（Q-18），本文件不臆造应用许可。
+pub const THIRD_PARTY_NOTICES_MARKDOWN: &str = include_str!("../../../THIRD-PARTY-NOTICES.md");
+
+/// 第三方通知文档（标题 + Markdown 全文）。
+#[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ThirdPartyNotices {
+    pub title: &'static str,
+    pub content: &'static str,
+}
+
+/// 返回第三方组件许可证与通知全文（只读；不含秘密）。
+#[tauri::command(rename_all = "camelCase")]
+pub fn third_party_notices() -> ThirdPartyNotices {
+    ThirdPartyNotices {
+        title: "第三方组件许可证与通知",
+        content: THIRD_PARTY_NOTICES_MARKDOWN,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -711,6 +734,37 @@ mod tests {
         // 关于页的官方链接必须能通过外部链接白名单。
         assert_eq!(validate_external_url(info.official_release_page), Ok(()));
         assert_eq!(validate_external_url(info.official_repo_url), Ok(()));
+    }
+
+    #[test]
+    fn third_party_notices_embed_generated_document_without_local_paths() {
+        let notices = third_party_notices();
+        assert_eq!(notices.title, "第三方组件许可证与通知");
+        assert!(
+            notices.content.len() > 1000,
+            "通知应包含生成的第三方组件与许可文本"
+        );
+        assert!(notices.content.contains("MIT"), "应包含 MIT 许可声明");
+        assert!(
+            notices.content.contains("Apache-2.0"),
+            "应包含 Apache-2.0 许可声明"
+        );
+        assert!(
+            notices.content.contains("generate_notices.py"),
+            "应说明来源/更新方式"
+        );
+        assert!(
+            notices.content.contains("应用自身许可证"),
+            "应披露应用自身许可证待确认（Q-18）"
+        );
+        // 不得把构建机/维护者本机绝对路径带入应用内文本。
+        assert!(!notices.content.contains("/Users/"));
+        assert!(!notices.content.contains("/home/"));
+        let json = serde_json::to_value(&notices).expect("序列化");
+        assert_eq!(json["title"], "第三方组件许可证与通知");
+        assert!(json["content"]
+            .as_str()
+            .is_some_and(|text| !text.is_empty()));
     }
 
     #[test]

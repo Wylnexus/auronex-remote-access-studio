@@ -22,3 +22,14 @@ dist/
 *.msi
 *.deb
 *.rpm
+
+# Stage 10: local release-candidate staging (CI artifacts are downloaded here
+# for verification; binaries are already ignored above)
+artifacts/
+build-artifacts/
+release-inputs/
+artifact-*/
+
+# Python bytecode from release scripts / unit tests
+__pycache__/
+*.pyc

@@ -1,0 +1,1025 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-23T14:56:09+08:00",
+  "version": "0.1.0",
+  "application": "Auronex Remote Access Studio",
+  "policy": {
+    "policyVersion": "1.0",
+    "allowed": [
+      "0BSD",
+      "Apache-2.0",
+      "BSD-1-Clause",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "BSL-1.0",
+      "CC0-1.0",
+      "ISC",
+      "MIT",
+      "MIT-0",
+      "MPL-2.0",
+      "OpenSSL",
+      "Unicode-3.0",
+      "Unicode-DFS-2016",
+      "Unlicense",
+      "Zlib"
+    ],
+    "reviewLicenses": [
+      "MPL-2.0"
+    ],
+    "withExceptions": [
+      "LLVM-exception",
+      "Unicode-3.0"
+    ],
+    "reviewRules": "review (non-blocking, recorded with a per-component recommendation) when an expression contains AND, contains WITH, has more than two OR branches, has an optional LGPL or strong-copyleft OR branch, or includes MPL-2.0",
+    "reviewFlags": [
+      "MPL-2.0",
+      "contains-AND",
+      "contains-WITH",
+      "more-than-two-OR-branches",
+      "optional-LGPL-branch",
+      "optional-copyleft-branch"
+    ],
+    "blocked": [
+      "missing or empty license",
+      "unparseable license expression",
+      "unknown license token or UNLICENSED",
+      "WITH exception not in whitelist",
+      "strong copyleft (GPL/AGPL/SSPL/EUPL/...) or non-MPL weak copyleft (LGPL/CDDL/EPL/...) when required or the only branch"
+    ],
+    "strongCopyleft": [
+      "AGPL-3.0-only",
+      "AGPL-3.0-or-later",
+      "APSL-2.0",
+      "CPAL-1.0",
+      "CPL-1.0",
+      "EUPL-1.1",
+      "EUPL-1.2",
+      "GPL-2.0-only",
+      "GPL-2.0-or-later",
+      "GPL-3.0-only",
+      "GPL-3.0-or-later",
+      "OSL-3.0",
+      "QPL-1.0",
+      "SSPL-1.0"
+    ],
+    "weakCopyleft": [
+      "CDDL-1.0",
+      "CDDL-1.1",
+      "CPL-1.0",
+      "EPL-1.0",
+      "EPL-2.0",
+      "IPL-1.0",
+      "LGPL-2.0-only",
+      "LGPL-2.0-or-later",
+      "LGPL-2.1-only",
+      "LGPL-2.1-or-later",
+      "LGPL-3.0-only",
+      "LGPL-3.0-or-later"
+    ],
+    "legacyOrSeparators": [
+      "/"
+    ],
+    "notes": "OR: any allowed branch is sufficient and the most permissive branch is selected; AND: every branch must be allowed; WITH: base license must be allowed and the exception must be whitelisted. Cargo's legacy '/' separator is treated as OR. unknown counts components whose license is missing, unparseable, unlicensed, contains an unknown token, or uses a non-whitelisted exception. This policy is a candidate pending legal confirmation (Q-05/Q-15, ADR-009)."
+  },
+  "summary": {
+    "total": 637,
+    "cargo": 536,
+    "npm": 101,
+    "allowed": 582,
+    "review": 55,
+    "blocked": 0,
+    "unknown": 0
+  },
+  "blocked": [],
+  "review": [
+    {
+      "name": "adler2",
+      "version": "2.0.1",
+      "ecosystem": "cargo",
+      "license": "0BSD OR MIT OR Apache-2.0",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "aws-lc-rs",
+      "version": "1.20.0",
+      "ecosystem": "cargo",
+      "license": "ISC AND (Apache-2.0 OR ISC)",
+      "flags": [
+        "contains-AND"
+      ],
+      "reason": "含 AND 组合",
+      "recommendation": "AND 组合须同时满足各许可证，消费侧选择：Apache-2.0 + ISC；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "Apache-2.0",
+        "ISC"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "aws-lc-sys",
+      "version": "0.48.0",
+      "ecosystem": "cargo",
+      "license": "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
+      "flags": [
+        "contains-AND",
+        "more-than-two-OR-branches"
+      ],
+      "reason": "含 AND 组合；OR 分支多于两个",
+      "recommendation": "AND 组合须同时满足各许可证，消费侧选择：MIT + MIT-0 + Apache-2.0 + BSD-3-Clause + ISC；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT",
+        "MIT-0",
+        "Apache-2.0",
+        "BSD-3-Clause",
+        "ISC"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "brotli",
+      "version": "9.1.6",
+      "ecosystem": "cargo",
+      "license": "BSD-3-Clause AND MIT",
+      "flags": [
+        "contains-AND"
+      ],
+      "reason": "含 AND 组合",
+      "recommendation": "AND 组合须同时满足各许可证，消费侧选择：MIT + BSD-3-Clause；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT",
+        "BSD-3-Clause"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "cssparser",
+      "version": "0.38.0",
+      "ecosystem": "cargo",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "cssparser-macros",
+      "version": "0.7.1",
+      "ecosystem": "cargo",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "dispatch2",
+      "version": "0.3.1",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "dpi",
+      "version": "0.1.2",
+      "ecosystem": "cargo",
+      "license": "Apache-2.0 AND MIT",
+      "flags": [
+        "contains-AND"
+      ],
+      "reason": "含 AND 组合",
+      "recommendation": "AND 组合须同时满足各许可证，消费侧选择：MIT + Apache-2.0；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT",
+        "Apache-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "dtoa-short",
+      "version": "0.3.5",
+      "ecosystem": "cargo",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "dunce",
+      "version": "1.0.5",
+      "ecosystem": "cargo",
+      "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT-0；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT-0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "fiat-crypto",
+      "version": "0.3.0",
+      "ecosystem": "cargo",
+      "license": "MIT OR Apache-2.0 OR BSD-1-Clause",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "linux-raw-sys",
+      "version": "0.12.1",
+      "ecosystem": "cargo",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "flags": [
+        "contains-WITH",
+        "more-than-two-OR-branches"
+      ],
+      "reason": "含 WITH 例外；OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留 WITH 例外声明与基础许可证文本；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.8.9",
+      "ecosystem": "cargo",
+      "license": "MIT OR Zlib OR Apache-2.0",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "miniz_oxide",
+      "version": "0.9.1",
+      "ecosystem": "cargo",
+      "license": "MIT OR Zlib OR Apache-2.0",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "num_enum",
+      "version": "0.7.6",
+      "ecosystem": "cargo",
+      "license": "BSD-3-Clause OR MIT OR Apache-2.0",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "num_enum_derive",
+      "version": "0.7.6",
+      "ecosystem": "cargo",
+      "license": "BSD-3-Clause OR MIT OR Apache-2.0",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-app-kit",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-cloud-kit",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-core-data",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-core-foundation",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-core-graphics",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-core-image",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-core-location",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-core-text",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-exception-helper",
+      "version": "0.1.1",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-io-surface",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-quartz-core",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-ui-kit",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-user-notifications",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "objc2-web-kit",
+      "version": "0.3.2",
+      "ecosystem": "cargo",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "option-ext",
+      "version": "0.2.0",
+      "ecosystem": "cargo",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "r-efi",
+      "version": "5.3.0",
+      "ecosystem": "cargo",
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "flags": [
+        "more-than-two-OR-branches",
+        "optional-LGPL-branch"
+      ],
+      "reason": "OR 分支多于两个；含可选 LGPL 分支",
+      "recommendation": "消费侧选择宽松分支：MIT；不采用 LGPL-2.1-or-later 分支；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "r-efi",
+      "version": "7.2.0",
+      "ecosystem": "cargo",
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "flags": [
+        "more-than-two-OR-branches",
+        "optional-LGPL-branch"
+      ],
+      "reason": "OR 分支多于两个；含可选 LGPL 分支",
+      "recommendation": "消费侧选择宽松分支：MIT；不采用 LGPL-2.1-or-later 分支；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "raw-window-handle",
+      "version": "0.6.2",
+      "ecosystem": "cargo",
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "rustix",
+      "version": "1.1.6",
+      "ecosystem": "cargo",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "flags": [
+        "contains-WITH",
+        "more-than-two-OR-branches"
+      ],
+      "reason": "含 WITH 例外；OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留 WITH 例外声明与基础许可证文本；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "selectors",
+      "version": "0.41.0",
+      "ecosystem": "cargo",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "static_vcruntime",
+      "version": "3.0.0",
+      "ecosystem": "cargo",
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "flags": [
+        "more-than-two-OR-branches"
+      ],
+      "reason": "OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "target-lexicon",
+      "version": "0.13.5",
+      "ecosystem": "cargo",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "flags": [
+        "contains-WITH"
+      ],
+      "reason": "含 WITH 例外",
+      "recommendation": "消费侧选择宽松分支：Apache-2.0 WITH LLVM-exception；保留 WITH 例外声明与基础许可证文本；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "Apache-2.0 WITH LLVM-exception"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "unicode-ident",
+      "version": "1.0.27",
+      "ecosystem": "cargo",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "flags": [
+        "contains-AND"
+      ],
+      "reason": "含 AND 组合",
+      "recommendation": "AND 组合须同时满足各许可证，消费侧选择：MIT + Unicode-3.0；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT",
+        "Unicode-3.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "wasi",
+      "version": "0.11.1+wasi-snapshot-preview1",
+      "ecosystem": "cargo",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "flags": [
+        "contains-WITH",
+        "more-than-two-OR-branches"
+      ],
+      "reason": "含 WITH 例外；OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留 WITH 例外声明与基础许可证文本；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "wasip2",
+      "version": "1.0.4+wasi-0.2.12",
+      "ecosystem": "cargo",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "flags": [
+        "contains-WITH",
+        "more-than-two-OR-branches"
+      ],
+      "reason": "含 WITH 例外；OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留 WITH 例外声明与基础许可证文本；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "wit-bindgen",
+      "version": "0.57.1",
+      "ecosystem": "cargo",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "flags": [
+        "contains-WITH",
+        "more-than-two-OR-branches"
+      ],
+      "reason": "含 WITH 例外；OR 分支多于两个",
+      "recommendation": "消费侧选择宽松分支：MIT；保留 WITH 例外声明与基础许可证文本；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MIT"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-android-arm64",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-darwin-arm64",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-darwin-x64",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-freebsd-x64",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-linux-arm-gnueabihf",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-linux-arm64-gnu",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-linux-arm64-musl",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-linux-x64-gnu",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-linux-x64-musl",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-wasm",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-win32-arm64-msvc",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    },
+    {
+      "name": "lightningcss-win32-x64-msvc",
+      "version": "1.33.0",
+      "ecosystem": "npm",
+      "license": "MPL-2.0",
+      "flags": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0 弱 copyleft，需保留版权与许可证声明",
+      "recommendation": "消费侧选择宽松分支：MPL-2.0；MPL-2.0 是文件级弱 copyleft：保留版权与许可证声明；修改 MPL 覆盖文件需按 MPL-2.0 披露；保留所选许可证的版权与许可声明。",
+      "selected": [
+        "MPL-2.0"
+      ],
+      "status": "review"
+    }
+  ],
+  "licenseCounts": {
+    "(MIT OR Apache-2.0) AND Unicode-3.0": 1,
+    "0BSD OR MIT OR Apache-2.0": 1,
+    "Apache-2.0": 30,
+    "Apache-2.0 / MIT": 1,
+    "Apache-2.0 AND MIT": 1,
+    "Apache-2.0 OR MIT": 99,
+    "Apache-2.0 WITH LLVM-exception": 1,
+    "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": 5,
+    "Apache-2.0/MIT": 3,
+    "BSD-3-Clause": 6,
+    "BSD-3-Clause AND MIT": 1,
+    "BSD-3-Clause OR MIT OR Apache-2.0": 2,
+    "BSD-3-Clause/MIT": 1,
+    "CC0-1.0 OR MIT-0 OR Apache-2.0": 1,
+    "ISC": 2,
+    "ISC AND (Apache-2.0 OR ISC)": 1,
+    "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)": 1,
+    "MIT": 163,
+    "MIT OR Apache-2.0": 232,
+    "MIT OR Apache-2.0 OR BSD-1-Clause": 1,
+    "MIT OR Apache-2.0 OR LGPL-2.1-or-later": 2,
+    "MIT OR Apache-2.0 OR Zlib": 2,
+    "MIT OR Zlib OR Apache-2.0": 2,
+    "MIT/Apache-2.0": 16,
+    "MPL-2.0": 18,
+    "Unicode-3.0": 18,
+    "Unlicense OR MIT": 7,
+    "Unlicense/MIT": 2,
+    "Zlib": 2,
+    "Zlib OR Apache-2.0 OR MIT": 15
+  },
+  "licenseCountsByEcosystem": {
+    "cargo": {
+      "(MIT OR Apache-2.0) AND Unicode-3.0": 1,
+      "0BSD OR MIT OR Apache-2.0": 1,
+      "Apache-2.0": 7,
+      "Apache-2.0 / MIT": 1,
+      "Apache-2.0 AND MIT": 1,
+      "Apache-2.0 OR MIT": 86,
+      "Apache-2.0 WITH LLVM-exception": 1,
+      "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": 5,
+      "Apache-2.0/MIT": 3,
+      "BSD-3-Clause": 5,
+      "BSD-3-Clause AND MIT": 1,
+      "BSD-3-Clause OR MIT OR Apache-2.0": 2,
+      "BSD-3-Clause/MIT": 1,
+      "CC0-1.0 OR MIT-0 OR Apache-2.0": 1,
+      "ISC": 1,
+      "ISC AND (Apache-2.0 OR ISC)": 1,
+      "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)": 1,
+      "MIT": 113,
+      "MIT OR Apache-2.0": 232,
+      "MIT OR Apache-2.0 OR BSD-1-Clause": 1,
+      "MIT OR Apache-2.0 OR LGPL-2.1-or-later": 2,
+      "MIT OR Apache-2.0 OR Zlib": 2,
+      "MIT OR Zlib OR Apache-2.0": 2,
+      "MIT/Apache-2.0": 16,
+      "MPL-2.0": 5,
+      "Unicode-3.0": 18,
+      "Unlicense OR MIT": 7,
+      "Unlicense/MIT": 2,
+      "Zlib": 2,
+      "Zlib OR Apache-2.0 OR MIT": 15
+    },
+    "npm": {
+      "Apache-2.0": 23,
+      "Apache-2.0 OR MIT": 13,
+      "BSD-3-Clause": 1,
+      "ISC": 1,
+      "MIT": 50,
+      "MPL-2.0": 13
+    }
+  },
+  "inputs": {
+    "cargoLock": "src-tauri/Cargo.lock",
+    "cargoLockSha256": "678b237611c25346d3dd52db9432c7e507e6788f19418c4455d1433b2a3eda57",
+    "cargoPackages": 537,
+    "cargoExternalPackages": 536,
+    "pnpmLock": "pnpm-lock.yaml",
+    "pnpmLockSha256": "deccca2949cd1555401b54616e764496ec4d9e7da0892ae397a514f9280ffbf0",
+    "npmPackages": 101
+  },
+  "artifacts": {
+    "sbom": "release/0.1.0/sbom.cdx.json",
+    "licenseAudit": "release/0.1.0/license-audit.json",
+    "thirdPartyNotices": "THIRD-PARTY-NOTICES.md"
+  }
+}

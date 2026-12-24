@@ -1,7 +1,11 @@
 name: CI
 
-# Stage 1 baseline pipeline. Signing/notarization, SBOM and artifact metadata
-# are release-stage (10) concerns and are intentionally not claimed here.
+# Stage 10 pipeline: static checks/tests, three-platform builds + four package
+# formats, release supply-chain checks (license audit, SBOM, third-party
+# notices), and a self-contained release-candidate bundle.
+# Signing/notarization is NOT performed here: Q-16 credentials are not
+# configured, so the candidate bundle is explicitly marked
+# `unsigned-candidate` and is not publish-ready (see docs/ADR/ADR-010).
 on:
   push:
     branches: [main]
@@ -50,10 +54,23 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Frontend typecheck and build
         run: pnpm build
-      - name: Frontend unit tests
-        run: pnpm test
-      - name: Package-size gate unit tests
-        run: python3 -m unittest discover -s scripts/tests -v
+      # 发布供应链静态门禁（阶段 10）：离线使用仓库内缓存与锁文件；
+      # 不联网、不依赖 PyYAML（刷新缓存仅由维护者在本地执行）。
+      - name: License audit and SBOM drift check
+        run: |
+          set -e
+          python3 scripts/generate_sbom.py --check
+          python3 scripts/check_licenses.py
+          python3 scripts/generate_notices.py --check
+      # 运行 Rust / 前端 / 脚本测试并生成机器可读测试报告（RT-14-07/09）。
+      # 任何套件失败时脚本退出 1，阻断后续 job。
+      - name: Run test suites and generate test report
+        run: python3 scripts/run_test_report.py --output build-artifacts/test-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: build-artifacts/test-report.json
+          if-no-files-found: error
 
   build:
     name: Build ${{ matrix.os }} (${{ matrix.target }})
@@ -129,4 +146,58 @@ jobs:
           # Tauri v2 产物位于 bundle/<type>/ 子目录（dmg/msi/deb/rpm）。
           path: src-tauri/target/${{ matrix.target }}/release/bundle/**/${{ matrix.artifact }}
           # 未找到产物必须报错，避免门禁通过但产物静默缺失。
+          if-no-files-found: error
+
+  release-candidate:
+    name: Release candidate bundle (unsigned)
+    needs: [static, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 下载 5 个构建 job 的产物（目录结构 artifact-<target>-<index>/...）。
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: artifact-*
+          path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-report
+          path: release-inputs
+      # 生成 SBOM/审计/通知（离线；与提交的 release/0.1.0 文件同一来源），
+      # 然后生成自包含候选发布包并做独立校验。任何门禁失败都会使 job 失败。
+      - name: Build and verify release-candidate bundle
+        run: |
+          set -e
+          mkdir -p release-inputs candidate
+          SBOM_TIMESTAMP="$(git show -s --format=%cI HEAD)"
+          python3 scripts/generate_sbom.py \
+            --timestamp "$SBOM_TIMESTAMP" \
+            --output release-inputs/sbom.cdx.json \
+            --audit-output release-inputs/license-audit.json
+          python3 scripts/check_licenses.py \
+            --sbom release-inputs/sbom.cdx.json \
+            --audit release-inputs/license-audit.json
+          python3 scripts/generate_notices.py --check
+          cp THIRD-PARTY-NOTICES.md release-inputs/THIRD-PARTY-NOTICES.md
+          cp docs/RELEASE_NOTES_0.1.0.md release-inputs/release-notes.md
+          python3 scripts/generate_release_metadata.py \
+            --artifacts-dir artifacts \
+            --output-dir candidate \
+            --version 0.1.0 \
+            --commit "${{ github.sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-attempt "${{ github.run_attempt }}" \
+            --ref "${{ github.ref }}" \
+            --event "${{ github.event_name }}" \
+            --signature-status unsigned-candidate \
+            --test-report release-inputs/test-report.json \
+            --sbom release-inputs/sbom.cdx.json \
+            --license-audit release-inputs/license-audit.json \
+            --notices release-inputs/THIRD-PARTY-NOTICES.md \
+            --release-notes release-inputs/release-notes.md
+          python3 scripts/verify_release.py --release-dir candidate --allow-unsigned
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-0.1.0
+          path: candidate/**
           if-no-files-found: error

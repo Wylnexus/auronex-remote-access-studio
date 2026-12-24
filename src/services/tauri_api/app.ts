@@ -102,6 +102,12 @@ export interface DeleteDataResult {
   incomplete: boolean;
 }
 
+/** 第三方组件许可证与通知文档（应用内查看；随安装包分发，跨平台一致）。 */
+export interface ThirdPartyNotices {
+  title: string;
+  content: string;
+}
+
 /** 后端命令错误：稳定 code + 简短中文原因，无秘密/路径。 */
 export interface AppCommandError {
   code: string;
@@ -166,4 +172,9 @@ export function deleteLocalData(confirmation: string): Promise<DeleteDataResult>
 /** 在系统浏览器中打开官方链接；后端再次按官方 URL 白名单校验。 */
 export function openExternalUrl(url: string): Promise<void> {
   return invoke<void>("open_external_url", { url });
+}
+
+/** 读取第三方组件许可证与通知全文（只读；内容较长，按需调用）。 */
+export function thirdPartyNotices(): Promise<ThirdPartyNotices> {
+  return invoke<ThirdPartyNotices>("third_party_notices");
 }

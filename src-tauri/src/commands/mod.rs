@@ -13,8 +13,9 @@ pub use crate::telemetry::log_store::LogView;
 pub use app_commands::{
     app_info, backup_create, backup_list, backup_restore, clear_logs, data_retention_preview,
     delete_local_data, inspect_logs, open_external_url, recovery_inspect_db, recovery_retry,
-    startup_status, AppCommandError, AppInfo, BackupEntry, DataRetentionPreview, DbInspection,
-    DbStatus, DeleteDataResult, RestoreOutcome, StartupStatus,
+    startup_status, third_party_notices, AppCommandError, AppInfo, BackupEntry,
+    DataRetentionPreview, DbInspection, DbStatus, DeleteDataResult, RestoreOutcome, StartupStatus,
+    ThirdPartyNotices,
 };
 pub use host_commands::{
     batch_hosts, create_host, delete_hosts, duplicate_host, list_hosts, search_hosts,

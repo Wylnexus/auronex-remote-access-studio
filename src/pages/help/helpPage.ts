@@ -21,6 +21,7 @@ import {
   dataRetentionPreview,
   deleteLocalData,
   recoveryInspectDb,
+  thirdPartyNotices,
   type AppInfo,
   type BackupEntry,
   type DataRetentionPreview,
@@ -247,6 +248,9 @@ export class HelpPage {
           <h3 id="help-about-title">关于</h3>
           <dl id="help-about-list" class="about-list"></dl>
           <p id="help-license-note" class="help-note"></p>
+          <div class="help-backup-actions">
+            <button id="help-third-party-notices" type="button" class="button button-secondary">查看第三方通知</button>
+          </div>
           <p id="help-offline-about" class="help-note"></p>
         </section>
 
@@ -304,6 +308,9 @@ export class HelpPage {
     });
     this.root.querySelector<HTMLButtonElement>("#help-db-inspect")?.addEventListener("click", () => {
       void this.inspectDatabase();
+    });
+    this.root.querySelector<HTMLButtonElement>("#help-third-party-notices")?.addEventListener("click", () => {
+      void this.showThirdPartyNotices();
     });
 
     const input = this.root.querySelector<HTMLInputElement>("#help-delete-input");
@@ -822,6 +829,47 @@ export class HelpPage {
       status.textContent = `检查失败：${describeAppError(value, "请稍后重试")}；未修改任何文件。`;
     } finally {
       if (!this.disposed) button.disabled = false;
+    }
+  }
+
+  /**
+   * 应用内查看第三方组件许可证与版权通知（RT-15-04、PRD §15）。
+   * 内容由 `third_party_notices` 命令返回（编译期嵌入 THIRD-PARTY-NOTICES.md），
+   * 与安装包/发布包内文件同源；不联网、只读、不修改任何数据。
+   */
+  private async showThirdPartyNotices(): Promise<void> {
+    const button = this.root.querySelector<HTMLButtonElement>("#help-third-party-notices");
+    if (button) button.disabled = true;
+    try {
+      const doc = await thirdPartyNotices();
+      if (this.disposed) return;
+      const content = el("div", "notices-dialog");
+      content.append(
+        el(
+          "p",
+          "help-hint",
+          "以下为随应用分发的第三方组件许可证、版权声明与通知全文（与仓库根 THIRD-PARTY-NOTICES.md 同源）。应用自身许可证仍待确认（Q-18）。",
+        ),
+      );
+      const pre = el("pre", "notices-text");
+      pre.tabIndex = 0;
+      pre.setAttribute("aria-label", doc.title);
+      pre.textContent = doc.content;
+      content.append(pre);
+      this.activeModal = openModal({
+        title: doc.title,
+        content,
+        wide: true,
+        actions: [{ label: "关闭", kind: "default", autofocus: true }],
+        onClose: () => {
+          this.activeModal = null;
+        },
+      });
+    } catch (value) {
+      if (this.disposed) return;
+      this.setBackupStatus(`无法读取第三方通知：${describeAppError(value, "请稍后重试")}`);
+    } finally {
+      if (!this.disposed && button) button.disabled = false;
     }
   }
 }

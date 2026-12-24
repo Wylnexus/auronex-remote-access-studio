@@ -12,14 +12,14 @@
 | Q-02 | 性能测试具体毫秒目标、内存预算、允许退化比例 | 查找需记录三平台中位数与高分位（PRD §8.3）；"具体响应目标需在实施阶段设定并经基准验证，不得臆造为已确认指标"（TEST_PLAN §5.4） | 待确认 | ADR-007 / 阶段 6 |
 | Q-03 | 最终 UI 设计稿与精确尺寸 | 查找栏在终端右上、窄窗适配（PRD §8.2） | 待确认 | 阶段 6/9 UI 设计 |
 | Q-04 | SQLite schema 字段与迁移版本 | 只存引用不存秘密；事务；版本化迁移（PRD §11） | 部分确认：候选 schema 与 busy_timeout=2000ms 已实现（storage 模块），具体值仍待确认 | ADR-005 / 阶段 2 |
-| Q-05 | 依赖许可证批准清单与法律审查规则 | 未知/不兼容阻断发布（PRD §15） | 待确认 | 阶段 1/10，见 DEPENDENCY_REVIEW |
+| Q-05 | 依赖许可证批准清单与法律审查规则 | 未知/不兼容阻断发布（PRD §15）。**阶段 10 候选政策**（`scripts/check_licenses.py` + `docs/LICENSE_AUDIT.md` v2 + `release/0.1.0/license-audit.json`）：MIT/Apache-2.0/BSD/ISC/Zlib/0BSD/Unlicense/CC0/Unicode/BSL/OpenSSL/MPL-2.0（弱 copyleft，保留声明）允许；未知/缺失/强 copyleft（GPL/AGPL/SSPL 且非可选宽松分支）阻断；AND/WITH/多 OR/选项含 LGPL 列入复核并逐条建议；当前 Rust 536 外部包 + npm 101 包审计结果见 LICENSE_AUDIT v2 | 待确认（候选政策已落脚本与审计；法律审查与消费侧选择记录待负责人/Q-05 确认） | 阶段 1/10，见 DEPENDENCY_REVIEW、ADR-009 |
 | Q-06 | 官方更新源 URL、发布站域名与证书部署 | 严格 HTTPS、同 origin 重定向（PRD §12）。**阶段 9 候选**：官方仓库 `https://github.com/Wylnexus/auronex-remote-access-studio`；更新元数据 `https://api.github.com/repos/Wylnexus/auronex-remote-access-studio/releases/latest`；发布页 `https://github.com/Wylnexus/auronex-remote-access-studio/releases`；CSP `connect-src` 仅放行 `https://api.github.com`（前端系统 WebView 用 OS 信任库验证 TLS；重定向一律拒绝，比同 origin 更严格） | 待确认（候选已实现；确认自有域名后改常量/白名单/CSP/ADR-008） | ADR-008 / 阶段 9 |
 
 ## 2. 其他需确认参数
 
 | # | 参数 | 候选/约束 | 状态 | 处理阶段 |
 | --- | --- | --- | --- | --- |
-| Q-07 | 50 MB 单位口径 | RELEASE §4：若按十进制 MB 则门槛 50,000,000 bytes；若按 MiB 须在规范中明确；首个正式版前固定，不能超限时临时更改 | 待确认（建议默认十进制 MB，须确认） | ADR-011 / 阶段 1 之前 |
+| Q-07 | 50 MB 单位口径 | RELEASE §4：若按十进制 MB 则门槛 50,000,000 bytes；若按 MiB 须在规范中明确；首个正式版前固定，不能超限时临时更改。**阶段 10 现状**：CI/大小门禁/发布元数据/`check_package_size.py`/`generate_release_metadata.py` 均用十进制 MB（`50,000,000 bytes`，`--unit MB --limit 50`）候选口径 | 待确认（建议默认十进制 MB，须确认；确认后仅改常量/文档，不临时更改） | ADR-011 / 阶段 1 之前、阶段 10 |
 | Q-08 | 前端 UI 技术（React vs 原生 TS）与构建工具 | Tauri 2 方向确定；前端框架待定（ADR-003） | 待确认 | 阶段 1 |
 | Q-09 | Rust 工具链版本、目标 triple、CI 构建矩阵 | 本机已装 cargo/rustc 1.100.1；russh 0.66.2 需 MSRV 1.89（实测本机 1.100.1 编译通过） | 大部分确认：本机实测 1.100.1，CI 已固定 `dtolnay/rust-toolchain@1.100.1`（2026-12-21）；目标 triple 矩阵已定（aarch64/x86_64-darwin、x86_64-windows-msvc、x86_64-linux-gnu）；剩余：正式版前复核 CI 稳定性后是否锁死 | 阶段 1 |
 | Q-10 | 终端缓冲区/行长/查找工作预算/缓存/内存上限数值 | 默认 scrollback 10,000 行已确认（PRD §7.3）；其余数值待定。**代码内已落候选值**：会话输入队列容量 1024 条（`domain::session::CANDIDATE_INPUT_QUEUE_CAPACITY`，PRD §7 仅要求有界） | 待确认（输入队列容量候选已实现并被测试引用；确认后改常量） | ADR-007 / 阶段 5、6 |
@@ -27,11 +27,12 @@
 | Q-12 | 认证尝试次数上限与等待时间 | PRD §6：有上限，无具体数值。**代码内已落候选值**：每会话最多 5 次失败尝试，退避 1s 起按 2 的幂增长、封顶 30s，预算耗尽须开新会话（`domain::auth_policy`，`CANDIDATE_MAX_AUTH_ATTEMPTS` / `CANDIDATE_AUTH_BASE_DELAY_MS` / `CANDIDATE_AUTH_MAX_DELAY_MS`）。**注意**：默认 5 次上限下实际等待为 1s/2s/4s/8s（最大 8s）；30s 为公式上限，仅当策略允许 ≥6 次时生效） | 待确认（候选值已实现并被测试引用；确认后改常量一行） | 阶段 4 |
 | Q-13 | 日志总量上限与单文件大小（默认 7 天已确认） | PRD §11：限制总量与单文件轮转，无具体数值。**阶段 9 候选值**（`telemetry::log_store`，确认后改常量）：单文件 1 MiB（轮转）、保留 3 个轮转文件、总量 8 MiB、默认保留 7 天（PRD 已确认）；低磁盘写入失败时优先清理最旧轮转日志后重试一次 | 待确认（候选已实现并被测试引用） | 阶段 2/9 |
 | Q-14 | 高风险命令分类的具体规则 | PRD §7.2：删除/提权/系统/磁盘/网络；不依赖简单字符串匹配 | 待确认（需设计解析策略） | 阶段 5 |
-| Q-15 | SBOM 格式、许可证政策、归档位置 | PRD §15：正式版本生成并归档 | 待确认 | ADR-009 / 阶段 10 |
-| Q-16 | 签名/公证证书保管与 CI 权限 | PRD §13、RELEASE §5：凭据不得入库 | 待确认 | ADR-010 / 阶段 10 |
+| Q-15 | SBOM 格式、许可证政策、归档位置 | PRD §15：正式版本生成并归档。**阶段 10 候选**（ADR-009）：CycloneDX 1.5 JSON；组件=536 Rust 外部 + 101 npm（`purl`/许可/哈希/来源/scope）；归档 `release/0.1.0/sbom.cdx.json`、`release/0.1.0/license-audit.json`、`THIRD-PARTY-NOTICES.md`，并随 CI `release-candidate-0.1.0` 候选包归档；缓存 `scripts/data/` 支持离线复现；`--check` 漂移门禁 | 待确认（候选格式/位置已落脚本与归档；确认后改输出格式/路径并重生成） | ADR-009 / 阶段 10 |
+| Q-16 | 签名/公证证书保管与 CI 权限 | PRD §13、RELEASE §5：凭据不得入库。**阶段 10 候选**（ADR-010）：当前未配置证书，CI 不签名/不公证；候选包显式 `unsigned-candidate`、`publishReady=false`，`verify_release.py` 默认严格模式阻断未签名包，仅 `--allow-unsigned` 允许候选；目标方案为 GitHub Actions Secrets（受保护环境/审批）+ macOS codesign/notarytool/stapler + Windows signtool/受控签名 + 签名后重算哈希/重验 | 待确认（证书、审批人、Environment 保护规则与签名服务待负责人提供；**阻断正式发布**） | ADR-010 / 阶段 10、11 |
 | Q-17 | 205 阶段中缺失的逐字原始确认记录 | PRD §18：当前记录只有摘要，部分中间阶段逐项选择缺失 | 待用户提供原始记录 | 追溯补录（不改变当前基线） |
-| Q-18 | 应用自身许可证与版权声明 | PRD §12 要求关于页显示许可证、§15 要求安装包/应用内提供适用许可证与第三方通知；仓库目前无根 `LICENSE`/`THIRD-PARTY-NOTICES.md`，`Cargo.toml` 未声明 `license`。**阶段 9 处理**：关于页如实显示"应用自身许可证待确认"，并引用 `docs/LICENSE_AUDIT.md`（第三方依赖初步审计）；不臆造许可证 | 待用户确认（发布前必须补 `LICENSE` 与第三方通知；阻断正式发布但不阻断阶段 9 功能） | 阶段 10 / 发布前 |
+| Q-18 | 应用自身许可证与版权声明 | PRD §12 要求关于页显示许可证、§15 要求安装包/应用内提供适用许可证与第三方通知；仓库目前无根 `LICENSE`，`Cargo.toml` 未声明 `license`。**阶段 10 进展**：第三方组件通知已生成（`THIRD-PARTY-NOTICES.md`，含许可文本/版权行/缺口）并接入应用内"关于 → 查看第三方通知"与候选包；**应用自身许可证仍未确定**，关于页如实显示"待确认"，不臆造许可证 | 待用户确认（**阻断正式发布**；需确认许可证文本、版权归属/年份并补根 `LICENSE` 与 `Cargo.toml`/`package.json` 的 license 字段） | 阶段 10 / 发布前 |
 | Q-19 | 更新检查响应大小上限、请求超时与发布说明长度上限 | PRD §12 要求限制响应大小和耗时、严格长度校验，无具体数值。**阶段 9 候选值**（`src/services/updateCheck.ts`）：响应 ≤ 256 KiB（流式累计超限即中止）、请求超时 8s、发布说明 ≤ 16,000 字符、资产列表 ≤ 100 项；失败不自动重试 | 待确认（候选已实现并被测试引用） | ADR-008 / 阶段 9 |
+| Q-20 | 正式发布审批人/批准记录、官方发布渠道与回退策略 | RELEASE §9/§10：人工批准前须展示版本/提交/CI 编号/四包大小与哈希/签名状态/测试结果/许可证与 SBOM/未关闭缺陷/上一稳定版与回退说明；官方发布页统一提供安装包、SHA-256、发布说明、许可证与第三方通知；保留上一稳定版。**阶段 10 候选**：官方发布页暂用项目 GitHub Releases（`github.com/Wylnexus/auronex-remote-access-studio/releases`，与 Q-06 候选一致）；`release-metadata.json` 的 `approval` 字段待人工填写 approved/approver/approvedAt；首次发布无上一稳定版 | 待确认（审批人、发布渠道、回退策略；阻断正式发布与阶段 11） | 阶段 10/11 |
 
 ## 3. 处理规则
 
@@ -52,3 +53,4 @@
 | 2026-12-21 | 阶段 4 传输层落地：russh 0.66.2 + tokio 1.x 引入（已批准（2026-12-22），ADR-001）；连接超时仍用 Q-11 候选 30s；认证退避用 Q-12 候选（5 次/1s→30s）；xterm-256color 仅在能力匹配时发送（RT-07-08） | ROADMAP 阶段 4 真实传输交付 | adapters/ssh/、commands/ssh_commands.rs | 新增 23 项单测（含真实 russh 服务端集成测试）；全量 218 通过 / 0 失败 / 1 ignored |
 | 2026-12-17 | Q-04/Q-09 状态更新 | 阶段 2 存储模块落地候选 schema 与 busy_timeout=2000ms；本机工具链实测 cargo/rustc 1.100.1（CI 版本仍待固定） |
 | 2026-12-23 | 阶段 9：Q-01 落候选预检值（macOS 12 / Win10 1809 / Debian 11+·Ubuntu 22.04+·RHEL 9+·Fedora 38+，`platform::preflight`）；Q-06 落候选更新源（项目 GitHub Releases API + 发布页，WebView 系统 TLS + CSP 单源放行，ADR-008）；Q-13 落候选日志上限（单文件 1 MiB/保留 3 个轮转/总量 8 MiB，7 天已确认）；Q-19 新增候选（响应 256 KiB/超时 8s/发布说明 16,000 字符/资产 ≤100）；Q-18 新增"应用自身许可证与版权声明"待确认（仓库无根 LICENSE，关于页如实标注"待确认"） | ROADMAP 阶段 9 交付；硬规则要求候选值标注待确认、不得伪装已确认 | `platform/preflight.rs`、`services/updateCheck.ts`、`telemetry/log_store.rs`、`commands/app_commands.rs`、ADR-006/008 | 新增 Rust 单测 162 项（全量 419 通过，含两轮复验整改 +4）、前端 253 项（全量 340 通过，含整改 +3）；Q-01/Q-06/Q-13/Q-18/Q-19 待负责人确认后改常量/文档/测试边界 |
+| 2026-12-24 | 阶段 10：Q-05 落候选许可证政策（脚本集中策略 + LICENSE_AUDIT v2 + license-audit.json）；Q-15 落候选 SBOM（CycloneDX 1.5 JSON，536 Rust 外部 + 101 npm，归档 `release/0.1.0/` + 通知）；Q-16 落候选签名方案（未配置证书 → 候选 `unsigned-candidate`，严格校验阻断）；Q-18 更新（第三方通知已完成并应用内可见；应用自身 LICENSE 仍待确认，阻断正式发布）；Q-20 新增（发布审批人/渠道/回退策略待确认）；Q-07 注明十进制 MB 候选口径 | ROADMAP 阶段 10 交付；硬规则要求候选值标注待确认、不伪造签名/许可 | `scripts/generate_sbom.py`、`scripts/check_licenses.py`、`scripts/generate_notices.py`、`scripts/generate_release_metadata.py`、`scripts/verify_release.py`、`scripts/run_test_report.py`、`scripts/data/`、`release/0.1.0/`、`THIRD-PARTY-NOTICES.md`、`docs/LICENSE_AUDIT.md`、ADR-009/010 | 见 BUILD_BASELINE §9；SBOM/审计/通知计数与测试结果以实际运行为准 |

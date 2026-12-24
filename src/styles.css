@@ -1283,6 +1283,31 @@ input[type="radio"] {
   border-radius: var(--radius-sm);
 }
 
+.notices-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+.notices-text {
+  margin: 0;
+  padding: 0.75rem;
+  max-height: min(58vh, 520px);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  user-select: text;
+}
+
 .help-update-actions {
   display: flex;
   flex-wrap: wrap;

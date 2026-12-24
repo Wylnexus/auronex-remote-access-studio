@@ -120,3 +120,14 @@ SHA-256。报告中的哈希必须与发布页实际文件一致。
 -   签名/公证失败：不发布未通过的包。
 -   哈希或产物不一致：冻结发布目录，重新生成并验证元数据。
 -   发布后发现安全或完整性问题：按正式缺陷响应流程处理，保留原发布证据，不静默替换文件。
+
+## 12. 阶段 10 实现落点（候选发布）
+
+> 本节记录实际落地的脚本/CI/文档与当前缺口；不改变 §1–§11 的要求。当前为**未签名候选**，正式发布门禁尚未满足（见 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)）。
+
+- **许可证/SBOM/通知**：`scripts/generate_sbom.py`（CycloneDX 1.5 JSON + `license-audit.json`，Rust 536 外部包 + npm 101 包）、`scripts/check_licenses.py`（独立 SPDX 策略与阻断检查）、`scripts/generate_notices.py`（`THIRD-PARTY-NOTICES.md`，含组件索引、上游许可文本/版权行与缺口清单）；缓存 `scripts/data/` 支持离线复现；`--check` 做漂移门禁。决策见 [ADR-009](ADR/ADR-009-sbom-license-policy.md)。
+- **测试报告**：`scripts/run_test_report.py` 运行 Rust/前端/脚本测试并输出 `test-report.json`；CI static job 生成并由 release job 归档（RT-14-07/09）。
+- **发布元数据与校验**：`scripts/generate_release_metadata.py` 对 5 个产物（2×DMG、MSI、DEB、RPM）计算大小/SHA-256、执行 50,000,000 bytes 门禁、复制支撑文件并生成 `release-metadata.json` 与 `SHA256SUMS`；`scripts/verify_release.py` 自包含只读校验（默认严格模式要求 `signed-notarized` + `publishReady=true` + `approval.status=approved`；`--allow-unsigned` 仅用于 `unsigned-candidate` 且强制 `publishReady=false`）。
+- **CI**：`.github/workflows/ci.yml` 的 `release-candidate` job 下载 5 个构建产物与测试报告，生成/校验候选包并上传 `release-candidate-0.1.0` artifact（含 5 个安装包、SBOM、审计、通知、测试报告、发布说明、元数据、`SHA256SUMS`）。
+- **签名/公证**：当前**未配置证书、不执行签名**（Q-16）；候选包标记 `unsigned-candidate`、`publishReady=false`，阻断项 `signing-notarization-pending`、`human-approval-pending`。目标方案与证书保管要求见 [ADR-010](ADR/ADR-010-signing-custody.md)；正式发布前必须完成签名/公证、重算最终哈希、重跑安装包级测试并人工批准。
+- **当前阻断正式发布的项**：签名/公证（Q-16）、应用自身许可证与版权声明（Q-18）、三平台安装包级安装/启动/回归/卸载与屏幕阅读器人工验收、人工批准（以及 Q-05/Q-15 的法律/格式确认）。
