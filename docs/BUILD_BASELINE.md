@@ -231,7 +231,7 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 
 ## 9. 阶段 10 实测记录（2026-12-24，发布供应链与候选版本）
 
-> 候选提交 **`642eac2`**；CI run **[51488136584](https://github.com/Wylnexus/auronex-remote-access-studio/actions/runs/51488136584)**（attempt 3，**completed / success**）。候选产物/元数据另见 `docs/RELEASE_CANDIDATE_0.1.0.md` 与 `release/0.1.0/candidate/`。
+> 最终候选提交 **`66b77d1`**（C4）；CI run **[51524101291](https://github.com/Wylnexus/auronex-remote-access-studio/actions/runs/51524101291)**（attempt 1，**completed / success**）。阶段 10 首个候选为 C1 `642eac2`（run 51488136584，attempt 3；已被 C4 取代，历史见 §9.2 注）；C2 `67c116c`/C3 `3b9422b` 分别为归档与复验整改提交。候选产物/元数据另见 `docs/RELEASE_CANDIDATE_0.1.0.md` 与 `release/0.1.0/candidate/`。
 
 ### 9.1 本机实测（macOS aarch64，cargo/rustc 1.100.1，Python 3.9.6，Node 24.22.3 / pnpm 11.28.5）
 
@@ -240,33 +240,34 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | `cargo test --manifest-path src-tauri/Cargo.toml` | 0 | **420 passed / 0 failed / 1 ignored**（+1：`third_party_notices` 嵌入测试；ignored 为既有 Keychain 交互） |
 | `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` | 0 | 通过 |
 | `cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings` | 0 | 无 warning |
-| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 0 | **12 文件 / 341 passed / 0 failed**（+1：应用内第三方通知契约） |
-| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 0 | index 0.69 kB、CSS 35.87 kB（gzip 8.43 kB）、JS 447.06 kB（gzip 118.68 kB）（复验整改后；候选 C1 时为 446.92 kB） |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm test` | 0 | **13 文件 / 358 passed / 0 failed**（C4 后；含 hostForm 16 项 + 帮助主题/契约；C1 时为 12 文件/341） |
+| `PATH="/tmp/dshbin:$PATH" /tmp/dshbin/pnpm build` | 0 | index 0.69 kB、CSS 35.87 kB（gzip 8.43 kB）、JS 456.29 kB（gzip 121.57 kB）（C4 后；C1 时为 446.92 kB） |
 | `python3 scripts/generate_sbom.py --check` | 0 | PASS：637 组件（cargo 536/npm 101），与缓存/锁文件同步 |
 | `python3 scripts/check_licenses.py` | 0 | PASS：allowed 582 / review 55 / blocked 0 / unknown 0，审计与 SBOM 一致 |
 | `python3 scripts/generate_notices.py --check` | 0 | PASS：`THIRD-PARTY-NOTICES.md` 1,233,708 bytes 与缓存同步 |
 | `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests` | 0 | **Ran 256 tests, OK**（复验整改后；包体门禁 9 + 许可证/SBOM 79 + 发布元数据 91 + 测试报告 77；C1 时为 237） |
-| `PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_test_report.py --pnpm /tmp/dshbin/pnpm --output /tmp/c3-test-report.json` | 0 | rust-unit 420/0/1（`cargo test --locked`）、frontend-unit 341/0/0、scripts-unit 256/0/0；summary passed 1017 / failed 0 / ignored 1 / total 1018；`allPassed=true`、`failedCases=0`（C1 时为 998/1/999） |
+| `PYTHONDONTWRITEBYTECODE=1 python3 scripts/run_test_report.py --pnpm /tmp/dshbin/pnpm --output /tmp/c4-test-report.json` | 0 | rust-unit 420/0/1（`cargo test --locked`）、frontend-unit 358/0/0、scripts-unit 256/0/0；summary passed 1034 / failed 0 / ignored 1 / total 1035；`allPassed=true`、`failedCases=0`（C1 时为 998/1/999） |
 | `git diff --check` | 0 | 无空白错误 |
 
-### 9.2 CI 与候选包（run 51488136584，attempt 3）
+### 9.2 CI 与候选包（最终候选：C4 `66b77d1`，run 51524101291，attempt 1）
 
-- `Static checks (all platforms)`：success（fmt/clippy/pnpm build、许可证/SBOM/通知漂移门禁、`run_test_report.py`、上传 `test-report`）。
-- 构建：macOS aarch64 DMG、macOS x86_64 DMG、Windows x86_64 MSI、Linux x86_64 DEB/RPM 全部 success。**aarch64 job 在 attempt 1/2 因 GitHub 托管 arm64 runner 排队 15 分钟无步骤被取消**（非代码失败；同 run 其余构建一次通过）；attempt 3 获得 runner 后成功，`Release candidate bundle (unsigned)` 同次重跑 success。
-- 候选包 artifact `release-candidate-0.1.0`：35,728,186 bytes（zip），解压 12 个文件（5 安装包 + 5 支撑 + `release-metadata.json` + `SHA256SUMS`）。
+- `Static checks (all platforms)`：success（fmt/clippy `--locked`/pnpm build、许可证/SBOM/通知漂移门禁、`run_test_report.py`、上传 `test-report`）。
+- 构建：macOS aarch64 DMG、macOS x86_64 DMG、Windows x86_64 MSI、Linux x86_64 DEB/RPM 全部 success；`Release candidate bundle (unsigned)` success；**本次 attempt 1 一次全绿**（C1 历史 run 51488136584 曾因 arm64 runner 排队取消 2 次，attempt 3 成功；C2 run 51497742951 同样 attempt 3；C3 run 51511263659 attempt 1）。
+- 候选包 artifact `release-candidate-0.1.0`：35,734,029 bytes（zip，SHA-256 `6c05dcd629447712818e754eafff6d4bcb8598dc587e248ea3cd20333d4c1022`），解压 12 个文件（5 安装包 + 5 支撑 + `release-metadata.json` + `SHA256SUMS`）。
 
 | 产物 | 平台/架构 | 字节数 | SHA-256 | 门禁 | 签名 |
 | --- | --- | --- | --- | --- | --- |
-| `Auronex Remote Access Studio_0.1.0_aarch64.dmg` | macOS aarch64 | 6,268,663 | `ff80c89d367303ded320de4f7a9504cfb75c6fe1f8b65d5af9a34437b5cd6b41` | pass | unsigned-candidate |
-| `Auronex Remote Access Studio_0.1.0_x64.dmg` | macOS x86_64 | 6,692,052 | `d3900b475c7979c27dfb0b4a852ead0c37f74867c12646872dd04e5faf359d11` | pass | unsigned-candidate |
-| `Auronex Remote Access Studio_0.1.0_x64_en-US.msi` | Windows x86_64 | 6,868,992 | `7d46eda97ccb75c7a983e3f65efcb6f92974bcf9617012a44d5a82d0e93cce25` | pass | unsigned-candidate |
-| `Auronex Remote Access Studio_0.1.0_amd64.deb` | Linux x86_64 | 8,023,198 | `695d8692204192190b9cbaace3151f1a5009d0a552e0d6e1ac57f35e0213f195` | pass | unsigned-candidate |
-| `Auronex Remote Access Studio-0.1.0-1.x86_64.rpm` | Linux x86_64 | 8,028,712 | `c40dbe272d03f77f8094172beafdecbb71650a1afd7b55542f7ad6ef0f8c8213` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio_0.1.0_aarch64.dmg` | macOS aarch64 | 6,270,420 | `deaf22f2731d0df3b15b2397b4e7ac629ea75552ea50143b6cbffa560cf7e04d` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio_0.1.0_x64.dmg` | macOS x86_64 | 6,694,033 | `966470a1cc662e9400bcad04cdba7cc189a57b487012cb73aa3868982b512140` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio_0.1.0_x64_en-US.msi` | Windows x86_64 | 6,868,992 | `33b0ccba6bb42b13c72314d2e58cfc398f98b3087d801563aafdf7076c19ea49` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio_0.1.0_amd64.deb` | Linux x86_64 | 8,023,622 | `19d69c962d9d0f1622f7923330001085689379d5f8ac6e04a589679cc2bf21c8` | pass | unsigned-candidate |
+| `Auronex Remote Access Studio-0.1.0-1.x86_64.rpm` | Linux x86_64 | 8,029,639 | `207e18336906d9c3904f553e84e43185436e22645f74d802695e0e06f11bbb1e` | pass | unsigned-candidate |
 
-- 5 包合计 35,881,617 bytes；最大 RPM 8,028,712 bytes（限额 50,000,000 的 16.1%）。
-- 支撑文件：`sbom.cdx.json` 703,422（`cb004d27…`）、`license-audit.json` 32,832（`992bf6c3…`）、`THIRD-PARTY-NOTICES.md` 1,233,708（`c2addc94…`）、`release-notes.md` 7,209（`01a65507…`）、`test-report.json` 1,313（`1ef294d0…`）；完整见 `release/0.1.0/candidate/SHA256SUMS`。
-- 本机下载候选包复验：C1 原始脚本 `verify_release.py --allow-unsigned` → exit 0（18 checks PASS）；严格模式（无 flag）→ exit 1（3 项 FAIL）。复验整改后的加固脚本（C3）对同一 C1 候选包：`--allow-unsigned --expected-commit 642eac2c… --expected-run-id 51488136584 --expected-run-attempt 3` → **exit 0（21 checks PASS）**；严格模式 → exit 1（4 项 FAIL：未签名/candidate 非 false/未批准/blockers 非空，符合候选预期）。
-- **macOS aarch64 DMG 实机冒烟**：`hdiutil attach` 成功；应用二进制为 Mach-O arm64，版本 0.1.0，bundle id `studio.auronex.remote-access`；隔离 `HOME` 启动后创建 `auronex.sqlite`/`logs/auronex.log`（`app started`）/`backups/`/`runtime.marker`；`osascript … quit` 正常退出后日志记录 `app exit` 且 marker 被清除。未安装到 `/Applications`、未做核心功能回归/卸载。
+- 5 包合计 35,886,706 bytes；最大 RPM 8,029,639 bytes（限额 50,000,000 的 16.1%）。
+- 支撑文件：`sbom.cdx.json` 703,422（`bbcc9205…`）、`license-audit.json` 32,832（`20542321…`）、`THIRD-PARTY-NOTICES.md` 1,233,708（`c2addc94…`）、`release-notes.md` 7,209（`01a65507…`）、`test-report.json` 1,407（`2bf5f78c…`）；完整见 `release/0.1.0/candidate/SHA256SUMS`。
+- 本机下载候选包复验：`verify_release.py --allow-unsigned --expected-commit 66b77d1ef89ce9487cbfda95192e91627b42da4f --expected-run-id 51524101291 --expected-run-attempt 1` → **exit 0（21 checks PASS）**；严格模式（无 flag）→ exit 1（4 项 FAIL：未签名/`candidate!=false`/未批准/blockers 非空，符合候选预期）。
+- **macOS aarch64 DMG 实机冒烟（C4 重新构建后复测）**：`hdiutil attach` 成功；应用二进制为 Mach-O arm64，版本 0.1.0，bundle id `studio.auronex.remote-access`；隔离 `HOME` 启动后 `logs/auronex.log` 记录 `category=app result=started error_code=ok` 并创建 DB/`backups/`/`runtime.marker`；`osascript … quit` 正常退出后日志记录 `category=app result=exit error_code=ok` 且 marker 被清除。未安装到 `/Applications`、未做核心功能回归/卸载。
+- **历史 C1 候选（已被 C4 取代）**：`642eac2`，run 51488136584 attempt 3；5 包大小 6,268,663 / 6,692,052 / 6,868,992 / 8,023,198 / 8,028,712 bytes；支撑文件 `sbom cb004d27…`、`audit 992bf6c3…`、`test-report 1ef294d0…`；C1 原始脚本 `--allow-unsigned` PASS 18 checks、严格模式 FAIL 3 项；加固脚本（C3）对 C1 候选 PASS 21 checks、严格 FAIL 4 项。C1 不含主机 CRUD UI，仅供历史追溯；当前候选记录见 `docs/RELEASE_CANDIDATE_0.1.0.md`。
 
 ### 9.3 未执行/未验证（不得视为已通过）
 
@@ -307,7 +308,7 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | V9（低） | `test-report` 无 runId/产物标识 | `run_test_report.py` 新增可选顶层 `ci:{runId,runAttempt,workflow}`（仅 CI 环境变量存在时）；候选 C1 的报告生成于加固前不含该字段（靠 metadata/CI 绑定）；C3 起新报告含 `ci`。 |
 | V10（低） | 严格模式字段门禁边界、非规范支撑文件名、签名后哈希重算等 | ADR-010/CHECKLIST/§9.4 已如实记录；正式发布前按 RELEASE_CHECKLIST 人工核对与阶段 11 真实签名流程处理。 |
 
-整改后（C3 工作区）门禁：Rust 420/0/1；前端 341；脚本 **256**（+19：元数据 78→91、测试报告 71→77）；`run_test_report.py` e2e 1017 passed / 0 failed / 1 ignored / total 1018。**候选记录仍绑定 C1（`642eac2`，run 51488136584）**：C3 为候选后的复验加固（校验脚本/CI `--locked`/expected 绑定/一处关于页错误提示位置/文档），不改变已归档候选包的元数据与哈希；正式发布/阶段 11 必须从最终签名提交重新构建、签名、重算哈希并复验。C3 提交的 CI run 见最终汇报。
+整改后门禁：C3 时 Rust 420/0/1；前端 341；脚本 **256**（+19：元数据 78→91、测试报告 71→77）；e2e 1017/1/1018；C3 run 51511263659（attempt 1）全绿。**最终候选记录已更新为 C4（`66b77d1`，run 51524101291）**：C4 在 C3 基础上补齐主机管理 UI 与 README/个人开发者指南（前端 358/13 文件，e2e 1034/1/1035），候选包已重新构建/下载复验/冒烟并归档（`release/0.1.0/candidate/`，C5 docs-only 归档提交）。C3 对 C1 候选的复验结果保留于 §9.2 历史说明；正式发布/阶段 11 必须从最终签名提交重新构建、签名、重算哈希并复验。
 
 ## 10. 2026-12-24 补充：主机管理 UI、README 使用说明与个人开发者指南（C4）
 
@@ -341,4 +342,4 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - 主机表单 UI 未做真实 GUI 点击/屏幕阅读器人工验收；DOM 级交互未自动化（纯逻辑 16 项单测 + 源码接线契约测试覆盖）。
 - 主机分组/profile、SSH config 导入导出、测试连接、SFTP 覆盖确认（RT-10-23）等仍为缺口（README“当前限制”列出）；不因本轮 README/UI 补齐而宣称这些项完成。
 - Q-16/Q-18/Q-05/Q-07/Q-15/Q-20 状态不变（指南提供操作路径，不代替用户选择与付费/审批）。
-- C4 是**候选之后**的功能/文档提交：原候选记录（C1 `642eac2`）不含主机 CRUD UI；已重新构建并更新候选记录（见 `docs/RELEASE_CANDIDATE_0.1.0.md` 与 C4 CI run），正式发布仍须从最终签名提交重建。
+- C4 是**最终候选提交**：原 C1 候选记录（`642eac2`）不含主机 CRUD UI，已被 C4 取代；C4 CI run 51524101291（attempt 1）全绿，候选包已下载复验（`--allow-unsigned --expected-*` PASS 21 checks；严格模式 FAIL 4 项）并完成 macOS aarch64 DMG 挂载/启动/正常退出冒烟，记录归档于 `docs/RELEASE_CANDIDATE_0.1.0.md` 与 `release/0.1.0/candidate/`。正式发布仍须从最终签名提交重建、签名/公证、重算哈希并重新复验。

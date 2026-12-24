@@ -9,13 +9,13 @@
 
 | # | 检查项 | 要求 | 当前证据/状态 |
 | --- | --- | --- | --- |
-| 1 | 源码提交与版本 | 元数据记录的 commit 与构建 commit 一致；`package.json`/`Cargo.toml`/`tauri.conf.json` 版本一致（0.1.0）；`test-report`/SBOM/审计的 version 与 commit 与元数据一致；CI 以 `--expected-commit/--expected-run-id/--expected-run-attempt` 绑定真实 run | 脚本校验通过（commit 为 7–40 位 hex、runId/runAttempt 正整数、跨文件版本/commit 一致、expected-* 与 CI 环境一致）；候选 run 51488136584（commit `642eac2`，attempt 3）见 `docs/RELEASE_CANDIDATE_0.1.0.md` |
-| 2 | 静态检查与单元测试 | fmt/clippy 通过；Rust / 前端 / 脚本测试全部通过；测试报告 `allPassed=true` | CI static job；详见 BUILD_BASELINE 阶段 10 |
-| 3 | 构建矩阵 | macOS aarch64、macOS x86_64、Windows x86_64、Linux x86_64（DEB/RPM）均有产物 | CI build job 全部 success（aarch64 job 因托管 runner 排队在 attempt 3 成功；详见候选记录） |
-| 4 | 包体 50 MB 门禁 | 2×DMG、MSI、DEB、RPM 逐包 ≤ 50,000,000 bytes（十进制 MB，Q-07 候选） | CI + `release-metadata.json` `sizeGate=pass`：DMG aarch64 6,268,663 / x64 6,692,052、MSI 6,868,992、DEB 8,023,198、RPM 8,028,712（均 ≤ 50,000,000） |
-| 5 | 产物哈希与一致性 | `SHA256SUMS` 覆盖除 `release-metadata.json` 与 `SHA256SUMS` 自身外的全部文件（5 个安装包 + 5 个支撑文件）；`release-metadata.json` 覆盖 5 个安装包与 5 个支撑文件的哈希；`verify_release.py` 通过（候选加 `--allow-unsigned`） | CI release-candidate job PASS；本机对下载候选包 `--allow-unsigned` PASS（18 checks）、严格模式按预期 FAIL（3 项）；哈希见 `release/0.1.0/candidate/SHA256SUMS` |
+| 1 | 源码提交与版本 | 元数据记录的 commit 与构建 commit 一致；`package.json`/`Cargo.toml`/`tauri.conf.json` 版本一致（0.1.0）；`test-report`/SBOM/审计的 version 与 commit 与元数据一致；CI 以 `--expected-commit/--expected-run-id/--expected-run-attempt` 绑定真实 run | 脚本校验通过（commit 为 7–40 位 hex、runId/runAttempt 正整数、跨文件版本/commit 一致、expected-* 与 CI 环境一致）；候选 run 51524101291（commit `66b77d1`，attempt 1）见 `docs/RELEASE_CANDIDATE_0.1.0.md` |
+| 2 | 静态检查与单元测试 | fmt/clippy 通过；Rust / 前端 / 脚本测试全部通过；测试报告 `allPassed=true` | CI static job；Rust 420/0/1、前端 358/13 文件、脚本 256；e2e 1034/0/1（total 1035）；详见 BUILD_BASELINE 阶段 10/§10 |
+| 3 | 构建矩阵 | macOS aarch64、macOS x86_64、Windows x86_64、Linux x86_64（DEB/RPM）均有产物 | CI build job 全部 success（run 51524101291 attempt 1 一次通过；详见候选记录） |
+| 4 | 包体 50 MB 门禁 | 2×DMG、MSI、DEB、RPM 逐包 ≤ 50,000,000 bytes（十进制 MB，Q-07 候选） | CI + `release-metadata.json` `sizeGate=pass`：DMG aarch64 6,270,420 / x64 6,694,033、MSI 6,868,992、DEB 8,023,622、RPM 8,029,639（均 ≤ 50,000,000；合计 35,886,706） |
+| 5 | 产物哈希与一致性 | `SHA256SUMS` 覆盖除 `release-metadata.json` 与 `SHA256SUMS` 自身外的全部文件（5 个安装包 + 5 个支撑文件）；`release-metadata.json` 覆盖 5 个安装包与 5 个支撑文件的哈希；`verify_release.py` 通过（候选加 `--allow-unsigned`） | CI release-candidate job PASS；本机对下载候选包 `--allow-unsigned --expected-*` PASS（**21 checks**）、严格模式按预期 FAIL（4 项）；哈希见 `release/0.1.0/candidate/SHA256SUMS` |
 | 6 | 许可证审计 | 0 阻断；复核项逐条给出消费侧选择；Rust + npm 全量 | `release/0.1.0/license-audit.json`（637 组件，allowed 582 / review 55 / blocked 0 / unknown 0）、`docs/LICENSE_AUDIT.md` v2；`check_licenses.py` 独立复核通过 |
-| 7 | SBOM | CycloneDX 1.5 JSON，组件=536 Rust 外部 + 101 npm；随版本归档 | `release/0.1.0/sbom.cdx.json` |
+| 7 | SBOM | CycloneDX 1.5 JSON，组件=536 Rust 外部 + 101 npm；随版本归档 | `release/0.1.0/sbom.cdx.json`（703,422 B，SHA-256 `bbcc9205…`，与候选内一致）；`--check` 通过 |
 | 8 | 第三方通知 | 组件索引 + 上游许可文本/版权行 + 缺口清单；应用内"关于 → 查看第三方通知"可查看；随候选包提供 | `THIRD-PARTY-NOTICES.md` 1,233,708 bytes（320 份文本，覆盖 568/637，缺口 69 均上游未附 LICENSE 文件）；候选包内同文件；应用内入口由 Rust/前端契约测试覆盖（真实 GUI 点击未人工验收） |
 | 9 | 签名/公证 | macOS DMG 签名+公证；Windows MSI 签名；Linux SHA-256 | **未通过（未配置证书，Q-16）**：候选为 `unsigned-candidate`，`verify_release.py` 严格模式阻断。**注意**：阶段 10 的严格模式仅校验字段/哈希/跨文件一致性，不执行真实签名验证、metadata 自身未签名（可被手改绕过，见 ADR-010）；正式发布前必须真实签名/公证、阶段 11 增加真实签名校验，并对 metadata/审批做受控归档或签名 |
 | 10 | 人工批准 | `release-metadata.json` `approval.status="approved"`、approver/approvedAt；`publishReady=true` | **未执行（待人工）** |
@@ -45,7 +45,7 @@
 
 ## 4. 当前结论
 
-- **候选发布（0.1.0，commit `642eac2`，CI run 51488136584 attempt 3）**：构建、包体门禁、SBOM、许可证审计、第三方通知、测试报告、哈希元数据与候选校验已具备；本机已对下载候选包复验并完成 macOS aarch64 DMG 挂载/启动/正常退出冒烟；可用于内部验收。
+- **候选发布（0.1.0，最终候选 commit `66b77d1`，CI run 51524101291 attempt 1）**：构建、包体门禁、SBOM、许可证审计、第三方通知、测试报告、哈希元数据与加固后的候选校验已具备；本机已对下载候选包复验（`--allow-unsigned --expected-*` PASS 21 checks）并完成 macOS aarch64 DMG 挂载/启动/正常退出冒烟；主机新建/编辑/复制/删除 UI 与 README 使用说明已包含；可用于内部验收。
 - **正式发布**：**未满足**。阻断项：
   1. 签名/公证未完成（Q-16；`signature.status=unsigned-candidate`，`verify_release.py` 严格模式阻断）；
   2. 应用自身许可证/版权声明未确认（Q-18；无根 `LICENSE`/`THIRD-PARTY-NOTICES.md` 之外的应用许可声明）；

@@ -2,7 +2,7 @@
 
 Auronex Remote Access Studio 是一款跨平台 SSH 桌面客户端（Rust + Tauri + 系统 WebView），提供主机管理、SSH 终端、终端查找、SFTP 文件传输、本地日志与备份恢复、手动更新检查等能力。所有主机配置、日志与备份都保存在本机；应用不包含遥测、不后台上传数据、不自动更新。
 
-> **当前版本状态：0.1.0 候选（未签名、未公证、未人工批准）**
+> **当前版本状态：0.1.0 候选（未签名、未公证、未人工批准；候选源码提交 `66b77d1`，CI run 51524101291）**
 >
 > - 当前 0.1.0 为**内部候选版本**，尚未在官方发布页发布，**不是稳定正式版**；正式发布被以下事项阻断：macOS 签名+公证与 Windows 签名（Q-16，未配置证书）、应用自身许可证（Q-18，仓库暂无根 `LICENSE`）、三平台安装包级验收与人工批准（Q-20）。
 > - 候选包为 `unsigned-candidate`：`signed=false`、`notarized=false`、`publishReady=false`。macOS 首次打开需右键“打开”或在“系统设置 → 隐私与安全性”中放行；Windows 会提示“未知发布者”。**不要**将候选包当作正式稳定版分发。
@@ -72,7 +72,7 @@ Auronex Remote Access Studio 是一款跨平台 SSH 桌面客户端（Rust + Tau
 1. **CI 候选产物**：在仓库 GitHub Actions 的候选构建 run 中下载 artifact `release-candidate-0.1.0`（zip 内含 5 个安装包 + SBOM + 许可证审计 + 第三方通知 + 测试报告 + 发布说明 + `release-metadata.json` + `SHA256SUMS`）。需要 GitHub 登录；artifact 有保留期限。
 2. **从源码构建**：见 [从源码运行与构建](#从源码运行与构建)。
 
-> 候选包 SHA-256 记录在 [docs/RELEASE_CANDIDATE_0.1.0.md](docs/RELEASE_CANDIDATE_0.1.0.md) 与候选包内 `SHA256SUMS`；下载后请先核对哈希。CI 生成的候选与文档记录的候选（commit `642eac2`、run 51488136584）一一对应；后续文档/校验加固提交会重新生成同源候选包，正式发布前会从最终签名提交重建并重新记录。
+> 候选包 SHA-256 记录在 [docs/RELEASE_CANDIDATE_0.1.0.md](docs/RELEASE_CANDIDATE_0.1.0.md) 与候选包内 `SHA256SUMS`；下载后请先核对哈希。当前候选对应 commit `66b77d1`、[CI run 51524101291](https://github.com/Wylnexus/auronex-remote-access-studio/actions/runs/51524101291)（attempt 1）；更早的 C1 候选（commit `642eac2`、run 51488136584，不含主机新增/编辑 UI）已被取代。后续纯文档提交会重新生成同源候选；正式发布前会从最终签名提交重建并重新记录。
 
 ### 校验下载文件
 

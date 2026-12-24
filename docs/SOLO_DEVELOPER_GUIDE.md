@@ -72,7 +72,7 @@
 
 - **Q-05**：逐条看 `docs/LICENSE_AUDIT.md` §5 与 `license-audit.json` 的 55 个 review 项（MPL-2.0 18 个、多 OR 分支、WITH LLVM-exception、aws-lc AND、r-efi 可选 LGPL 等）。个人自审可记录：`docs/OPEN_QUESTIONS.md` Q-05 写"已由项目负责人（个人）于 YYYY-MM-DD 复核候选政策与 55 项建议，接受 …；不构成法律意见"；若商业分发/担心 MPL-2.0 义务，再找律师。不要删除复核项或放宽策略来"清零"。
 - **Q-15**：确认"CycloneDX 1.5 JSON + 随版本提交 `release/<version>/` + 候选包归档 + CI artifact"即可；如要做外部 schema 校验，可另加 `cyclonedx-cli validate`（当前未执行，如实记录）。
-- **Q-07**：确认 50 MB = 50,000,000 bytes（十进制）；当前 5 包最大 8,028,712 bytes，远低于上限。若改为 MiB 需同步脚本 `--unit`/`--limit` 与文档。
+- **Q-07**：确认 50 MB = 50,000,000 bytes（十进制）；当前候选 5 包最大 8,029,639 bytes（RPM），远低于上限。若改为 MiB 需同步脚本 `--unit`/`--limit` 与文档。
 - **Q-20**：个人项目通常审批人=你本人、官方渠道=GitHub Releases、回退策略=保留上一稳定版安装包与 SHA-256；在 `release-metadata.json` 用 `--approval-status approved --approver "<姓名>" --approved-at "<ISO>"` 生成，人工批准记录（日期/核对项/签名指纹/公证 ID/CI artifact digest）留档；0.1.0 首次发布无上一稳定版，发布前在发布说明补一句。
 
 ---
