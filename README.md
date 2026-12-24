@@ -8,6 +8,7 @@ Auronex Remote Access Studio 是一款跨平台 SSH 桌面客户端（Rust + Tau
 > - 候选包为 `unsigned-candidate`：`signed=false`、`notarized=false`、`publishReady=false`。macOS 首次打开需右键“打开”或在“系统设置 → 隐私与安全性”中放行；Windows 会提示“未知发布者”。**不要**将候选包当作正式稳定版分发。
 > - 候选构建/哈希/验收记录见 [docs/RELEASE_CANDIDATE_0.1.0.md](docs/RELEASE_CANDIDATE_0.1.0.md)；发布清单见 [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)。
 > - 个人开发者如何完成 Q-18 许可证与 Q-16 签名/公证：见 [docs/SOLO_DEVELOPER_GUIDE.md](docs/SOLO_DEVELOPER_GUIDE.md)。
+> - **维护者决定（2026-12-24）**：项目暂时保持**内部未签名候选**状态——不申请签名/公证、不进行正式发布、不对外分发；Q-16/Q-18/Q-20/Q-05/Q-07/Q-15 维持待确认。需要转为正式发布时，按 [SOLO_DEVELOPER_GUIDE.md](docs/SOLO_DEVELOPER_GUIDE.md) 与 [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) 恢复流程。
 
 ---
 

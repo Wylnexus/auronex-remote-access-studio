@@ -7,6 +7,7 @@
 - CI run：[**51524101291**](https://github.com/Wylnexus/auronex-remote-access-studio/actions/runs/51524101291)（**attempt 1**；`Static checks` + 5 个构建 job + `Release candidate bundle (unsigned)` 全部 success）
 - 签名/公证：**未执行**（Q-16 证书未配置）；`signature.status = "unsigned-candidate"`、`signed=false`、`notarized=false`、`publishReady=false`
 - 人工批准：**未批准**（`approval.status = "pending"`；`releaseBlockers = ["signing-notarization-pending", "human-approval-pending"]`）
+- 维护者决定（2026-12-24）：**暂时保持内部未签名候选**，不申请签名/公证、不对外正式发布/分发；本记录与候选包（CI artifact `release-candidate-0.1.0`，run 51524101291）作为内部候选基线冻结；Q-16/Q-18/Q-20 等仍待确认。转为正式发布前按 `docs/SOLO_DEVELOPER_GUIDE.md`、`docs/RELEASE_CHECKLIST.md` 重新构建、签名/公证、验收与批准。
 - 归档提交：本文件、`release/0.1.0/candidate/{release-metadata.json,SHA256SUMS,test-report.json}` 由候选 CI run 完成后的 docs-only 提交归档（候选产物绑定源码提交 `66b77d1` 与其 CI run 51524101291）；安装包二进制不提交仓库（避免大二进制入库），以 CI artifact `release-candidate-0.1.0`（zip 35,734,029 bytes，SHA-256 `6c05dcd629447712818e754eafff6d4bcb8598dc587e248ea3cd20333d4c1022`）与 `SHA256SUMS` 为准，保留期遵循 GitHub Actions artifact 策略。
 - 候选变更历史：
   - `642eac2`（C1，run 51488136584）：首个候选；经独立 verifier 复验（PASS-WITH-ISSUES）后进入整改。
