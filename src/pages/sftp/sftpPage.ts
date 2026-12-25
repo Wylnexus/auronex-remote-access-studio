@@ -25,7 +25,9 @@ import {
   type SftpTask,
 } from "../../services/tauri_api/sftp";
 import type { HostView } from "../../services/tauri_api/hosts";
+import { listenFileDrops, type FileDropEvent } from "../../services/tauri_api/dnd";
 import { displayHostAddress } from "../../stores/sidebarTree";
+import { planDroppedUploads, pointInRect, toCssPoint } from "../../stores/sftpDrop";
 import { openLogViewer } from "../recovery/logViewer";
 import type { WorkspaceStore } from "../../stores/workspaceStore";
 
@@ -86,10 +88,14 @@ export class SftpSidebar {
   private readonly callbacks: SftpSidebarCallbacks;
   private readonly states = new Map<string, HostSftpState>();
   private unlisten: (() => void) | null = null;
+  private unlistenDrops: (() => void) | null = null;
   private unsubscribe: (() => void) | null = null;
   private disposed = false;
   private lastCollapsed: boolean | null = null;
   private lastActiveHost: string | null | undefined = undefined;
+  private dropOverlayVisible = false;
+  private dropOverlayPath = "/";
+  private dropOverlayConnected = false;
 
   constructor(
     root: HTMLElement,
@@ -107,6 +113,7 @@ export class SftpSidebar {
 
   async init(): Promise<void> {
     this.unlisten = await listenSftpEvents((event) => this.handleSftpEvent(event));
+    this.unlistenDrops = await listenFileDrops((event) => this.handleFileDropEvent(event));
     this.render();
     void this.loadTasks();
   }
@@ -115,6 +122,8 @@ export class SftpSidebar {
     this.disposed = true;
     this.unlisten?.();
     this.unlisten = null;
+    this.unlistenDrops?.();
+    this.unlistenDrops = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.root.innerHTML = "";
@@ -337,6 +346,7 @@ export class SftpSidebar {
             <span>从左侧选择主机并连接后，可在此查看远程目录与文件。</span>
           </div>
           <p id="sftp-status" class="sftp-status" role="status" aria-live="polite"></p>
+          ${this.dropOverlayHtml()}
         </div>`;
       return;
     }
@@ -365,6 +375,7 @@ export class SftpSidebar {
             <p class="sftp-empty-note">SFTP 当前仅支持主机密码认证；密码仅用于本次连接，不保存、不写日志。</p>
           </div>
           <p id="sftp-status" class="sftp-status" role="status" aria-live="polite"></p>
+          ${this.dropOverlayHtml()}
         </div>`;
       this.renderStatusArea();
       return;
@@ -388,6 +399,7 @@ export class SftpSidebar {
         </div>
         ${tasks.length > 0 ? this.renderTasks(tasks) : ""}
         <p id="sftp-status" class="sftp-status" role="status" aria-live="polite"></p>
+        ${this.dropOverlayHtml()}
       </div>`;
     this.renderStatusArea();
   }
@@ -581,6 +593,124 @@ export class SftpSidebar {
   }
 
   // ---------------------------------------------------------------- 事件
+
+  // ---------------------------------------------------------------- 拖拽上传
+
+  private dropOverlayInnerHtml(): string {
+    const connected = this.dropOverlayConnected;
+    return `
+      <span class="sftp-drop-icon">${icon("upload", 22)}</span>
+      <p class="sftp-drop-title">${connected ? `释放以上传到 ${escapeHtml(this.dropOverlayPath)}/` : "请先连接 SFTP 后再拖拽上传"}</p>
+      <span class="sftp-drop-note">${connected ? "仅支持拖拽文件；同名项不会覆盖；文件夹暂不支持" : "点击“连接 SFTP”输入主机密码"}</span>`;
+  }
+
+  private dropOverlayHtml(): string {
+    return `<div class="sftp-drop-overlay" id="sftp-drop-overlay" ${this.dropOverlayVisible ? "" : "hidden"} aria-hidden="true">${this.dropOverlayInnerHtml()}</div>`;
+  }
+
+  private updateDropOverlay(): void {
+    const element = this.root.querySelector<HTMLElement>("#sftp-drop-overlay");
+    if (!element) return;
+    element.hidden = !this.dropOverlayVisible;
+    element.innerHTML = this.dropOverlayInnerHtml();
+  }
+
+  private isPointOverPanel(x: number | null, y: number | null): boolean {
+    if (x === null || y === null) return false;
+    const point = toCssPoint(x, y, window.devicePixelRatio || 1);
+    const rect = this.root.getBoundingClientRect();
+    return pointInRect(point.x, point.y, rect);
+  }
+
+  /** 原生文件拖拽：仅当拖到展开的右侧 SFTP 面板时显示放置提示/触发上传。 */
+  private handleFileDropEvent(event: FileDropEvent): void {
+    const { hostId, state } = this.activeHostAndState();
+    const connected = Boolean(hostId && state?.sessionId);
+    if (event.type === "leave") {
+      this.dropOverlayVisible = false;
+      this.updateDropOverlay();
+      return;
+    }
+    if (this.store.get().rightCollapsed || !this.isPointOverPanel(event.x, event.y)) {
+      if (this.dropOverlayVisible) {
+        this.dropOverlayVisible = false;
+        this.updateDropOverlay();
+      }
+      return;
+    }
+    if (event.type === "enter" || event.type === "over") {
+      const nextPath = state?.currentPath ?? "/";
+      if (
+        !this.dropOverlayVisible ||
+        this.dropOverlayConnected !== connected ||
+        this.dropOverlayPath !== nextPath
+      ) {
+        this.dropOverlayVisible = true;
+        this.dropOverlayConnected = connected;
+        this.dropOverlayPath = nextPath;
+        this.updateDropOverlay();
+      }
+      return;
+    }
+    // drop
+    this.dropOverlayVisible = false;
+    this.updateDropOverlay();
+    if (!hostId || !state || !connected) {
+      this.reportError("请先连接 SFTP 后再拖拽上传文件");
+      return;
+    }
+    const paths = event.paths ?? [];
+    if (paths.length === 0) {
+      this.reportStatus("未检测到可上传的本地文件");
+      return;
+    }
+    void this.handleDroppedUploads(hostId, state, paths);
+  }
+
+  private async handleDroppedUploads(
+    hostId: string,
+    state: HostSftpState,
+    paths: string[],
+  ): Promise<void> {
+    if (!state.sessionId) return;
+    const existing = new Set(state.entries.map((entry) => entry.name));
+    const plan = planDroppedUploads(paths, existing);
+    const uploaded: string[] = [];
+    const errors: string[] = [];
+    for (const item of plan.accepted) {
+      try {
+        await sftpUpload(
+          state.sessionId,
+          hostId,
+          joinRemote(state.currentPath, item.name),
+          item.path,
+        );
+        uploaded.push(item.name);
+      } catch (error) {
+        errors.push(`${item.name}：${describeError(error)}`);
+      }
+    }
+    const skipped = plan.skipped.map(
+      (item) => `${item.name || item.path}（${item.reason}）`,
+    );
+    if (uploaded.length > 0) {
+      await this.loadTasks();
+      void this.pumpTasks();
+    }
+    const summary =
+      uploaded.length > 0
+        ? `已通过拖拽加入 ${uploaded.length} 个上传任务：${uploaded.join("、")}`
+        : "";
+    const problems = [...errors, ...skipped];
+    if (problems.length > 0) {
+      if (summary) this.reportError(`${summary}；跳过/失败：${problems.join("；")}`);
+      else this.reportError(`拖拽上传未开始：${problems.join("；")}`);
+    } else if (summary) {
+      this.reportStatus(summary);
+    } else {
+      this.reportStatus("没有可上传的文件");
+    }
+  }
 
   private bindEvents(): void {
     this.root.addEventListener("click", (event) => {
@@ -1002,32 +1132,40 @@ export class SftpSidebar {
   private handleSftpEvent(event: SftpProgressEvent): void {
     if (this.disposed) return;
     if (event.type === "finished") {
-      void this.loadTasks();
       const active = this.activeHostId();
-      if (active && this.states.get(active)?.sessionId) {
-        void this.reloadDir(active, this.states.get(active)!.currentPath, true);
-      }
-      switch (event.status) {
-        case "completed":
-          this.reportStatus("传输完成");
-          break;
-        case "integrity_failed":
-          this.reportError("校验失败：文件未标记为完整");
-          break;
-        case "cancelled":
-          this.reportStatus("传输已取消");
-          break;
-        case "unknown":
-          this.reportError("传输结果未知（未自动重试）");
-          break;
-        case "failed":
-          this.reportError("传输失败（未自动重试）");
-          break;
-        case "interrupted":
-          this.reportError("传输已中断（未完成，不自动续传）");
-          break;
-        default:
-          break;
+      const activeState = active ? this.states.get(active) : undefined;
+      const announce = (): void => {
+        switch (event.status) {
+          case "completed":
+            this.reportStatus("传输完成");
+            break;
+          case "integrity_failed":
+            this.reportError("校验失败：文件未标记为完整");
+            break;
+          case "cancelled":
+            this.reportStatus("传输已取消");
+            break;
+          case "unknown":
+            this.reportError("传输结果未知（未自动重试）");
+            break;
+          case "failed":
+            this.reportError("传输失败（未自动重试）");
+            break;
+          case "interrupted":
+            this.reportError("传输已中断（未完成，不自动续传）");
+            break;
+          default:
+            break;
+        }
+      };
+      if (active && activeState?.sessionId) {
+        void this.reloadDir(active, activeState.currentPath, true).then(() => {
+          void this.loadTasks();
+          announce();
+        });
+      } else {
+        void this.loadTasks();
+        announce();
       }
       return;
     }

@@ -26,7 +26,7 @@ export interface WorkspaceState {
 
 export const WORKSPACE_STORAGE_KEY = "auronex.workspace.v1";
 export const MAX_SESSION_NAME_LEN = 64;
-export const DEFAULT_SESSION_NAME = "会话";
+export const DEFAULT_SESSION_NAME = "标签";
 
 export function defaultWorkspace(): WorkspaceState {
   return {
@@ -71,14 +71,14 @@ export function sanitizeSessionName(
   return { ok: true, name };
 }
 
-/** 生成下一个默认会话名称：“会话 1”“会话 2”……（不复用已占用名称）。 */
+/** 生成下一个默认子标签名称：“标签1”“标签2”……（不复用已占用名称）。 */
 export function nextSessionName(existing: readonly HostSession[]): string {
   const used = new Set(existing.map((session) => session.name));
   for (let index = 1; index < 10_000; index += 1) {
-    const candidate = `${DEFAULT_SESSION_NAME} ${index}`;
+    const candidate = `${DEFAULT_SESSION_NAME}${index}`;
     if (!used.has(candidate)) return candidate;
   }
-  return `${DEFAULT_SESSION_NAME} ${Date.now()}`;
+  return `${DEFAULT_SESSION_NAME}${Date.now()}`;
 }
 
 export function sessionKey(hostId: string, sessionId: string): string {

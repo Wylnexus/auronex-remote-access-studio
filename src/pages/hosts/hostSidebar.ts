@@ -670,18 +670,18 @@ export class HostSidebar {
     const sessions = this.store.get().sessionsByHost[hostId] ?? [];
     const suggested = nextSessionName(sessions);
     const name = await promptText({
-      title: "新建会话",
-      label: "会话名称",
+      title: "新建子标签",
+      label: "子标签名称",
       initial: suggested,
-      placeholder: "例如：系统管理、应用服务、数据库",
+      placeholder: "例如：标签1、标签2",
       confirmLabel: "创建并连接",
       maxLength: 64,
-      hint: "每个会话是一条独立的 SSH 连接；可自定义名称，同一主机下不可重名。",
+      hint: "每个子标签是一条独立的 SSH 连接；默认按“标签1、标签2…”命名，可自定义，同一主机下不可重名。",
       validate: (value) => {
         const checked = sanitizeSessionName(value);
         if (!checked.ok) return checked.message;
         if (sessions.some((session) => session.name === checked.name)) {
-          return "同一主机下已存在同名会话";
+          return "同一主机下已存在同名子标签";
         }
         return null;
       },
@@ -696,8 +696,8 @@ export class HostSidebar {
     const target = sessions.find((session) => session.id === sessionId);
     if (!target) return;
     const name = await promptText({
-      title: "重命名会话",
-      label: "会话名称",
+      title: "重命名子标签",
+      label: "子标签名称",
       initial: target.name,
       confirmLabel: "保存",
       maxLength: 64,
@@ -705,7 +705,7 @@ export class HostSidebar {
         const checked = sanitizeSessionName(value);
         if (!checked.ok) return checked.message;
         if (sessions.some((session) => session.id !== sessionId && session.name === checked.name)) {
-          return "同一主机下已存在同名会话";
+          return "同一主机下已存在同名子标签";
         }
         return null;
       },
@@ -721,11 +721,11 @@ export class HostSidebar {
     );
     if (!session) return;
     const confirmed = await confirmAction({
-      title: "删除会话",
-      message: `删除会话“${session.name}”？`,
+      title: "删除子标签",
+      message: `删除子标签“${session.name}”？`,
       detail:
-        "仅删除会话定义；若该会话正在连接/已连接，将立即断开。不会影响同主机其他会话与远端数据。",
-      confirmLabel: "删除会话",
+        "仅删除子标签定义；若该子标签正在连接/已连接，将立即断开。不会影响同主机其他子标签与远端数据。",
+      confirmLabel: "删除子标签",
       danger: true,
     });
     if (!confirmed) return;

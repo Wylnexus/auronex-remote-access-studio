@@ -4046,3 +4046,55 @@ html[data-theme="dark"] .ui-menu-item.danger {
     animation: none !important;
   }
 }
+
+/* ---------- SFTP 拖拽上传放置提示（C10） ---------- */
+
+.sftp-inner {
+  position: relative;
+}
+
+.sftp-drop-overlay {
+  position: absolute;
+  inset: 6px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 16px;
+  text-align: center;
+  background: rgba(230, 239, 255, 0.95);
+  border: 1.5px dashed var(--blue);
+  border-radius: 9px;
+  color: var(--blue-strong);
+  pointer-events: none;
+}
+
+html[data-theme="dark"] .sftp-drop-overlay {
+  background: rgba(30, 47, 77, 0.95);
+}
+
+.sftp-drop-overlay[hidden] {
+  display: none;
+}
+
+.sftp-drop-icon {
+  display: inline-flex;
+  color: var(--blue);
+}
+
+.sftp-drop-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.sftp-drop-note {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+  max-width: 190px;
+}

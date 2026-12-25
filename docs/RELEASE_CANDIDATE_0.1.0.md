@@ -9,6 +9,8 @@
 - 人工批准：**未批准**（`approval.status = "pending"`；`releaseBlockers = ["signing-notarization-pending", "human-approval-pending"]`）
 - 维护者决定（2026-12-24）：**暂时保持内部未签名候选**，不申请签名/公证、不对外正式发布/分发；本记录与候选包（CI artifact `release-candidate-0.1.0`，run 51524101291）作为内部候选基线冻结；Q-16/Q-18/Q-20 等仍待确认。转为正式发布前按 `docs/SOLO_DEVELOPER_GUIDE.md`、`docs/RELEASE_CHECKLIST.md` 重新构建、签名/公证、验收与批准。
 
+> **C10 更新（2026-12-25）**：子标签默认命名改为“标签1/标签2…”并新增 SFTP 拖拽上传；内部测试包已更新为 C10 构建（见 `测试说明.md` / 最终汇报）；CI 候选重建后归档。
+
 > **C8 更新（2026-12-25）**：三栏 SSH 工作台 UI 重构后，C4 候选的界面已过时；新 UI 由 C8 的 CI run 重新构建候选包（见 `docs/BUILD_BASELINE.md` §12 与最终汇报）；本文件 C4 产物表仅作历史记录，内部测试请使用最新构建（`~/Desktop/AI/auronex-0.1.0-test/` 或 C8 CI artifact）。
 
 > **⚠️ C4 候选（`66b77d1`，run 51524101291）已作废（2026-12-24 手动测试发现）**：真实应用启动后所有 IPC 被 Tauri v2 ACL 拒绝（`startup_status not allowed. Command not found`），界面显示“核心启动失败”，**无法使用**。根因：`src-tauri/build.rs` 的 `AppManifest::commands` 只声明了 `app_version`，`capabilities/minimal.json` 为 `permissions: []`；此前验证仅检查进程启动/正常退出，未验证 IPC/UI。修复提交 C7 已补齐 42 个命令的 ACL 授权与 `core:event:default`，并用临时探针验证全部命令可用；**本文件的提交/run/产物表将在 C7 的 CI run 完成后更新为修复后的候选**；C4 安装包不要再使用。

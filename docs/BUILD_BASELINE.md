@@ -427,7 +427,7 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | `scripts/run_test_report.py` e2e | 0 | rust 427/0/1、frontend 396/0/0、scripts 256/0/0；passed **1079** / failed 0 / ignored 1 / total 1080；`allPassed=true` |
 | SBOM/许可证/通知 `--check` | 0 | 637 组件、582/55/0/0、通知 1,233,708 B（未变） |
 
-**真实运行时探针（临时 `window.__app` + localStorage 输出，已从提交移除）**：在隔离 HOME 下启动 debug 构建，通过真实 IPC 创建分组“开发环境”与两台主机、写入 3 个子会话并触发渲染，读取 DOM/布局/计算样式：
+**真实运行时探针（临时 `window.__app` + localStorage 输出，已从提交移除）**：在隔离 HOME 下启动 debug 构建，通过真实 IPC 创建分组“开发环境”与两台主机、写入 3 个子标签（标签1/标签2/标签3）并触发渲染，读取 DOM/布局/计算样式：
 
 | 检查 | 结果 |
 | --- | --- |
@@ -435,7 +435,7 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | 左栏折叠 | 左 **52** / 中 **880** / 右 **268**（`.sidebar-left.collapsed`，4 个图标按钮）；展开恢复 232/700/268 |
 | 右栏折叠 | 左 **232** / 中 **922** / 右 **46**（`.sidebar-right.collapsed`）；展开恢复 232/700/268 |
 | 品牌/空状态 | 品牌含“Auronex SSH”；空树显示“还没有 SSH 主机 / 新建 SSH 主机”；空工作区显示欢迎 + 示例 Shell（`[root@server ~]# hostname / server / pwd / /root`） |
-| 创建后的树/标签 | 树含“开发环境 / 10.10.10.10（Probe Web）/ 系统管理 / 应用服务 / 数据库 / 10.10.10.11”；主机标签 `10.10.10.10`；会话标签 `系统管理/应用服务/数据库`；active host=1、active session=1 |
+| 创建后的树/标签 | 树含“开发环境 / 10.10.10.10（Probe Web）/ 标签1 / 标签2 / 标签3 / 10.10.10.11”；主机标签 `10.10.10.10`；子标签 `标签1/标签2/标签3`；active host=1、active session=1 |
 | 工具栏 | 9 个按钮：`reconnect, new-session, sftp, broadcast, copy, paste, find, clear, more` |
 | 视觉计算值 | 终端背景 `rgb(17,19,24)`（#111318）；当前会话标签/左侧当前会话行背景 `rgb(230,239,255)`（#e6efff）；当前会话未连接时终端区显示“尚未连接/连接会话”+ 示例 |
 | SFTP 连接 | 点击“连接 SFTP/工具栏 SFTP”弹出密码对话框：“连接 SFTP / 主机密码（root@10.10.10.10）/ 取消 / 连接 SFTP” |
@@ -450,3 +450,15 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - SFTP 隐藏文件默认显示（新 UI 目录树示例含 `.bashrc`/`.profile`；RT-10-06 原“默认关闭”按新设计调整，仍可一键切换）；SFTP 不自动连接（需密码按钮/工具栏触发）；仅密码认证。
 - 既有缺口保持：连接配置 profile、SSH config 导入导出、独立测试连接按钮、SFTP 覆盖确认/跳过/另存为、递归传输/拖放、目录内搜索、文件详情/复制路径等；更新检查无正式源；Windows/Linux 真机安装与屏幕阅读器人工验收未做。
 - **候选影响**：C4 候选（`66b77d1`，run 51524101291）早于本 UI 重构，不含三栏工作台；C8 提交后由 CI 重建候选（新候选 run/产物见 `docs/RELEASE_CANDIDATE_0.1.0.md` 与最终汇报）；本地测试包同步更新为 C8 构建。
+
+
+### 12.4 C10 调整（2026-12-25）：子标签命名与 SFTP 拖拽上传
+
+- **子标签命名**：按用户要求移除“系统管理/应用服务/数据库”等示例命名；默认生成 `标签1`、`标签2`…（`DEFAULT_SESSION_NAME="标签"`，`nextSessionName` 无空格），新建/重命名对话框、提示、帮助、README 统一为“子标签/标签N”；IP 下只列出用户实际创建的子标签（不预置任何标签）。
+- **SFTP 拖拽上传**：
+  - 新增 `services/tauri_api/dnd.ts`（唯一访问 `@tauri-apps/api/webview` 的位置）：用 Tauri v2 `getCurrentWebview().onDragDropEvent` 订阅原生拖拽 `enter/over/drop/leave`（路径 + 物理坐标）；未新增 IPC 命令或 capability 权限（沿用 `core:event:default`）。
+  - 新增 `stores/sftpDrop.ts` 纯逻辑：`baseNameOfPath`、`looksLikeDirectoryPath`、`planDroppedUploads`（当前目录已存在同名项跳过不覆盖；同批同名仅第一个；文件夹/空路径/`.`/`..` 跳过并给原因）、`pointInRect`、`toCssPoint`。
+  - `sftpPage.ts`：订阅拖拽；仅当**右栏展开**且指针位于右侧面板时显示放置提示（`.sftp-drop-overlay`，虚线蓝框 “释放以上传到 /当前目录/”）；`drop` 时需已连接 SFTP，否则提示先连接；按计划逐个 `sftpUpload(sessionId, hostId, joinRemote(currentPath,name), path)` 入队并 `pumpTasks`，状态提示“已通过拖拽加入 N 个上传任务 / 跳过失败明细”；同名/文件夹不覆盖、不入队；任务完成/失败/未知走既有事件与任务列表；折叠状态/指针在面板外不触发。
+  - 帮助新增 `sftp-upload` 主题说明拖拽规则；README/测试说明/帮助同步。
+  - 测试：新增 `sftpDrop.test.ts`（纯逻辑 7 项 + 静态接线/样式/帮助 4 项）；`workspace.test.ts` 更新为“标签N”；共新增/调整测试，前端 396→**407** 通过（17 文件）。
+- 限制：拖拽依赖 Tauri 原生 drag-drop（需在真实桌面窗口验证，探针无法模拟系统级拖拽）；仅支持文件，文件夹暂不支持；拖拽上传不会覆盖同名项（需先删除/重命名远端文件）；`over/enter` 的坐标来自 Tauri 物理像素并按 `devicePixelRatio` 换算，Retina 下已按逻辑坐标判断（本机未做真实拖拽自动化）。

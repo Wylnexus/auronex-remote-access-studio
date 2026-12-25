@@ -51,22 +51,22 @@ describe("工作区状态：默认值/校验/会话命名", () => {
   });
 
   it("会话名称校验：trim、拒绝空/控制字符/超长（≤64）", () => {
-    expect(sanitizeSessionName("  系统管理  ")).toEqual({ ok: true, name: "系统管理" });
+    expect(sanitizeSessionName("  标签1  ")).toEqual({ ok: true, name: "标签1" });
     expect(sanitizeSessionName("   ").ok).toBe(false);
     expect(sanitizeSessionName("a\u0000b").ok).toBe(true);
     expect(sanitizeSessionName("x".repeat(65)).ok).toBe(false);
     expect(sanitizeSessionName("x".repeat(64)).ok).toBe(true);
   });
 
-  it("nextSessionName 生成未占用的“会话 N”", () => {
-    expect(nextSessionName([])).toBe("会话 1");
-    expect(nextSessionName([{ id: "a", name: "会话 1" }])).toBe("会话 2");
+  it("nextSessionName 生成未占用的“标签N”", () => {
+    expect(nextSessionName([])).toBe("标签1");
+    expect(nextSessionName([{ id: "a", name: "标签1" }])).toBe("标签2");
     expect(
       nextSessionName([
-        { id: "a", name: "会话 1" },
-        { id: "b", name: "系统管理" },
+        { id: "a", name: "标签1" },
+        { id: "b", name: "自定义" },
       ]),
-    ).toBe("会话 2");
+    ).toBe("标签2");
   });
 
   it("makeSessionId 生成唯一且 ≤64 的 id；sessionKey 组合主机与会话", () => {
@@ -81,23 +81,23 @@ describe("工作区状态：会话/主机工作区操作（纯函数）", () => 
   const base = (): WorkspaceState => defaultWorkspace();
 
   it("addHostSession 追加会话、打开主机、展开 IP 并设为当前会话", () => {
-    const first = addHostSession(base(), "h-1", "系统管理", "s-1");
-    expect(first.session).toEqual({ id: "s-1", name: "系统管理" });
-    expect(first.state.sessionsByHost["h-1"]).toEqual([{ id: "s-1", name: "系统管理" }]);
+    const first = addHostSession(base(), "h-1", "标签1", "s-1");
+    expect(first.session).toEqual({ id: "s-1", name: "标签1" });
+    expect(first.state.sessionsByHost["h-1"]).toEqual([{ id: "s-1", name: "标签1" }]);
     expect(first.state.openHosts).toEqual(["h-1"]);
     expect(first.state.activeHostId).toBe("h-1");
     expect(first.state.activeSessionByHost["h-1"]).toBe("s-1");
     expect(first.state.expandedHosts).toEqual(["h-1"]);
 
-    const second = addHostSession(first.state, "h-1", "数据库", "s-2");
+    const second = addHostSession(first.state, "h-1", "标签2", "s-2");
     expect(second.state.sessionsByHost["h-1"]).toHaveLength(2);
     expect(second.state.activeSessionByHost["h-1"]).toBe("s-2");
   });
 
   it("同一主机下多个会话可独立命名/切换；不同主机会话互不影响", () => {
-    let state = addHostSession(base(), "h-1", "系统管理", "s-1").state;
-    state = addHostSession(state, "h-1", "应用服务", "s-2").state;
-    state = addHostSession(state, "h-2", "数据库", "s-3").state;
+    let state = addHostSession(base(), "h-1", "标签1", "s-1").state;
+    state = addHostSession(state, "h-1", "标签2", "s-2").state;
+    state = addHostSession(state, "h-2", "标签3", "s-3").state;
     expect(state.activeHostId).toBe("h-2");
     expect(state.activeSessionByHost["h-1"]).toBe("s-2");
     expect(state.activeSessionByHost["h-2"]).toBe("s-3");
@@ -105,19 +105,19 @@ describe("工作区状态：会话/主机工作区操作（纯函数）", () => 
     state = openSession(state, "h-1", "s-1");
     expect(state.activeHostId).toBe("h-1");
     expect(state.activeSessionByHost["h-1"]).toBe("s-1");
-    expect(state.sessionsByHost["h-2"]).toEqual([{ id: "s-3", name: "数据库" }]);
+    expect(state.sessionsByHost["h-2"]).toEqual([{ id: "s-3", name: "标签3" }]);
   });
 
   it("renameHostSession：成功改名；同名/空名/未知会话被拒绝", () => {
-    let state = addHostSession(base(), "h-1", "会话 1", "s-1").state;
-    state = addHostSession(state, "h-1", "会话 2", "s-2").state;
-    const ok = renameHostSession(state, "h-1", "s-1", "  系统管理 ");
+    let state = addHostSession(base(), "h-1", "标签1", "s-1").state;
+    state = addHostSession(state, "h-1", "标签2", "s-2").state;
+    const ok = renameHostSession(state, "h-1", "s-1", "  自定义  ");
     expect(ok.ok).toBe(true);
     if (ok.ok) {
-      expect(ok.state.sessionsByHost["h-1"]?.[0]?.name).toBe("系统管理");
-      expect(ok.name).toBe("系统管理");
+      expect(ok.state.sessionsByHost["h-1"]?.[0]?.name).toBe("自定义");
+      expect(ok.name).toBe("自定义");
     }
-    expect(renameHostSession(state, "h-1", "s-1", "会话 2").ok).toBe(false);
+    expect(renameHostSession(state, "h-1", "s-1", "标签2").ok).toBe(false);
     expect(renameHostSession(state, "h-1", "s-1", "   ").ok).toBe(false);
     expect(renameHostSession(state, "h-1", "s-404", "x").ok).toBe(false);
   });
@@ -188,8 +188,8 @@ describe("工作区状态：会话/主机工作区操作（纯函数）", () => 
 describe("工作区持久化（localStorage 兼容/清洗）", () => {
   it("saveWorkspace → loadWorkspace 往返保留会话/标签/折叠状态", () => {
     const { storage, data } = memoryStorage();
-    let state = addHostSession(defaultWorkspace(), "h-1", "系统管理", "s-1").state;
-    state = addHostSession(state, "h-1", "应用服务", "s-2").state;
+    let state = addHostSession(defaultWorkspace(), "h-1", "标签1", "s-1").state;
+    state = addHostSession(state, "h-1", "标签2", "s-2").state;
     state = toggleGroupCollapsed(state, "group:dev");
     state = setLeftCollapsed(state, true);
     saveWorkspace(storage, state);
@@ -246,13 +246,13 @@ describe("工作区持久化（localStorage 兼容/清洗）", () => {
     const store = new WorkspaceStore(storage, new Set(["h-1"]));
     const events: WorkspaceState[] = [];
     const unsubscribe = store.subscribe((state) => events.push(state));
-    const session = store.addSession("h-1", "系统管理");
+    const session = store.addSession("h-1", "标签1");
     expect(store.get().sessionsByHost["h-1"]).toHaveLength(1);
     expect(events).toHaveLength(1);
     expect(JSON.parse(data.get(WORKSPACE_STORAGE_KEY)!).sessionsByHost["h-1"]).toHaveLength(1);
 
-    expect(store.renameSession("h-1", session.id, "数据库").ok).toBe(true);
-    expect(store.get().sessionsByHost["h-1"]?.[0]?.name).toBe("数据库");
+    expect(store.renameSession("h-1", session.id, "标签2").ok).toBe(true);
+    expect(store.get().sessionsByHost["h-1"]?.[0]?.name).toBe("标签2");
 
     store.setLeftCollapsed(true);
     store.setRightCollapsed(true);
@@ -281,7 +281,7 @@ describe("工作区持久化（localStorage 兼容/清洗）", () => {
       },
       new Set(["h-1"]),
     );
-    const session = store.addSession("h-1", "系统管理");
+    const session = store.addSession("h-1", "标签1");
     expect(store.get().sessionsByHost["h-1"]?.[0]?.id).toBe(session.id);
   });
 });

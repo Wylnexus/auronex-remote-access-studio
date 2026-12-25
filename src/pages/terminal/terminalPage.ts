@@ -602,7 +602,7 @@ export class TerminalPage {
       viewport.innerHTML = `
         <div class="terminal-empty-state">
           <div class="empty-prompt-line"><span class="prompt-prefix">[未连接]</span> 主机 ${escapeHtml(address)} 还没有会话</div>
-          <p class="empty-hint">每个会话是一条独立的 SSH 连接。点击下方按钮创建命名会话（如“系统管理”“应用服务”“数据库”）。</p>
+          <p class="empty-hint">每个子标签是一条独立的 SSH 连接。点击下方按钮创建子标签（默认“标签1”“标签2”……，可自定义名称）。</p>
           <div class="empty-actions">
             <button type="button" class="btn btn-accent" data-empty-action="new-session">${icon("plus", 14)} 新建会话</button>
           </div>
@@ -891,18 +891,18 @@ server
     if (!hostId) return;
     const sessions = this.store.get().sessionsByHost[hostId] ?? [];
     const name = await promptText({
-      title: "新建会话",
-      label: "会话名称",
+      title: "新建子标签",
+      label: "子标签名称",
       initial: nextSessionName(sessions),
-      placeholder: "例如：系统管理、应用服务、数据库",
+      placeholder: "例如：标签1、标签2",
       confirmLabel: "创建并连接",
       maxLength: 64,
-      hint: "每个会话是一条独立的 SSH 连接；可自定义名称，同一主机下不可重名。",
+      hint: "每个子标签是一条独立的 SSH 连接；默认按“标签1、标签2…”命名，可自定义，同一主机下不可重名。",
       validate: (value) => {
         const checked = sanitizeSessionName(value);
         if (!checked.ok) return checked.message;
         return sessions.some((session) => session.name === checked.name)
-          ? "同一主机下已存在同名会话"
+          ? "同一主机下已存在同名子标签"
           : null;
       },
     });
