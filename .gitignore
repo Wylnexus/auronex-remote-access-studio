@@ -17,6 +17,8 @@ dist/
 *.log
 .env
 .env.local
+.dev-run.pids
+.dev-run-vite.pid
 
 # Release artifacts (produced by CI, not committed)
 *.dmg
