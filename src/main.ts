@@ -1,21 +1,18 @@
-//! 应用入口：主机列表页、终端页、SFTP 页、帮助/关于页与恢复面板之间切换。
-//! 页面组件不直接使用 invoke/listen（PROJECT_STRUCTURE §4）；应用级 IPC 集中在
-//! `services/tauri_api/app.ts`，主题偏好由 `stores/theme.ts` 管理。
+//! 应用入口（三栏 SSH 工作台）：
+//! 左：主机导航（分组 → IP 主机 → 子会话）；中：主机标签/会话标签/工具栏/终端；
+//! 右：SFTP 文件导航（目录树 + 文件列表 + 传输任务）；设置与帮助以浮层打开。
 //!
-//! 阶段 9 新增：
-//! - 启动时读取 `startup_status`：环境预检不通过时阻止核心连接并说明原因
-//!   （RT-13-02/08）；数据库不可用时只展示恢复面板（RT-11-16）；异常退出
-//!   或未完成 SFTP 传输时在顶部提示（RT-11-14/15）。
-//! - 顶栏导航：主机 / 帮助与关于；主题选择（跟随系统/浅色/深色，RT-09-04）。
-//! - 帮助页提供离线帮助、快捷键、手动检查更新、关于与数据/卸载说明
-//!   （RT-12-07/10/11/12、RT-11-23）。
+//! - 环境预检不通过或数据库不可用时进入独立提示/恢复视图（不初始化工作区）；
+//! - 工作区布局/会话定义由 WorkspaceStore 持久化；连接/终端内容不持久化；
+//! - 所有 IPC 经 services/tauri_api；本文件不直接 invoke/listen。
 
 import "./styles.css";
-import { HostListPage } from "./pages/hosts/hostListPage";
+import { icon } from "./components/icons";
+import { HostSidebar } from "./pages/hosts/hostSidebar";
 import { HelpPage } from "./pages/help/helpPage";
 import { RecoveryPanel } from "./pages/recovery/recoveryPanel";
 import { openLogViewer } from "./pages/recovery/logViewer";
-import { SftpPage } from "./pages/sftp/sftpPage";
+import { SftpSidebar } from "./pages/sftp/sftpPage";
 import { TerminalPage } from "./pages/terminal/terminalPage";
 import {
   appInfo,
@@ -23,274 +20,74 @@ import {
   type AppInfo,
   type StartupStatus,
 } from "./services/tauri_api/app";
-import { listHosts, type HostView } from "./services/tauri_api/hosts";
+import { listGroups, listHosts, type GroupView, type HostView } from "./services/tauri_api/hosts";
 import { initTheme, type ThemeController, type ThemePreference } from "./stores/theme";
+import { WorkspaceStore } from "./stores/workspaceStore";
+import type { SessionLiveStatus } from "./stores/sessionStatus";
 
-const app = document.querySelector<HTMLDivElement>("#app");
-if (!app) {
-  throw new Error("root container #app not found");
-}
+const appRoot = document.querySelector<HTMLDivElement>("#app");
+if (!appRoot) throw new Error("root container #app not found");
+const app: HTMLDivElement = appRoot;
 
 app.innerHTML = `
-  <header class="app-header">
-    <h1>Auronex Remote Access Studio</h1>
-    <nav class="app-nav" aria-label="主导航">
-      <button id="nav-hosts" type="button">主机</button>
-      <button id="nav-help" type="button">帮助与关于</button>
-    </nav>
-    <label class="theme-picker">主题
-      <select id="theme-select" aria-label="主题">
-        <option value="system">跟随系统</option>
-        <option value="light">浅色</option>
-        <option value="dark">深色</option>
-      </select>
-    </label>
-  </header>
-  <div id="recovery-root"></div>
-  <main id="page-root"></main>
-  <p id="app-status" class="app-status" role="status" aria-live="polite"></p>
-`;
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar-left" id="left-sidebar" aria-label="主机导航"></aside>
+    <main class="workspace-main" id="workspace-main">
+      <div class="workspace-root" id="workspace-root"></div>
+      <div class="special-root" id="special-root" hidden></div>
+    </main>
+    <aside class="sidebar-right" id="right-sidebar" aria-label="SFTP 文件"></aside>
+  </div>
+  <div class="overlay-root" id="overlay-root" hidden>
+    <div class="overlay-backdrop" data-overlay-close></div>
+    <section class="overlay-panel" role="dialog" aria-modal="true" aria-label="设置与帮助">
+      <header class="overlay-head">
+        <h2 class="overlay-title">设置与帮助</h2>
+        <label class="overlay-theme">外观
+          <select id="theme-select" aria-label="应用外观">
+            <option value="light">浅色</option>
+            <option value="system">跟随系统</option>
+            <option value="dark">深色</option>
+          </select>
+        </label>
+        <button type="button" class="icon-btn" id="settings-close" title="关闭" aria-label="关闭设置与帮助">${icon("close", 16)}</button>
+      </header>
+      <div class="settings-root" id="settings-root"></div>
+    </section>
+  </div>
+  <p id="app-status" class="sr-only" role="status" aria-live="polite"></p>`;
 
-const recoveryRoot = app.querySelector<HTMLDivElement>("#recovery-root")!;
-const pageRoot = app.querySelector<HTMLElement>("#page-root")!;
-const statusRegion = app.querySelector<HTMLParagraphElement>("#app-status")!;
-const navHosts = app.querySelector<HTMLButtonElement>("#nav-hosts")!;
-const navHelp = app.querySelector<HTMLButtonElement>("#nav-help")!;
+const shell = app.querySelector<HTMLElement>("#app-shell")!;
+const leftRoot = app.querySelector<HTMLElement>("#left-sidebar")!;
+const rightRoot = app.querySelector<HTMLElement>("#right-sidebar")!;
+const workspaceRoot = app.querySelector<HTMLElement>("#workspace-root")!;
+const specialRoot = app.querySelector<HTMLElement>("#special-root")!;
+const overlay = app.querySelector<HTMLElement>("#overlay-root")!;
+const settingsRoot = app.querySelector<HTMLElement>("#settings-root")!;
 const themeSelect = app.querySelector<HTMLSelectElement>("#theme-select")!;
+const statusRegion = app.querySelector<HTMLParagraphElement>("#app-status")!;
 
-let hostView: HostView[] = [];
-let hostListPage: HostListPage | null = null;
-let terminalPage: TerminalPage | null = null;
-let sftpPage: SftpPage | null = null;
+let hosts: HostView[] = [];
+let groups: GroupView[] = [];
+let startup: StartupStatus | null = null;
+let appInfoData: AppInfo | null = null;
+let theme: ThemeController | null = null;
+let store: WorkspaceStore | null = null;
+let sidebar: HostSidebar | null = null;
+let terminal: TerminalPage | null = null;
+let sftp: SftpSidebar | null = null;
 let helpPage: HelpPage | null = null;
 let recoveryPanel: RecoveryPanel | null = null;
-let appInfoData: AppInfo | null = null;
-let startup: StartupStatus | null = null;
-
-let theme: ThemeController | null = null;
+let settingsOpen = false;
+let liveStatuses = new Map<string, SessionLiveStatus>();
 
 function announce(message: string): void {
   statusRegion.textContent = message;
 }
 
-function disposePageViews(): void {
-  terminalPage?.dispose();
-  terminalPage = null;
-  sftpPage?.dispose();
-  sftpPage = null;
-  hostListPage = null;
-  helpPage?.dispose();
-  helpPage = null;
-  pageRoot.innerHTML = "";
-}
-
-/** 导航当前页语义（颜色之外的状态提示，RT-09-06）。 */
-function setNavCurrent(view: "hosts" | "help" | null): void {
-  if (view === "hosts") navHosts.setAttribute("aria-current", "page");
-  else navHosts.removeAttribute("aria-current");
-  if (view === "help") navHelp.setAttribute("aria-current", "page");
-  else navHelp.removeAttribute("aria-current");
-}
-
-async function refreshHosts(): Promise<HostView[]> {
-  try {
-    hostView = await listHosts();
-  } catch {
-    hostView = [];
-  }
-  terminalPage?.setHosts(hostView);
-  return hostView;
-}
-
-function renderRecoveryPanel(): void {
-  recoveryPanel?.dispose();
-  recoveryPanel = null;
-  recoveryRoot.innerHTML = "";
-  if (!startup) return;
-  recoveryPanel = new RecoveryPanel(recoveryRoot, {
-    onDatabaseRecovered: () => {
-      void reloadAll();
-    },
-  });
-  void recoveryPanel.init(startup);
-}
-
-/** 环境不支持时阻止核心连接功能并说明原因（RT-13-02/08）。 */
-function renderEnvironmentBlocked(): void {
-  if (!startup) return;
-  const env = startup.environment;
-  pageRoot.innerHTML = `
-    <section class="env-blocked" role="alert" aria-labelledby="env-blocked-title">
-      <h2 id="env-blocked-title">当前环境不支持核心连接功能</h2>
-      <p class="env-blocked-reason">${escapeHtml(env.reason ?? "当前操作系统、架构或运行环境不在支持范围内。")}</p>
-      <p>当前环境：${escapeHtml(env.os)} ${escapeHtml(env.osVersion)}（${escapeHtml(env.arch)}）</p>
-      <p>最低要求（候选，待确认）：${escapeHtml(env.minimumOs)}</p>
-      <p>应用不会自动安装系统运行时或自动提权；请在系统设置中完成授权或升级系统后重试。</p>
-      <div class="env-blocked-actions">
-        <button id="env-retry" type="button">重试检查</button>
-        <button id="env-logs" type="button">查看本地错误日志</button>
-      </div>
-    </section>
-  `;
-  pageRoot.querySelector<HTMLButtonElement>("#env-retry")?.addEventListener("click", () => {
-    void reloadAll();
-  });
-  pageRoot.querySelector<HTMLButtonElement>("#env-logs")?.addEventListener("click", () => {
-    void openLogViewer();
-  });
-}
-
-/** 数据库不可用：只显示恢复面板（由恢复面板提供检查/恢复/重试），不展示主机列表。 */
-function renderRecoveryOnly(): void {
-  pageRoot.innerHTML = `
-    <section class="recovery-placeholder" aria-label="数据库恢复">
-      <h2>本地数据库暂不可用</h2>
-      <p>系统已保留原始数据库文件，未自动重建或覆盖。请在上方恢复面板中选择"检查数据库""从备份恢复"或"重试"。</p>
-    </section>
-  `;
-}
-
-function showBlocked(): void {
-  disposePageViews();
-  // 环境阻断页不属于主机/帮助任一导航项：清除当前页标记。
-  setNavCurrent(null);
-  renderEnvironmentBlocked();
-}
-
-function showHostList(): void {
-  if (!startup) return;
-  if (!startup.environment.supported) {
-    showBlocked();
-    return;
-  }
-  if (!startup.db.available) {
-    disposePageViews();
-    setNavCurrent(null);
-    renderRecoveryOnly();
-    return;
-  }
-  terminalPage?.dispose();
-  terminalPage = null;
-  sftpPage?.dispose();
-  sftpPage = null;
-  hostListPage = null;
-  helpPage?.dispose();
-  helpPage = null;
-  pageRoot.innerHTML = "";
-  setNavCurrent("hosts");
-  hostListPage = new HostListPage(pageRoot, {
-    onConnect: (host) => showTerminal(host),
-    onSftp: (host) => showSftp(host, window.prompt("输入主机密码（SFTP）") ?? ""),
-    onHostsChanged: (view) => {
-      hostView = view;
-      terminalPage?.setHosts(view);
-    },
-  });
-  void hostListPage.init();
-}
-
-function showHelp(): void {
-  if (!startup || !appInfoData) return;
-  terminalPage?.dispose();
-  terminalPage = null;
-  sftpPage?.dispose();
-  sftpPage = null;
-  hostListPage = null;
-  helpPage?.dispose();
-  helpPage = null;
-  pageRoot.innerHTML = "";
-  setNavCurrent("help");
-  helpPage = new HelpPage(pageRoot, {
-    appInfo: appInfoData,
-    startup,
-    onBack: () => {
-      showHostList();
-    },
-    onDataChanged: () => {
-      void reloadAll();
-    },
-  });
-  void helpPage.init();
-}
-
-function showSftp(host: HostView, password: string): void {
-  if (!startup?.environment.supported) {
-    showBlocked();
-    return;
-  }
-  hostListPage = null;
-  helpPage?.dispose();
-  helpPage = null;
-  pageRoot.innerHTML = "";
-  terminalPage?.dispose();
-  terminalPage = null;
-  sftpPage?.dispose();
-  sftpPage = new SftpPage(pageRoot, host, () => {
-    sftpPage?.dispose();
-    sftpPage = null;
-    void refreshHosts().then(() => showHostList());
-  });
-  setNavCurrent(null);
-  void sftpPage.init(password);
-}
-
-function showTerminal(host: HostView): void {
-  if (!startup?.environment.supported) {
-    showBlocked();
-    return;
-  }
-  hostListPage = null;
-  helpPage?.dispose();
-  helpPage = null;
-  pageRoot.innerHTML = "";
-  sftpPage?.dispose();
-  sftpPage = null;
-  terminalPage = new TerminalPage(pageRoot, hostView, () => {
-    // 关闭最后一个终端标签回到主机列表，应用不退出（RT-07-03）。
-    void refreshHosts().then(() => showHostList());
-  });
-  setNavCurrent(null);
-  void terminalPage.init().then(() => terminalPage?.openConnectDialog(host));
-}
-
-/** 重新读取启动状态与关于信息，并刷新恢复面板与当前视图。 */
-async function reloadAll(): Promise<void> {
-  try {
-    startup = await startupStatus();
-  } catch {
-    announce("无法读取启动状态，请重试");
-    return;
-  }
-  if (!appInfoData) {
-    appInfoData = await appInfo().catch(() => null);
-  }
-  renderRecoveryPanel();
-  if (!startup.environment.supported) {
-    showBlocked();
-    return;
-  }
-  if (!startup.db.available) {
-    disposePageViews();
-    setNavCurrent(null);
-    renderRecoveryOnly();
-    return;
-  }
-  await refreshHosts();
-  // 数据变更（备份恢复/删除）后回到主机列表；环境阻断与数据库不可用已在上面处理。
-  showHostList();
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+// ---------------------------------------------------------------- 主题
 
 function initThemeControl(): void {
-  // 存储或 matchMedia 不可用时静默降级：主题不应阻止应用启动。
   let storage: Storage | null = null;
   try {
     storage = window.localStorage;
@@ -302,47 +99,282 @@ function initThemeControl(): void {
   theme = initTheme(document.documentElement, storage, matchMediaFn);
   themeSelect.value = theme.getPreference();
   themeSelect.addEventListener("change", () => {
-    const next = themeSelect.value as ThemePreference;
-    theme?.setPreference(next);
+    theme?.setPreference(themeSelect.value as ThemePreference);
   });
 }
 
-navHosts.addEventListener("click", () => {
-  showHostList();
+// ---------------------------------------------------------------- 设置与帮助浮层
+
+function openSettings(): void {
+  if (settingsOpen || !startup || !appInfoData) return;
+  settingsOpen = true;
+  overlay.hidden = false;
+  if (helpPage) {
+    helpPage.dispose();
+    helpPage = null;
+  }
+  settingsRoot.innerHTML = "";
+  helpPage = new HelpPage(settingsRoot, {
+    appInfo: appInfoData,
+    startup,
+    onBack: () => closeSettings(),
+    onDataChanged: () => {
+      void reloadData();
+    },
+  });
+  void helpPage.init();
+  app.querySelector<HTMLButtonElement>("#settings-close")?.focus();
+  shell.classList.add("overlay-open");
+}
+
+function closeSettings(): void {
+  if (!settingsOpen) return;
+  settingsOpen = false;
+  overlay.hidden = true;
+  helpPage?.dispose();
+  helpPage = null;
+  settingsRoot.innerHTML = "";
+  shell.classList.remove("overlay-open");
+}
+
+app.querySelector<HTMLButtonElement>("#settings-close")?.addEventListener("click", closeSettings);
+overlay.querySelector<HTMLElement>("[data-overlay-close]")?.addEventListener("click", closeSettings);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && settingsOpen) {
+    event.preventDefault();
+    closeSettings();
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+    event.preventDefault();
+    if (settingsOpen) closeSettings();
+    else openSettings();
+  }
 });
-navHelp.addEventListener("click", () => {
-  showHelp();
-});
+
+// ---------------------------------------------------------------- 数据与工作区
+
+async function loadData(): Promise<void> {
+  [hosts, groups] = await Promise.all([
+    listHosts().catch(() => [] as HostView[]),
+    listGroups().catch(() => [] as GroupView[]),
+  ]);
+  const validIds = new Set(hosts.map((host) => host.id));
+  store?.prune(validIds);
+  sidebar?.setData(hosts, groups);
+  terminal?.setHosts(hosts);
+  sftp?.setHosts(hosts);
+}
+
+async function reloadData(): Promise<void> {
+  await loadData();
+  if (startup && !startup.db.available) {
+    await showSpecialState();
+  }
+}
+
+function disposeWorkspace(): void {
+  terminal?.dispose();
+  terminal = null;
+  sidebar?.dispose();
+  sidebar = null;
+  sftp?.dispose();
+  sftp = null;
+  store = null;
+  settingsRoot.innerHTML = "";
+  helpPage?.dispose();
+  helpPage = null;
+  settingsOpen = false;
+  overlay.hidden = true;
+  shell.classList.remove("overlay-open");
+  leftRoot.innerHTML = "";
+  rightRoot.innerHTML = "";
+  workspaceRoot.innerHTML = "";
+  specialRoot.hidden = true;
+  specialRoot.innerHTML = "";
+  recoveryPanel = null;
+  liveStatuses = new Map();
+}
+
+async function initWorkspace(): Promise<void> {
+  shell.classList.remove("mode-special");
+  workspaceRoot.hidden = false;
+  specialRoot.hidden = true;
+  specialRoot.innerHTML = "";
+  leftRoot.innerHTML = "";
+  rightRoot.innerHTML = "";
+  workspaceRoot.innerHTML = "";
+
+  [hosts, groups] = await Promise.all([
+    listHosts().catch(() => [] as HostView[]),
+    listGroups().catch(() => [] as GroupView[]),
+  ]);
+  store = new WorkspaceStore(window.localStorage, new Set(hosts.map((host) => host.id)));
+
+  sidebar = new HostSidebar(leftRoot, store, {
+    onDataChanged: async () => {
+      await loadData();
+    },
+    onConnectSession: (hostId, sessionId) => {
+      terminal?.connectSession(hostId, sessionId);
+    },
+    onSessionRemoved: (hostId, sessionId) => {
+      terminal?.closeSession(hostId, sessionId);
+    },
+    onHostsRemoved: (ids) => {
+      for (const hostId of ids) {
+        terminal?.disposeHost(hostId);
+        sftp?.removeHost(hostId);
+      }
+      const remaining = new Set(hosts.filter((host) => !ids.includes(host.id)).map((host) => host.id));
+      store?.prune(remaining);
+    },
+    onOpenSettings: openSettings,
+  });
+
+  sftp = new SftpSidebar(rightRoot, store, () => hosts, {
+    onOpenLogs: () => void openLogViewer(),
+  });
+  await sftp.init();
+  sftp.setHosts(hosts);
+
+  terminal = new TerminalPage(workspaceRoot, store, () => hosts, {
+    onLiveStatusesChanged: (statuses) => {
+      liveStatuses = statuses;
+      sidebar?.setLiveStatuses(statuses);
+    },
+    onRequestSftp: (hostId) => {
+      void sftp?.requestConnectForHost(hostId);
+    },
+    onRequestNewHost: () => {
+      sidebar?.openNewHostForm(null);
+    },
+    onOpenSettings: openSettings,
+  });
+  await terminal.init();
+  await terminal.setHosts(hosts);
+  sidebar.setData(hosts, groups);
+  sidebar.setLiveStatuses(liveStatuses);
+}
+
+// ---------------------------------------------------------------- 特殊状态（启动失败/环境不支持/数据库恢复）
+
+function showSpecial(className: string, html: string): void {
+  shell.classList.add("mode-special", className);
+  workspaceRoot.hidden = true;
+  specialRoot.hidden = false;
+  specialRoot.innerHTML = html;
+}
+
+function renderBootFailure(): void {
+  showSpecial(
+    "mode-boot-failure",
+    `
+      <section class="special-panel env-blocked" role="alert">
+        <h2>核心启动失败</h2>
+        <p>无法读取应用启动状态。请重试；若问题持续，请查看本地错误日志或重新安装应用。</p>
+        <div class="special-actions">
+          <button type="button" class="btn btn-primary" id="boot-retry">重试</button>
+          <button type="button" class="btn btn-ghost" id="boot-logs">查看本地错误日志</button>
+        </div>
+      </section>`,
+  );
+  app.querySelector<HTMLButtonElement>("#boot-retry")?.addEventListener("click", () => {
+    void reboot();
+  });
+  app.querySelector<HTMLButtonElement>("#boot-logs")?.addEventListener("click", () => {
+    void openLogViewer();
+  });
+}
+
+function renderEnvironmentBlocked(): void {
+  const env = startup!.environment;
+  showSpecial(
+    "mode-env-blocked",
+    `
+      <section class="special-panel env-blocked" role="alert" aria-labelledby="env-blocked-title">
+        <h2 id="env-blocked-title">当前环境不支持核心连接功能</h2>
+        <p class="env-blocked-reason">${escapeHtml(env.reason ?? "当前操作系统、架构或运行环境不在支持范围内。")}</p>
+        <p>当前环境：${escapeHtml(env.os)} ${escapeHtml(env.osVersion)}（${escapeHtml(env.arch)}）</p>
+        <p>最低要求（候选，待确认）：${escapeHtml(env.minimumOs)}</p>
+        <p>应用不会自动安装系统运行时或自动提权；请在系统设置中完成授权或升级系统后重试。</p>
+        <div class="special-actions">
+          <button type="button" class="btn btn-primary" id="env-retry">重试检查</button>
+          <button type="button" class="btn btn-ghost" id="env-logs">查看本地错误日志</button>
+        </div>
+      </section>`,
+  );
+  app.querySelector<HTMLButtonElement>("#env-retry")?.addEventListener("click", () => {
+    void reboot();
+  });
+  app.querySelector<HTMLButtonElement>("#env-logs")?.addEventListener("click", () => {
+    void openLogViewer();
+  });
+}
+
+function renderRecoveryOnly(): void {
+  showSpecial(
+    "mode-recovery",
+    `
+      <div class="recovery-wrap">
+        <div id="recovery-root"></div>
+        <section class="special-panel recovery-placeholder" aria-label="数据库恢复">
+          <h2>本地数据库暂不可用</h2>
+          <p>系统已保留原始数据库文件，未自动重建或覆盖。请在上方恢复面板中选择“检查数据库”“从备份恢复”或“重试”。</p>
+        </section>
+      </div>`,
+  );
+  const root = app.querySelector<HTMLElement>("#recovery-root");
+  if (root && startup) {
+    recoveryPanel = new RecoveryPanel(root, {
+      onDatabaseRecovered: () => {
+        void reboot();
+      },
+    });
+    void recoveryPanel.init(startup);
+  }
+}
+
+async function showSpecialState(): Promise<void> {
+  disposeWorkspace();
+  if (!startup) {
+    renderBootFailure();
+    return;
+  }
+  if (!startup.environment.supported) {
+    renderEnvironmentBlocked();
+    return;
+  }
+  if (!startup.db.available) {
+    renderRecoveryOnly();
+    return;
+  }
+  await initWorkspace();
+}
+
+/** 重新读取启动状态并重建工作区（恢复/预检重试/数据变更后）。 */
+async function reboot(): Promise<void> {
+  disposeWorkspace();
+  startup = await startupStatus().catch(() => null);
+  if (!appInfoData) appInfoData = await appInfo().catch(() => null);
+  await showSpecialState();
+}
+
+// ---------------------------------------------------------------- 启动
 
 async function bootstrap(): Promise<void> {
   initThemeControl();
   startup = await startupStatus().catch(() => null);
   appInfoData = await appInfo().catch(() => null);
-  if (!startup) {
-    pageRoot.innerHTML = `
-      <section class="env-blocked" role="alert">
-        <h2>核心启动失败</h2>
-        <p>无法读取应用启动状态。请重试；若问题持续，请查看本地错误日志或重新安装应用。</p>
-        <button id="boot-retry" type="button">重试</button>
-      </section>
-    `;
-    pageRoot.querySelector<HTMLButtonElement>("#boot-retry")?.addEventListener("click", () => {
-      void reloadAll();
-    });
-    return;
-  }
-  renderRecoveryPanel();
-  if (!startup.environment.supported) {
-    showBlocked();
-    return;
-  }
-  if (!startup.db.available) {
-    disposePageViews();
-    renderRecoveryOnly();
-    return;
-  }
-  await refreshHosts();
-  showHostList();
+  await showSpecialState();
 }
 
 void bootstrap();
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}

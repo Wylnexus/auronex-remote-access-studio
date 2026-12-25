@@ -86,12 +86,12 @@ function mediaFn(fake: FakeMedia): (query: string) => MediaQueryList {
 }
 
 describe("主题偏好纯函数（RT-09-04）", () => {
-  it("parseThemePreference 只接受 system/light/dark，其余回退 system", () => {
+  it("parseThemePreference 只接受 system/light/dark，其余回退 light（默认浅色外壳）", () => {
     expect(parseThemePreference("system")).toBe("system");
     expect(parseThemePreference("light")).toBe("light");
     expect(parseThemePreference("dark")).toBe("dark");
     for (const raw of [null, undefined, "", "Dark", "LIGHT", "auto", " dark", "dark ", "blue", "0"]) {
-      expect(parseThemePreference(raw)).toBe("system");
+      expect(parseThemePreference(raw)).toBe("light");
     }
   });
 
@@ -115,17 +115,20 @@ describe("主题偏好纯函数（RT-09-04）", () => {
   });
 });
 
-describe("initTheme 默认跟随系统（RT-09-04、RT-09-06）", () => {
-  it("无存储时默认 system，并按系统深色立即应用（data-theme + color-scheme）", () => {
+describe("initTheme 默认浅色、可切换跟随系统/深色（RT-09-04、RT-09-06）", () => {
+  it("无存储时默认 light：即便系统为深色也保持浅色外壳，切换 system 后跟随系统", () => {
     const { root, fake } = makeRoot();
     const media = makeMedia(true);
     const { storage } = makeStorage();
     const controller = initTheme(root, storage, mediaFn(media));
-    expect(controller.getPreference()).toBe("system");
-    expect(fake.dataset.theme).toBe("dark");
-    expect(fake.style.colorScheme).toBe("dark");
+    expect(controller.getPreference()).toBe("light");
+    expect(fake.dataset.theme).toBe("light");
+    expect(fake.style.colorScheme).toBe("light");
     expect(media.queries).toEqual([SYSTEM_DARK_QUERY]);
     expect(media.listenerCount()).toBe(1);
+    controller.setPreference("system");
+    expect(fake.dataset.theme).toBe("dark");
+    expect(fake.style.colorScheme).toBe("dark");
     controller.dispose();
   });
 
@@ -133,7 +136,7 @@ describe("initTheme 默认跟随系统（RT-09-04、RT-09-06）", () => {
     const { root, fake } = makeRoot();
     const media = makeMedia(false);
     const controller = initTheme(root, makeStorage().storage, mediaFn(media));
-    expect(controller.getPreference()).toBe("system");
+    expect(controller.getPreference()).toBe("light");
     expect(fake.dataset.theme).toBe("light");
     expect(fake.style.colorScheme).toBe("light");
     controller.dispose();
@@ -142,7 +145,11 @@ describe("initTheme 默认跟随系统（RT-09-04、RT-09-06）", () => {
   it("跟随系统时，系统浅/深变化实时更新根元素", () => {
     const { root, fake } = makeRoot();
     const media = makeMedia(false);
-    const controller = initTheme(root, makeStorage().storage, mediaFn(media));
+    const controller = initTheme(
+      root,
+      makeStorage({ [THEME_STORAGE_KEY]: "system" }).storage,
+      mediaFn(media),
+    );
     expect(fake.dataset.theme).toBe("light");
 
     media.setSystemDark(true);
@@ -156,12 +163,14 @@ describe("initTheme 默认跟随系统（RT-09-04、RT-09-06）", () => {
     controller.dispose();
   });
 
-  it("存储中的非法值回退 system 并跟随系统", () => {
+  it("存储中的非法值回退 light（不随系统变深）", () => {
     const { root, fake } = makeRoot();
     const media = makeMedia(true);
     const { storage } = makeStorage({ [THEME_STORAGE_KEY]: "not-a-theme" });
     const controller = initTheme(root, storage, mediaFn(media));
-    expect(controller.getPreference()).toBe("system");
+    expect(controller.getPreference()).toBe("light");
+    expect(fake.dataset.theme).toBe("light");
+    controller.setPreference("system");
     expect(fake.dataset.theme).toBe("dark");
     media.setSystemDark(false);
     expect(fake.dataset.theme).toBe("light");
@@ -174,7 +183,7 @@ describe("initTheme 默认跟随系统（RT-09-04、RT-09-06）", () => {
       throw new Error("matchMedia unavailable");
     });
     expect(first.fake.dataset.theme).toBe("light");
-    expect(throwing.getPreference()).toBe("system");
+    expect(throwing.getPreference()).toBe("light");
     throwing.setPreference("dark");
     expect(first.fake.dataset.theme).toBe("dark");
     throwing.dispose();
@@ -192,7 +201,7 @@ describe("initTheme 默认跟随系统（RT-09-04、RT-09-06）", () => {
     const { root, fake } = makeRoot();
     const media = makeMedia(false);
     const controller = initTheme(root, undefined, mediaFn(media));
-    expect(controller.getPreference()).toBe("system");
+    expect(controller.getPreference()).toBe("light");
     expect(fake.dataset.theme).toBe("light");
     controller.setPreference("dark");
     expect(fake.dataset.theme).toBe("dark");
@@ -293,12 +302,14 @@ describe("initTheme 手动切换与持久化（RT-09-04）", () => {
     controller.dispose();
   });
 
-  it("偏好读取抛错时回退 system 并跟随系统，不崩溃", () => {
+  it("偏好读取抛错时回退 light，不崩溃；仍可切换跟随系统", () => {
     const { root, fake } = makeRoot();
     const media = makeMedia(true);
     const { storage } = makeStorage({}, { throwOnRead: true });
     const controller = initTheme(root, storage, mediaFn(media));
-    expect(controller.getPreference()).toBe("system");
+    expect(controller.getPreference()).toBe("light");
+    expect(fake.dataset.theme).toBe("light");
+    controller.setPreference("system");
     expect(fake.dataset.theme).toBe("dark");
     media.setSystemDark(false);
     expect(fake.dataset.theme).toBe("light");
@@ -320,7 +331,11 @@ describe("initTheme 监听与清理（RT-09-06 无障碍/资源释放）", () =>
   it("dispose 后移除系统主题监听，不再响应系统变化，但手动切换仍可用", () => {
     const { root, fake } = makeRoot();
     const media = makeMedia(false);
-    const controller = initTheme(root, makeStorage().storage, mediaFn(media));
+    const controller = initTheme(
+      root,
+      makeStorage({ [THEME_STORAGE_KEY]: "system" }).storage,
+      mediaFn(media),
+    );
     expect(media.listenerCount()).toBe(1);
 
     controller.dispose();
@@ -351,7 +366,11 @@ describe("initTheme 监听与清理（RT-09-06 无障碍/资源释放）", () =>
         listeners.delete(listener);
       },
     } as unknown as MediaQueryList;
-    const controller = initTheme(root, makeStorage().storage, () => legacyMql);
+    const controller = initTheme(
+      root,
+      makeStorage({ [THEME_STORAGE_KEY]: "system" }).storage,
+      () => legacyMql,
+    );
     expect(fake.dataset.theme).toBe("light");
     expect(listeners.size).toBe(1);
 

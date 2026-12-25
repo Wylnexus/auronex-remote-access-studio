@@ -5,6 +5,7 @@
 //! work or construct shell commands.
 
 pub mod app_commands;
+pub mod group_commands;
 pub mod host_commands;
 pub mod sftp_commands;
 pub mod ssh_commands;
@@ -17,6 +18,7 @@ pub use app_commands::{
     DataRetentionPreview, DbInspection, DbStatus, DeleteDataResult, RestoreOutcome, StartupStatus,
     ThirdPartyNotices,
 };
+pub use group_commands::{create_group, delete_group, list_groups, rename_group, GroupView};
 pub use host_commands::{
     batch_hosts, create_host, delete_hosts, duplicate_host, list_hosts, search_hosts,
     set_host_favorite, update_host, HostInput, HostView,

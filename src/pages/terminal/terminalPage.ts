@@ -1,14 +1,11 @@
-//! 终端页面（PRD §7.1 / 阶段 5 起步）：主机标签 + 终端子标签 + xterm.js
-//! 渲染 + 连接/认证 + 主机指纹确认。所有 IPC 经 services/tauri_api/ssh.ts。
+//! 中间 SSH 终端工作区（三栏布局 · 中栏）：
+//! 第一层主机工作区标签 `[10.10.10.10 ×] [+]`；第二层会话子标签
+//! `[会话名 ×] [+]`；第三层工具栏（连接状态/重连/新建会话/SFTP/广播输入/
+//! 复制/粘贴/搜索/清屏/更多）；下方深色 xterm.js 终端。
 //!
-//! 硬规则落地：
-//! - 关闭活动终端先确认；关最后一个主机标签回主页，应用不退出（RT-07-03）；
-//! - 断连保留内容并显示原因，绝不自动重连（RT-06-07）；
-//! - 未知指纹先确认、变更指纹阻断，绝不自动替换（RT-06-05）；
-//! - 远端标题只改子标签并清洗限长（RT-07-05）；
-//! - 秘密只存在于连接对话框内存中，不写日志/localStorage。
-//! - 复制只复制明确选区：原样保留空白/换行、大选择确认、无选择交给 ^C（RT-09-01~03）；
-//! - 连接/认证/输入/复制等错误状态显示“查看本地错误日志”入口，正常状态不显示（RT-11-20）。
+//! 每个命名会话（左侧树/子标签）是一条独立的 SSH 连接；切换会话只切换视图，
+//! 不影响其他会话。会话定义与工作区布局由 WorkspaceStore 管理；连接状态与
+//! 终端内容不持久化，断连后不自动重连。安全/复制/查找/节流规则沿用既有实现。
 
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -34,358 +31,717 @@ import {
   type SshEvent,
 } from "../../services/tauri_api/ssh";
 import {
-  addTerminalTab,
-  closeHostTab,
-  closeTerminalTab,
-  findTab,
-  markDisconnected,
-  openHostTab,
-  reorderTerminalTabs,
-  setTabStatus,
-  setTabTitle,
-  type HostTab,
-  type TerminalTab,
-} from "../../stores/terminalTabs";
-import {
   classifyPaste,
-  decodeOutput,
   describeConnectError,
   describeInputError,
   pasteConfirmMessage,
 } from "../../stores/terminalInput";
 import { classifyCopy, copyConfirmMessage } from "../../stores/clipboardPolicy";
 import { openLogViewer } from "../recovery/logViewer";
+import { icon } from "../../components/icons";
+import { openMenu } from "../../components/menu";
+import { confirmAction, promptText } from "../../components/uiDialog";
+import { displayHostAddress } from "../../stores/sidebarTree";
+import { nextSessionName, sanitizeSessionName, sessionKey } from "../../stores/workspace";
+import type { WorkspaceStore } from "../../stores/workspaceStore";
+import {
+  isBusyStatus,
+  statusLabel,
+  type SessionLiveStatus,
+} from "../../stores/sessionStatus";
 
-/** 每个子标签持有的运行时资源（xterm 实例 + 事件解绑）。 */
+export interface TerminalWorkspaceCallbacks {
+  /** 实时状态变化（含新增/删除会话时的默认 idle），供左侧树渲染状态点。 */
+  onLiveStatusesChanged: (statuses: Map<string, SessionLiveStatus>) => void;
+  /** 请求打开 SFTP 文件面板并连接当前主机。 */
+  onRequestSftp: (hostId: string) => void;
+  /** 主机标签栏“+” → 打开新建主机表单。 */
+  onRequestNewHost: () => void;
+  /** 打开“设置与帮助”浮层。 */
+  onOpenSettings: () => void;
+}
+
 interface TerminalRuntime {
   terminal: Terminal;
   fit: FitAddon;
   container: HTMLElement;
-  /** 估算/记忆的行列，连接时与 resize 时使用。 */
   cols: number;
   rows: number;
-  /** 每子标签独立查找栏（RT-08-10/17）。 */
   findBar?: FindBarController;
-  /** 输出节流器（RT-07-21/22）：洪泛时合并批次并丢弃显示缓存。 */
   throttle: OutputThrottle;
-  /** 容器尺寸监听；dispose 时必须断开，避免已销毁标签继续触发 fit（泄漏修复）。 */
-  resizeObserver?: ResizeObserver;
 }
 
-/**
- * 终端能力：xterm.js 6.0 渲染器支持 256 色调色板（RT-07-08）。
- * 集中定义为常量以便未来在受限环境（如降级渲染器）下单点切换。
- */
+interface LiveSession {
+  sessionId: string | null;
+  status: SessionLiveStatus;
+  message: string;
+  reason: string;
+  runtime: TerminalRuntime | null;
+  remoteTitle: string;
+  pendingAuth: ConnectAuth | null;
+}
+
 const TERMINAL_SUPPORTS_256_COLOR = true;
 
-export class TerminalPage {
-  private hosts: HostTab[] = [];
-  private activeTabId: string | null = null;
-  private runtimes = new Map<string, TerminalRuntime>();
-  private pendingAuth: { tabId: string; host: HostView; auth: ConnectAuth } | null = null;
-  private unlisten: (() => void) | null = null;
-  private readonly root: HTMLElement;
-  private onExit: () => void;
-  private view: HostView[] = [];
+const TERMINAL_THEME = {
+  background: "#111318",
+  foreground: "#d7dce2",
+  cursor: "#7db4ff",
+  cursorAccent: "#111318",
+  selectionBackground: "rgba(110, 168, 254, 0.30)",
+  black: "#1b1f27",
+  red: "#e06c75",
+  green: "#98c379",
+  yellow: "#e5c07b",
+  blue: "#61afef",
+  magenta: "#c678dd",
+  cyan: "#56b6c2",
+  white: "#d7dce2",
+  brightBlack: "#5c6370",
+  brightRed: "#ef7b85",
+  brightGreen: "#b3d68f",
+  brightYellow: "#f0d197",
+  brightBlue: "#82c4ff",
+  brightMagenta: "#d79bea",
+  brightCyan: "#7fd3de",
+  brightWhite: "#f0f2f5",
+};
 
-  constructor(root: HTMLElement, hostListView: HostView[], onExit: () => void) {
+export class TerminalPage {
+  private readonly root: HTMLElement;
+  private readonly store: WorkspaceStore;
+  private readonly callbacks: TerminalWorkspaceCallbacks;
+  private readonly getHosts: () => HostView[];
+  private hosts: HostView[] = [];
+  private readonly live = new Map<string, LiveSession>();
+  private readonly sessionIdToKey = new Map<string, string>();
+  private readonly runtimes = new Map<string, TerminalRuntime>();
+  private unlisten: (() => void) | null = null;
+  private unsubscribe: (() => void) | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private broadcast = false;
+  private statusNote = "";
+  private statusKind: "info" | "error" = "info";
+  private mountedKey: string | null = null;
+  private lastActiveKey: string | null = null;
+  private dialogKey: string | null = null;
+  private disposed = false;
+
+  constructor(
+    root: HTMLElement,
+    store: WorkspaceStore,
+    getHosts: () => HostView[],
+    callbacks: TerminalWorkspaceCallbacks,
+  ) {
     this.root = root;
-    this.view = hostListView;
-    this.onExit = onExit;
+    this.store = store;
+    this.callbacks = callbacks;
+    this.getHosts = getHosts;
   }
 
-  /** 初始化：渲染骨架并订阅后端事件。 */
+  getHost(hostId: string): HostView | undefined {
+    return this.hosts.find((host) => host.id === hostId) ?? this.getHosts().find((host) => host.id === hostId);
+  }
+
   async init(): Promise<void> {
+    this.hosts = this.getHosts();
     this.renderShell();
     this.unlisten = await listenSshEvents((event) => this.handleEvent(event));
-    this.renderHostTabs();
-    this.renderActiveTerminal();
+    this.unsubscribe = this.store.subscribe(() => this.handleStoreChange());
+    this.resizeObserver = new ResizeObserver(() => this.fitActive());
+    const viewport = this.root.querySelector<HTMLElement>("#terminal-viewport");
+    if (viewport) this.resizeObserver.observe(viewport);
+    this.emitStatuses();
+    this.renderChrome();
+    this.renderActiveViewport();
   }
 
-  /** 释放全部资源（页面卸载）。 */
   dispose(): void {
+    this.disposed = true;
     this.unlisten?.();
     this.unlisten = null;
-    for (const [tabId] of this.runtimes) {
-      this.disposeRuntime(tabId);
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    for (const key of [...this.runtimes.keys()]) this.disposeRuntime(key);
+    for (const live of this.live.values()) {
+      if (live.sessionId) void sshDisconnect(live.sessionId).catch(() => {});
     }
+    this.live.clear();
+    this.sessionIdToKey.clear();
   }
 
-  /** 主机列表数据刷新（连接入口按钮由主机列表页触发此方法）。 */
-  setHosts(view: HostView[]): void {
-    this.view = view;
+  setHosts(hosts: HostView[]): void {
+    this.hosts = hosts;
+    if (!this.root.querySelector(".workspace-shell")) return;
+    this.renderChrome();
+    this.renderActiveViewport();
   }
 
-  /** 外部入口：为指定主机打开终端并弹出连接对话框。 */
-  openConnectDialog(host: HostView): void {
-    const hosts = openHostTab(this.hosts, host.id, host.name);
-    if (hosts === this.hosts) {
-      // 已有主机标签：新增子标签（复制终端 = 新独立会话）。
-      this.hosts = addTerminalTab(this.hosts, host.id, host.name);
-    } else {
-      this.hosts = hosts;
-    }
-    const found = this.hosts
-      .find((entry) => entry.id === host.id)
-      ?.terminals.at(-1);
-    if (found) {
-      this.activeTabId = found.id;
-      this.renderHostTabs();
-      this.renderActiveTerminal();
-    }
-    this.showConnectDialog(host);
+  /** 新建会话后由主控制器调用：定位会话并打开连接对话框。 */
+  connectSession(hostId: string, sessionId: string): void {
+    this.store.openSession(hostId, sessionId);
+    this.openConnectDialog(hostId, sessionId);
   }
 
-  // ---------------------------------------------------------------- 事件
-
-  private handleEvent(event: SshEvent): void {
-    switch (event.type) {
-      case "state": {
-        const tabId = this.tabIdBySession(event.sessionId);
-        if (!tabId) return;
-        const status =
-          event.state === "connected"
-            ? ("connected" as const)
-            : event.state === "authenticating"
-              ? ("authenticating" as const)
-              : event.state === "connecting"
-                ? ("connecting" as const)
-                : ("failed" as const);
-        this.hosts = setTabStatus(this.hosts, tabId, status, event.sessionId);
-        this.renderHostTabs();
-        break;
-      }
-      case "output": {
-        const tabId = this.tabIdBySession(event.sessionId);
-        if (!tabId) return;
-        const runtime = this.runtimes.get(tabId);
-        if (!runtime) return;
-        // 1) 始终接收：进节流器的待渲染队列（不丢 SSH 数据，RT-07-21）。
-        runtime.throttle.push(event.dataBase64);
-        // 2) 节流写出：窗口内限额，超限继续接收（RT-07-21）。
-        let batch: string | null;
-        let written = false;
-        while ((batch = runtime.throttle.takeBatch(Date.now())) !== null) {
-          // 3) 危险序列剥离 + OSC 52 防护（RT-07-12/13）。
-          const { text, osc52Blocked } = stripDangerousSequences(batch);
-          if (osc52Blocked > 0) this.reportStatus(`已拦截 ${osc52Blocked} 个远端剪贴板请求`);
-          // 4) 超长行截断并标记（RT-07-19/20/23）。
-          runtime.terminal.write(truncateLongLine(text));
-          written = true;
-        }
-        // 5) 渲染积压超限（内存压力）：丢弃显示缓存并警告，不断连（RT-07-22）。
-        if (runtime.throttle.pendingCount() > 64) {
-          const dropped = runtime.throttle.dropPendingForMemoryPressure();
-          if (dropped > 0) {
-            this.reportStatus(`输出过快，已丢弃 ${dropped} 块待显示数据（连接保持）`);
-          }
-        } else if (!written) {
-          // 窗口配额用尽：提示节流中（RT-07-21 警告）。
-          this.reportStatus("输出过快，正在节流显示（连接保持，数据继续接收）");
-        }
-        // 新输出到达时更新查找结果（RT-08-06）。
-        runtime?.findBar?.refreshSnapshot();
-        break;
-      }
-      case "authPrompt": {
-        const tabId = this.tabIdBySession(event.sessionId);
-        if (tabId) this.showAuthPromptDialog(tabId, event);
-        break;
-      }
-      case "hostKeyUnknown":
-      case "hostKeyChanged":
-        // 由连接错误触发对话框；此事件用于会话级提示（不阻塞）。
-        break;
-      case "disconnected": {
-        const tabId = this.tabIdBySession(event.sessionId);
-        if (!tabId) return;
-        this.hosts = markDisconnected(
-          this.hosts,
-          tabId,
-          event.reason,
-          event.message,
-        );
-        this.renderHostTabs();
-        this.renderStatusBar();
-        break;
-      }
-    }
+  /** 左侧树删除会话时由主控制器调用：断开并清理运行时（不修改 store）。 */
+  closeSession(hostId: string, sessionId: string): void {
+    const key = sessionKey(hostId, sessionId);
+    this.cleanupSession(key);
+    if (this.mountedKey === key) this.mountedKey = null;
+    this.emitStatuses();
+    this.renderChrome();
+    this.renderActiveViewport();
   }
 
-  private tabIdBySession(sessionId: string): string | null {
-    for (const host of this.hosts) {
-      for (const tab of host.terminals) {
-        if (tab.sessionId === sessionId) return tab.id;
-      }
+  /** 主机被删除时由主控制器调用：断开并清理该主机的全部会话运行时。 */
+  disposeHost(hostId: string): void {
+    const keys = [...this.live.keys()].filter((key) => key.startsWith(`${hostId}:`));
+    for (const key of keys) this.cleanupSession(key);
+    for (const key of [...this.runtimes.keys()]) {
+      if (key.startsWith(`${hostId}:`)) this.disposeRuntime(key);
     }
-    return null;
+    if (this.mountedKey?.startsWith(`${hostId}:`)) this.mountedKey = null;
+    this.emitStatuses();
+    this.renderChrome();
+    this.renderActiveViewport();
   }
 
-  // ---------------------------------------------------------------- 渲染
+  // ---------------------------------------------------------------- 状态
+
+  private activeContext(): {
+    hostId: string | null;
+    sessionId: string | null;
+    key: string | null;
+  } {
+    const ws = this.store.get();
+    const hostId = ws.activeHostId;
+    if (!hostId) return { hostId: null, sessionId: null, key: null };
+    const sessions = ws.sessionsByHost[hostId] ?? [];
+    const remembered = ws.activeSessionByHost[hostId] ?? null;
+    const sessionId =
+      remembered && sessions.some((session) => session.id === remembered)
+        ? remembered
+        : (sessions[0]?.id ?? null);
+    return { hostId, sessionId, key: sessionId ? sessionKey(hostId, sessionId) : null };
+  }
+
+  private liveFor(key: string): LiveSession | undefined {
+    return this.live.get(key);
+  }
+
+  private ensureLive(key: string): LiveSession {
+    let live = this.live.get(key);
+    if (!live) {
+      live = {
+        sessionId: null,
+        status: "idle",
+        message: "",
+        reason: "",
+        runtime: null,
+        remoteTitle: "",
+        pendingAuth: null,
+      };
+      this.live.set(key, live);
+    }
+    return live;
+  }
+
+  private sessionName(hostId: string, sessionId: string): string {
+    return (
+      (this.store.get().sessionsByHost[hostId] ?? []).find((session) => session.id === sessionId)
+        ?.name ?? "会话"
+    );
+  }
+
+  private emitStatuses(): void {
+    const ws = this.store.get();
+    const statuses = new Map<string, SessionLiveStatus>();
+    for (const [hostId, sessions] of Object.entries(ws.sessionsByHost)) {
+      for (const session of sessions) {
+        const key = sessionKey(hostId, session.id);
+        statuses.set(key, this.live.get(key)?.status ?? "idle");
+      }
+    }
+    this.callbacks.onLiveStatusesChanged(statuses);
+  }
+
+  private setStatus(key: string, patch: Partial<LiveSession>): void {
+    const live = this.ensureLive(key);
+    Object.assign(live, patch);
+    this.emitStatuses();
+  }
+
+  private reportStatus(message: string): void {
+    this.statusKind = "info";
+    this.statusNote = message;
+    this.renderStatusArea();
+  }
+
+  private reportError(message: string): void {
+    this.statusKind = "error";
+    this.statusNote = message;
+    this.renderStatusArea();
+  }
+
+  private clearStatus(): void {
+    this.statusNote = "";
+    this.statusKind = "info";
+  }
+
+  // ---------------------------------------------------------------- 渲染骨架
 
   private renderShell(): void {
     this.root.innerHTML = `
-      <section class="terminal-page" aria-label="终端">
-        <div id="host-tabs" class="host-tabs" role="tablist" aria-label="主机标签"></div>
-        <div id="terminal-area" class="terminal-area"></div>
-        <div id="terminal-status" class="terminal-status" role="status" aria-live="polite"></div>
+      <section class="workspace-shell" aria-label="SSH 工作区">
+        <div class="host-tabbar" aria-label="主机工作区">
+          <div class="host-tabs" id="host-tabs" role="tablist" aria-label="打开的主机"></div>
+          <button type="button" class="tab-add" id="host-tab-add" title="新建 SSH 主机" aria-label="新建 SSH 主机">${icon("plus", 15)}</button>
+        </div>
+        <div class="session-tabbar" id="session-tabbar">
+          <div class="session-tabs" id="session-tabs" role="tablist" aria-label="会话标签"></div>
+          <button type="button" class="tab-add" id="session-tab-add" title="新建会话" aria-label="新建会话">${icon("plus", 14)}</button>
+        </div>
+        <div class="terminal-toolbar" id="terminal-toolbar" role="toolbar" aria-label="终端工具栏"></div>
+        <div class="terminal-body">
+          <div id="terminal-viewport" class="terminal-viewport"></div>
+        </div>
         <dialog id="terminal-dialog" class="terminal-dialog"></dialog>
       </section>`;
+
+    this.root.querySelector<HTMLButtonElement>("#host-tab-add")?.addEventListener("click", () => {
+      this.callbacks.onRequestNewHost();
+    });
+    this.root.querySelector<HTMLButtonElement>("#session-tab-add")?.addEventListener("click", () => {
+      void this.promptNewSession();
+    });
+
+    const hostTabs = this.root.querySelector<HTMLElement>("#host-tabs")!;
+    hostTabs.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement;
+      const closeButton = target.closest<HTMLElement>('[data-action="close-host"]');
+      if (closeButton) {
+        event.stopPropagation();
+        void this.requestCloseHost(closeButton.dataset.hostId ?? "");
+        return;
+      }
+      const tab = target.closest<HTMLElement>("[data-host-id]");
+      if (tab?.dataset.hostId) this.store.openHost(tab.dataset.hostId);
+    });
+
+    const sessionTabs = this.root.querySelector<HTMLElement>("#session-tabs")!;
+    sessionTabs.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement;
+      const closeButton = target.closest<HTMLElement>('[data-action="close-session"]');
+      if (closeButton) {
+        event.stopPropagation();
+        const hostId = closeButton.dataset.hostId ?? "";
+        const sessionId = closeButton.dataset.sessionId ?? "";
+        void this.requestCloseSession(hostId, sessionId);
+        return;
+      }
+      const tab = target.closest<HTMLElement>("[data-session-id]");
+      if (tab?.dataset.hostId && tab.dataset.sessionId) {
+        this.store.openSession(tab.dataset.hostId, tab.dataset.sessionId);
+      }
+    });
+
+    const toolbar = this.root.querySelector<HTMLElement>("#terminal-toolbar")!;
+    toolbar.addEventListener("click", (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLElement>("[data-tool]");
+      if (!button || (button as HTMLButtonElement).disabled) return;
+      void this.handleTool(button.dataset.tool ?? "", button);
+    });
+
+    const viewport = this.root.querySelector<HTMLElement>("#terminal-viewport")!;
+    viewport.addEventListener("click", (event) => {
+      const target = (event.target as HTMLElement).closest<HTMLElement>("[data-empty-action]");
+      if (!target) return;
+      const action = target.dataset.emptyAction;
+      if (action === "new-host") this.callbacks.onRequestNewHost();
+      else if (action === "new-session") void this.promptNewSession();
+      else if (action === "connect") {
+        const { hostId, sessionId } = this.activeContext();
+        if (hostId && sessionId) this.openConnectDialog(hostId, sessionId);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- 渲染：标签/工具栏/视口
+
+  private handleStoreChange(): void {
+    if (this.disposed) return;
+    const activeKey = this.activeContext().key;
+    if (activeKey !== this.lastActiveKey) {
+      this.lastActiveKey = activeKey;
+      this.clearStatus();
+    }
+    this.emitStatuses();
+    this.renderChrome();
+    this.renderActiveViewport();
+  }
+
+  private renderChrome(): void {
+    this.renderHostTabs();
+    this.renderSessionTabs();
+    this.renderToolbar();
+    this.renderStatusArea();
   }
 
   private renderHostTabs(): void {
     const bar = this.root.querySelector<HTMLElement>("#host-tabs");
     if (!bar) return;
-    bar.innerHTML = this.hosts
-      .map(
-        (host) => `
-        <div class="host-tab" data-host-id="${host.id}">
-          <span class="host-tab-name">${escapeHtml(host.name)}</span>
-          <span class="host-tab-terminals" role="tablist" aria-label="终端子标签">
-            ${host.terminals
-              .map(
-                (tab) => `
-              <span class="terminal-tab ${tab.id === this.activeTabId ? "active" : ""}"
-                    role="tab" aria-selected="${tab.id === this.activeTabId}"
-                    data-tab-id="${tab.id}" draggable="true"
-                    title="${escapeAttr(tab.title)}">
-                <span class="terminal-tab-title">${escapeHtml(tab.title)}</span>
-                <span class="terminal-tab-status">${statusGlyph(tab.status)}</span>
-                <button type="button" class="terminal-tab-close"
-                        aria-label="关闭终端 ${escapeAttr(tab.title)}">×</button>
-              </span>`,
-              )
-              .join("")}
-          </span>
-          <button type="button" class="host-tab-close" aria-label="关闭主机标签 ${escapeAttr(host.name)}">×</button>
-        </div>`,
-      )
+    const ws = this.store.get();
+    bar.innerHTML = ws.openHosts
+      .map((hostId) => {
+        const host = this.getHost(hostId);
+        const address = host ? displayHostAddress(host.address) : hostId;
+        const sessions = ws.sessionsByHost[hostId] ?? [];
+        const statuses = sessions.map(
+          (session) => this.live.get(sessionKey(hostId, session.id))?.status ?? "idle",
+        );
+        const aggregate = aggregateStatus(statuses);
+        const active = ws.activeHostId === hostId;
+        return `
+          <div class="host-tab ${active ? "active" : ""} ${aggregate === "connected" ? "has-connection" : ""}"
+               role="tab" aria-selected="${active}" tabindex="0"
+               data-host-id="${escapeAttr(hostId)}"
+               title="${escapeAttr(host ? `${address}${host.name && host.name !== host.address ? " · " + host.name : ""}（${host.username}）` : address)}">
+            <span class="tab-status status-${aggregate}" aria-hidden="true"></span>
+            <span class="host-tab-label">${escapeHtml(address)}</span>
+            <button type="button" class="tab-close" data-action="close-host" data-host-id="${escapeAttr(hostId)}"
+                    title="关闭主机工作区" aria-label="关闭主机工作区 ${escapeAttr(address)}">${icon("close", 12)}</button>
+          </div>`;
+      })
       .join("");
-
-    bar.querySelectorAll<HTMLElement>(".terminal-tab").forEach((element) => {
-      const tabId = element.dataset.tabId ?? "";
-      element.addEventListener("click", (click) => {
-        if ((click.target as HTMLElement).closest(".terminal-tab-close")) return;
-        this.activeTabId = tabId;
-        this.renderHostTabs();
-        this.renderActiveTerminal();
-      });
-      element.addEventListener("dragstart", (drag) => {
-        drag.dataTransfer?.setData("text/tab-id", tabId);
-      });
-      element.addEventListener("dragover", (drag) => drag.preventDefault());
-      element.addEventListener("drop", (drop) => {
-        drop.preventDefault();
-        const draggedId = drop.dataTransfer?.getData("text/tab-id");
-        if (!draggedId || draggedId === tabId) return;
-        const found = findTab(this.hosts, draggedId);
-        const target = findTab(this.hosts, tabId);
-        if (!found || !target || found.host.id !== target.host.id) return; // 跨主机忽略
-        const fromIndex = found.host.terminals.findIndex((t) => t.id === draggedId);
-        const toIndex = target.host.terminals.findIndex((t) => t.id === tabId);
-        this.hosts = reorderTerminalTabs(this.hosts, found.host.id, fromIndex, toIndex);
-        this.renderHostTabs();
-      });
-    });
-    bar.querySelectorAll<HTMLButtonElement>(".terminal-tab-close").forEach((button) => {
-      button.addEventListener("click", () => {
-        const tabId = button.closest<HTMLElement>(".terminal-tab")?.dataset.tabId ?? "";
-        this.requestCloseTerminal(tabId);
-      });
-    });
-    bar.querySelectorAll<HTMLButtonElement>(".host-tab-close").forEach((button) => {
-      button.addEventListener("click", () => {
-        const hostId = button.closest<HTMLElement>(".host-tab")?.dataset.hostId ?? "";
-        this.requestCloseHost(hostId);
-      });
-    });
   }
 
-  private renderActiveTerminal(): void {
-    const area = this.root.querySelector<HTMLElement>("#terminal-area");
-    if (!area) return;
-    const found = this.activeTabId ? findTab(this.hosts, this.activeTabId) : null;
-    if (!found) {
-      area.innerHTML = `<p class="terminal-empty">没有打开的终端。从主机列表点击"连接"开始。</p>`;
-      this.renderStatusBar();
+  private renderSessionTabs(): void {
+    const bar = this.root.querySelector<HTMLElement>("#session-tabbar");
+    if (!bar) return;
+    const { hostId, sessionId: activeSessionId } = this.activeContext();
+    const tabs = this.root.querySelector<HTMLElement>("#session-tabs");
+    if (!tabs) return;
+    if (!hostId) {
+      bar.hidden = true;
+      tabs.innerHTML = "";
       return;
     }
-    const { tab } = found;
-    let runtime = this.runtimes.get(tab.id);
-    if (!runtime) {
-      const container = document.createElement("div");
-      container.className = "xterm-container";
-      container.dataset.tabId = tab.id;
-      area.innerHTML = "";
-      area.append(container);
-      // 禁止 ligatures：xterm 6 的 DOM 渲染由字体栈决定，系统等宽字体栈
-      // （ui-monospace 等）本身不启用合字；不注册任何 character joiner
-      // （PRD §7.2：禁止 ligatures）。不注册 link provider，远端超链接
-      // 不自动打开（RT-07-13 在终端侧的最小实现）。
-      const terminal = new Terminal({
-        scrollback: 10000,
-        fontFamily:
-          'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
-        cursorBlink: true,
-      });
-      const fit = new FitAddon();
-      terminal.loadAddon(fit);
-      terminal.open(container);
-      // 每个子标签的查找栏挂在自己的容器内（RT-08-17：DOM 级会话隔离）。
-      const findHost = document.createElement("div");
-      findHost.className = "find-host";
-      container.append(findHost);
-      const findBar = new FindBarController(terminal, findHost, (message) =>
-        this.reportStatus(message),
-      );
-      runtime = { terminal, fit, container, cols: 80, rows: 24, findBar, throttle: new OutputThrottle() };
-      this.runtimes.set(tab.id, runtime);
-      this.wireTerminal(tab, runtime);
-      this.observeResize(tab.id, runtime);
-    } else {
-      area.innerHTML = "";
-      area.append(runtime.container);
-    }
-    runtime.terminal.focus();
-    this.fitTerminal(tab.id);
-    this.renderStatusBar();
+    bar.hidden = false;
+    const sessions = this.store.get().sessionsByHost[hostId] ?? [];
+    tabs.innerHTML = sessions
+      .map((session) => {
+        const key = sessionKey(hostId, session.id);
+        const live = this.live.get(key);
+        const status = live?.status ?? "idle";
+        const active = session.id === activeSessionId;
+        const title = live?.remoteTitle ? `${session.name} · ${live.remoteTitle}` : session.name;
+        return `
+          <div class="session-tab ${active ? "active" : ""}" role="tab" aria-selected="${active}" tabindex="0"
+               data-host-id="${escapeAttr(hostId)}" data-session-id="${escapeAttr(session.id)}"
+               title="${escapeAttr(`${title} · ${statusLabel(status)}`)}">
+            <span class="tab-status status-${status}" aria-hidden="true"></span>
+            <span class="session-tab-label">${escapeHtml(session.name)}</span>
+            <button type="button" class="tab-close" data-action="close-session"
+                    data-host-id="${escapeAttr(hostId)}" data-session-id="${escapeAttr(session.id)}"
+                    title="关闭会话" aria-label="关闭会话 ${escapeAttr(session.name)}">${icon("close", 12)}</button>
+          </div>`;
+      })
+      .join("");
   }
 
-  private wireTerminal(tab: TerminalTab, runtime: TerminalRuntime): void {
+  private renderToolbar(): void {
+    const toolbar = this.root.querySelector<HTMLElement>("#terminal-toolbar");
+    if (!toolbar) return;
+    const { hostId, sessionId, key } = this.activeContext();
+    if (!hostId) {
+      toolbar.hidden = true;
+      toolbar.innerHTML = "";
+      return;
+    }
+    toolbar.hidden = false;
+    const live = key ? this.live.get(key) : undefined;
+    const status = live?.status ?? "idle";
+    const runtime = key ? this.runtimes.get(key) : undefined;
+    const hasSession = Boolean(sessionId);
+    const connectedCount = (this.store.get().sessionsByHost[hostId] ?? []).filter(
+      (session) => this.live.get(sessionKey(hostId, session.id))?.status === "connected",
+    ).length;
+    const tools: Array<{
+      tool: string;
+      label: string;
+      title: string;
+      iconName: string;
+      active?: boolean;
+      disabled?: boolean;
+    }> = [
+      {
+        tool: "reconnect",
+        label: "重新连接",
+        title: "重新连接当前会话",
+        iconName: "refresh",
+        disabled: !hasSession,
+      },
+      { tool: "new-session", label: "新建会话", title: "在当前主机下新建独立会话", iconName: "plus" },
+      {
+        tool: "sftp",
+        label: "SFTP 文件",
+        title: "SFTP 文件传输（展开右侧文件面板）",
+        iconName: "sftp",
+      },
+      {
+        tool: "broadcast",
+        label: "广播输入",
+        title: "广播输入：把输入同步发送到当前主机的全部已连接会话",
+        iconName: "broadcast",
+        active: this.broadcast,
+      },
+      {
+        tool: "copy",
+        label: "复制",
+        title: "复制所选文本",
+        iconName: "copy",
+        disabled: !runtime,
+      },
+      {
+        tool: "paste",
+        label: "粘贴",
+        title: "粘贴剪贴板文本（多行先确认）",
+        iconName: "paste",
+        disabled: !runtime || status !== "connected",
+      },
+      {
+        tool: "find",
+        label: "搜索",
+        title: "终端搜索（⌘F / Ctrl+F）",
+        iconName: "find",
+        disabled: !runtime,
+      },
+      {
+        tool: "clear",
+        label: "清屏",
+        title: "清空终端显示（不影响远端会话）",
+        iconName: "clear",
+        disabled: !runtime,
+      },
+      { tool: "more", label: "更多", title: "更多操作", iconName: "more" },
+    ];
+    toolbar.innerHTML = `
+      <div class="toolbar-status" id="terminal-status" role="status" aria-live="polite"></div>
+      <div class="toolbar-tools">
+        ${tools
+          .map(
+            (item) => `
+          <button type="button" class="tool-btn ${item.active ? "active" : ""}" data-tool="${item.tool}"
+                  title="${escapeAttr(item.title)}" aria-label="${escapeAttr(item.title)}"
+                  ${item.active !== undefined ? `aria-pressed="${item.active}"` : ""}
+                  ${item.disabled ? "disabled" : ""}>
+            ${icon(item.iconName, 15)}<span>${escapeHtml(item.label)}</span>
+          </button>`,
+          )
+          .join("")}
+      </div>
+      <span class="toolbar-broadcast-hint" title="当前主机已连接会话数">${this.broadcast ? `广播中 · ${connectedCount} 会话` : ""}</span>`;
+  }
+
+  private renderStatusArea(): void {
+    const area = this.root.querySelector<HTMLElement>("#terminal-status");
+    if (!area) return;
+    const { hostId, sessionId, key } = this.activeContext();
+    if (!hostId) {
+      area.innerHTML = "";
+      return;
+    }
+    const live = key ? this.live.get(key) : undefined;
+    const status = live?.status ?? "idle";
+    const sessionName = sessionId ? this.sessionName(hostId, sessionId) : "";
+    let message = "";
+    let isError = false;
+    if (status === "disconnected") {
+      isError = true;
+      message = `已断开（${live?.reason || "unknown"}）：${live?.message || "连接已结束"}${live?.remoteTitle ? ` · ${live.remoteTitle}` : ""}`;
+    } else if (status === "failed") {
+      isError = true;
+      message = "连接失败，请重新认证或查看本地错误日志";
+    } else if (status === "connected") {
+      message = live?.remoteTitle ? `${sessionName} · ${live.remoteTitle}` : sessionName;
+    } else if (isBusyStatus(status)) {
+      message = `${sessionName} · ${statusLabel(status)}`;
+    } else {
+      message = sessionName ? `${sessionName} · 未连接` : "请选择或新建会话";
+    }
+    if (this.statusNote) {
+      message = this.statusNote;
+      isError = this.statusKind === "error";
+    }
+    area.innerHTML = `
+      <span class="conn-pill status-${status}"><span class="conn-dot"></span>${statusLabel(status)}</span>
+      <span class="conn-message ${isError ? "error" : ""}">${escapeHtml(message)}</span>`;
+    if (isError) {
+      const messageEl = area.querySelector<HTMLElement>(".conn-message");
+      if (messageEl) messageEl.append(createLogLinkButton());
+    }
+  }
+
+  private renderActiveViewport(): void {
+    const viewport = this.root.querySelector<HTMLElement>("#terminal-viewport");
+    if (!viewport) return;
+    const ws = this.store.get();
+    const { hostId, sessionId, key } = this.activeContext();
+
+    if (!hostId) {
+      this.mountedKey = null;
+      viewport.innerHTML = this.emptyWelcomeHtml();
+      return;
+    }
+    const host = this.getHost(hostId);
+    if (!sessionId || !key) {
+      this.mountedKey = null;
+      const address = host ? displayHostAddress(host.address) : hostId;
+      viewport.innerHTML = `
+        <div class="terminal-empty-state">
+          <div class="empty-prompt-line"><span class="prompt-prefix">[未连接]</span> 主机 ${escapeHtml(address)} 还没有会话</div>
+          <p class="empty-hint">每个会话是一条独立的 SSH 连接。点击下方按钮创建命名会话（如“系统管理”“应用服务”“数据库”）。</p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-accent" data-empty-action="new-session">${icon("plus", 14)} 新建会话</button>
+          </div>
+        </div>`;
+      return;
+    }
+    const live = this.live.get(key);
+    const status = live?.status ?? "idle";
+    const runtime = this.runtimes.get(key);
+    if (runtime && live && status !== "idle") {
+      if (this.mountedKey !== key || !viewport.contains(runtime.container)) {
+        viewport.replaceChildren(runtime.container);
+        this.mountedKey = key;
+        this.fitActive();
+        if (status === "connected" || isBusyStatus(status)) runtime.terminal.focus();
+      }
+      return;
+    }
+    this.mountedKey = null;
+    const name = this.sessionName(hostId, sessionId);
+    viewport.innerHTML = `
+      <div class="terminal-empty-state">
+        <div class="empty-prompt-line"><span class="prompt-prefix">[未连接]</span> 会话“${escapeHtml(name)}”尚未连接</div>
+        <p class="empty-hint">点击“连接会话”并完成认证后，终端将显示真实的 Shell 输出；连接期间可随时切换标签，不会影响其他已有会话。</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-accent" data-empty-action="connect">${icon("link", 14)} 连接会话</button>
+        </div>
+        <pre class="terminal-demo" aria-label="终端输出示例（非真实会话）"><span class="demo-muted"># 连接后将显示真实 Shell 输出，例如：</span>
+<span class="demo-prompt">[root@server ~]#</span> hostname
+server
+<span class="demo-prompt">[root@server ~]#</span> pwd
+/root
+<span class="demo-prompt">[root@server ~]#</span> <span class="demo-cursor">▌</span></pre>
+      </div>`;
+  }
+
+  private emptyWelcomeHtml(): string {
+    return `
+      <div class="terminal-empty-state welcome">
+        <span class="empty-logo">${icon("logo", 34)}</span>
+        <h2>Auronex SSH 工作台</h2>
+        <p class="empty-hint">从左侧选择主机或会话开始；也可以新建 SSH 主机并创建独立会话。</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-accent" data-empty-action="new-host">${icon("plus", 14)} 新建 SSH 主机</button>
+        </div>
+        <pre class="terminal-demo" aria-label="终端输出示例（非真实会话）"><span class="demo-muted"># 连接后的终端输出示例</span>
+<span class="demo-prompt">[root@server ~]#</span> hostname
+server
+<span class="demo-prompt">[root@server ~]#</span> pwd
+/root
+<span class="demo-prompt">[root@server ~]#</span> <span class="demo-cursor">▌</span></pre>
+      </div>`;
+  }
+
+  private fitActive(): void {
+    const { key } = this.activeContext();
+    if (!key) return;
+    const runtime = this.runtimes.get(key);
+    const live = this.live.get(key);
+    if (!runtime || !live || !runtime.container.isConnected) return;
+    try {
+      runtime.fit.fit();
+      const { cols, rows } = runtime.terminal;
+      if (cols === runtime.cols && rows === runtime.rows) return;
+      runtime.cols = cols;
+      runtime.rows = rows;
+      if (live.status === "connected" && live.sessionId) {
+        void sshResize(live.sessionId, cols, rows).catch((value) => {
+          this.reportError(describeInputError(normalizeError(value)));
+        });
+      }
+    } catch {
+      // 容器尚未完成布局时忽略，等待 ResizeObserver 下一次触发。
+    }
+  }
+
+  // ---------------------------------------------------------------- 会话/连接
+
+  private createRuntime(key: string): TerminalRuntime {
+    const existing = this.runtimes.get(key);
+    if (existing) return existing;
+    const container = document.createElement("div");
+    container.className = "xterm-container";
+    container.dataset.sessionKey = key;
+    const terminal = new Terminal({
+      scrollback: 10000,
+      fontFamily:
+        'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+      fontSize: 13,
+      lineHeight: 1.28,
+      cursorBlink: true,
+      theme: TERMINAL_THEME,
+      allowTransparency: false,
+    });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    terminal.open(container);
+    const findHost = document.createElement("div");
+    findHost.className = "find-host";
+    container.append(findHost);
+    const findBar = new FindBarController(terminal, findHost, (message) =>
+      this.reportStatus(message),
+    );
+    const runtime: TerminalRuntime = {
+      terminal,
+      fit,
+      container,
+      cols: 80,
+      rows: 24,
+      findBar,
+      throttle: new OutputThrottle(),
+    };
+    this.runtimes.set(key, runtime);
+    this.wireTerminal(key, runtime);
+    return runtime;
+  }
+
+  private wireTerminal(key: string, runtime: TerminalRuntime): void {
     const { terminal } = runtime;
     terminal.onData((data) => {
-      if (tab.status !== "connected" || !tab.sessionId) {
-        this.reportError(
-          tab.status === "disconnected"
-            ? "会话已断开，请新建终端连接"
-            : "尚未连接，无法发送输入",
-        );
-        return;
-      }
-      sshSendInput(tab.sessionId, data).catch((value) => {
-        const error = normalizeError(value);
-        this.reportError(describeInputError(error));
-      });
+      void this.sendInput(key, data);
     });
     terminal.onTitleChange((title) => {
-      this.hosts = setTabTitle(this.hosts, tab.id, title);
-      this.renderHostTabs();
+      const live = this.live.get(key);
+      if (!live) return;
+      live.remoteTitle = cleanRemoteTitle(title);
+      this.renderSessionTabs();
+      this.renderStatusArea();
     });
     terminal.attachCustomKeyEventHandler((event) => {
       const meta = event.metaKey || event.ctrlKey;
-      // ⌘F / Ctrl+F 打开查找栏（RT-08-08）；仅在有查找栏时消费。
       if (runtime.findBar?.handleTerminalKey(event)) return false;
       if (event.type === "keydown" && meta && event.key.toLowerCase() === "v") {
-        void this.handlePaste(tab, runtime);
-        return false; // 阻止 xterm 默认处理，走确认流程
+        void this.pasteInto(runtime);
+        return false;
       }
       if (event.type === "keydown" && meta && event.key.toLowerCase() === "c") {
-        // 复制策略（RT-09-01/02/03）：只复制明确选中的文本；原样保留空白与换行；
-        // 大选择先确认；无选择时不复制全屏，交给 xterm 处理（发送 ^C）。
         const decision = classifyCopy(terminal.getSelection());
         if (decision.kind === "none") {
-          // 存在选区但读取为空（典型：仅含空白，被上游 xterm 裁剪）：
-          // 提示未复制并消费按键，避免把复制意图误当作"无选择"而发送 ^C。
           if (terminal.hasSelection()) {
             this.reportStatus("所选内容为空或仅含空白，未复制");
             return false;
@@ -393,8 +749,7 @@ export class TerminalPage {
           return true;
         }
         if (decision.kind === "confirm") {
-          const confirmed = window.confirm(copyConfirmMessage(decision.chars, decision.lines));
-          if (!confirmed) {
+          if (!window.confirm(copyConfirmMessage(decision.chars, decision.lines))) {
             this.reportStatus("已取消复制");
             return false;
           }
@@ -409,82 +764,152 @@ export class TerminalPage {
     });
   }
 
-  private observeResize(tabId: string, runtime: TerminalRuntime): void {
-    const observer = new ResizeObserver(() => this.fitTerminal(tabId));
-    observer.observe(runtime.container.parentElement ?? runtime.container);
-    runtime.resizeObserver = observer;
-  }
-
-  private fitTerminal(tabId: string): void {
-    const runtime = this.runtimes.get(tabId);
-    const found = findTab(this.hosts, tabId);
-    if (!runtime || !found) return;
-    try {
-      runtime.fit.fit();
-      const { cols, rows } = runtime.terminal;
-      if (cols === runtime.cols && rows === runtime.rows) return;
-      runtime.cols = cols;
-      runtime.rows = rows;
-      if (found.tab.status === "connected" && found.tab.sessionId) {
-        sshResize(found.tab.sessionId, cols, rows).catch((value) => {
-          const error = normalizeError(value);
-          this.reportError(describeInputError(error));
-        });
-      }
-    } catch {
-      // 容器尚未布局完成时 fit 可能抛错；忽略，等下一次 ResizeObserver。
-    }
-  }
-
-  private renderStatusBar(): void {
-    const bar = this.root.querySelector<HTMLElement>("#terminal-status");
-    if (!bar) return;
-    const found = this.activeTabId ? findTab(this.hosts, this.activeTabId) : null;
-    if (!found) {
-      bar.textContent = "";
-      return;
-    }
-    const { tab } = found;
-    if (tab.status === "disconnected") {
-      // 内容保留可见；明确显示原因，不自动重连（RT-06-07 / RT-06-07 内容保留）。
-      // 错误状态提供“查看本地错误日志”入口（RT-11-20）；正常状态不显示。
-      this.renderErrorStatus(
-        bar,
-        `已断开（${tab.reason || "unknown"}）：${tab.message || "连接已结束"}`,
+  private async sendInput(key: string, data: string): Promise<void> {
+    const live = this.live.get(key);
+    if (!live || live.status !== "connected" || !live.sessionId) {
+      const status = live?.status ?? "idle";
+      this.reportError(
+        status === "disconnected" ? "会话已断开，请重新连接" : "会话尚未连接，无法发送输入",
       );
       return;
     }
-    if (tab.status === "failed") {
-      this.renderErrorStatus(bar, "连接失败");
-      return;
+    const hostId = key.split(":")[0]!;
+    try {
+      if (this.broadcast) {
+        const sessions = this.store.get().sessionsByHost[hostId] ?? [];
+        let sent = 0;
+        for (const session of sessions) {
+          const targetKey = sessionKey(hostId, session.id);
+          const target = this.live.get(targetKey);
+          if (target?.status === "connected" && target.sessionId) {
+            await sshSendInput(target.sessionId, data);
+            sent += 1;
+          }
+        }
+        if (sent === 0) {
+          await sshSendInput(live.sessionId, data);
+        }
+      } else {
+        await sshSendInput(live.sessionId, data);
+      }
+    } catch (value) {
+      this.reportError(describeInputError(normalizeError(value)));
     }
-    bar.textContent =
-      tab.status === "connected"
-        ? "已连接"
-        : tab.status === "authenticating"
-          ? "正在认证…"
-          : "正在连接…";
   }
 
-  private reportStatus(message: string): void {
-    const bar = this.root.querySelector<HTMLElement>("#terminal-status");
-    if (bar) bar.textContent = message;
+  private handleEvent(event: SshEvent): void {
+    switch (event.type) {
+      case "state": {
+        const key = this.sessionIdToKey.get(event.sessionId);
+        if (!key) return;
+        const status: SessionLiveStatus =
+          event.state === "connected"
+            ? "connected"
+            : event.state === "authenticating"
+              ? "authenticating"
+              : event.state === "connecting"
+                ? "connecting"
+                : "failed";
+        this.setStatus(key, { status });
+        this.renderChrome();
+        if (key === this.activeContext().key) this.renderActiveViewport();
+        break;
+      }
+      case "output": {
+        const key = this.sessionIdToKey.get(event.sessionId);
+        if (!key) return;
+        const runtime = this.runtimes.get(key);
+        if (!runtime) return;
+        runtime.throttle.push(event.dataBase64);
+        let batch: string | null;
+        let written = false;
+        while ((batch = runtime.throttle.takeBatch(Date.now())) !== null) {
+          const { text, osc52Blocked } = stripDangerousSequences(batch);
+          if (osc52Blocked > 0) this.reportStatus(`已拦截 ${osc52Blocked} 个远端剪贴板请求`);
+          runtime.terminal.write(truncateLongLine(text));
+          written = true;
+        }
+        if (runtime.throttle.pendingCount() > 64) {
+          const dropped = runtime.throttle.dropPendingForMemoryPressure();
+          if (dropped > 0) this.reportStatus(`输出过快，已丢弃 ${dropped} 块待显示数据（连接保持）`);
+        } else if (!written) {
+          this.reportStatus("输出过快，正在节流显示（连接保持，数据继续接收）");
+        }
+        if (key === this.activeContext().key) runtime.findBar?.refreshSnapshot();
+        break;
+      }
+      case "authPrompt": {
+        const key = this.sessionIdToKey.get(event.sessionId);
+        if (key) this.showAuthPromptDialog(key, event);
+        break;
+      }
+      case "disconnected": {
+        const key = this.sessionIdToKey.get(event.sessionId);
+        if (!key) return;
+        this.setStatus(key, {
+          status: "disconnected",
+          reason: event.reason,
+          message: event.message,
+        });
+        this.renderChrome();
+        if (key === this.activeContext().key) this.renderActiveViewport();
+        break;
+      }
+      case "hostKeyUnknown":
+      case "hostKeyChanged":
+        break;
+    }
   }
 
-  /** 错误状态：错误文案 + 仅错误时出现的“查看本地错误日志”入口（RT-11-20）。 */
-  private reportError(message: string): void {
-    const bar = this.root.querySelector<HTMLElement>("#terminal-status");
-    if (bar) this.renderErrorStatus(bar, message);
+  private cleanupSession(key: string): void {
+    const live = this.live.get(key);
+    if (live?.sessionId) {
+      const sessionId = live.sessionId;
+      this.sessionIdToKey.delete(sessionId);
+      if (live.status !== "disconnected") void sshDisconnect(sessionId).catch(() => {});
+    }
+    this.disposeRuntime(key);
+    this.live.delete(key);
+    if (this.dialogKey === key) {
+      const dialog = this.root.querySelector<HTMLDialogElement>("#terminal-dialog");
+      if (dialog?.open) dialog.close();
+      this.dialogKey = null;
+    }
   }
 
-  private renderErrorStatus(bar: HTMLElement, message: string): void {
-    const text = document.createElement("span");
-    text.className = "terminal-status-error";
-    text.textContent = message;
-    bar.replaceChildren(text, createLogLinkButton());
+  private disposeRuntime(key: string): void {
+    const runtime = this.runtimes.get(key);
+    if (!runtime) return;
+    runtime.findBar?.dispose();
+    runtime.terminal.dispose();
+    runtime.container.remove();
+    this.runtimes.delete(key);
   }
 
-  // ---------------------------------------------------------------- 对话框
+  private async promptNewSession(hostIdArg?: string): Promise<void> {
+    const hostId = hostIdArg ?? this.activeContext().hostId;
+    if (!hostId) return;
+    const sessions = this.store.get().sessionsByHost[hostId] ?? [];
+    const name = await promptText({
+      title: "新建会话",
+      label: "会话名称",
+      initial: nextSessionName(sessions),
+      placeholder: "例如：系统管理、应用服务、数据库",
+      confirmLabel: "创建并连接",
+      maxLength: 64,
+      hint: "每个会话是一条独立的 SSH 连接；可自定义名称，同一主机下不可重名。",
+      validate: (value) => {
+        const checked = sanitizeSessionName(value);
+        if (!checked.ok) return checked.message;
+        return sessions.some((session) => session.name === checked.name)
+          ? "同一主机下已存在同名会话"
+          : null;
+      },
+    });
+    if (name === null) return;
+    const session = this.store.addSession(hostId, name);
+    this.openConnectDialog(hostId, session.id);
+  }
 
   private dialog(): HTMLDialogElement {
     const element = this.root.querySelector<HTMLDialogElement>("#terminal-dialog");
@@ -492,12 +917,28 @@ export class TerminalPage {
     return element;
   }
 
-  private showConnectDialog(host: HostView): void {
-    this.pendingAuth = null;
+  private openConnectDialog(hostId: string, sessionId: string): void {
+    const host = this.getHost(hostId);
+    if (!host) return;
+    const key = sessionKey(hostId, sessionId);
+    this.dialogKey = key;
+    this.clearStatus();
+    const live = this.ensureLive(key);
+    live.pendingAuth = null;
+    if (live.status !== "connected" && live.status !== "disconnected") {
+      live.status = "idle";
+    }
+    // 确保激活的是该会话，并准备终端运行时（连接开始后输出写入同一实例）。
+    this.store.openSession(hostId, sessionId);
+    if (!this.runtimes.get(key)) this.createRuntime(key);
+    const runtime = this.runtimes.get(key)!;
+    if (this.activeContext().key === key) this.fitActive();
+    const sessionName = this.sessionName(hostId, sessionId);
     const dialog = this.dialog();
     dialog.innerHTML = `
       <form method="dialog" id="connect-form" class="connect-form">
-        <h3>连接 ${escapeHtml(host.name)}（${escapeHtml(host.address)}:${host.port}）</h3>
+        <h3>连接 ${escapeHtml(displayHostAddress(host.address))} · ${escapeHtml(sessionName)}</h3>
+        <p class="dialog-sub">${escapeHtml(host.username)}@${escapeHtml(displayHostAddress(host.address))}:${host.port} · 凭据仅用于本次会话，不保存、不写日志</p>
         <label>认证方式
           <select id="auth-method">
             <option value="password">密码</option>
@@ -506,13 +947,11 @@ export class TerminalPage {
             <option value="keyboard_interactive">交互式 / MFA</option>
           </select>
         </label>
-        <div id="auth-fields">
-          <label>密码 <input id="auth-password" type="password" autocomplete="off" /></label>
-        </div>
+        <div id="auth-fields">${authFieldsHtml("password")}</div>
         <p id="connect-error" class="connect-error" role="alert"></p>
         <menu>
           <button id="connect-cancel" type="button" value="cancel">取消</button>
-          <button id="connect-submit" type="submit" value="connect">连接</button>
+          <button id="connect-submit" type="submit" value="connect" class="btn btn-primary">连接</button>
         </menu>
       </form>`;
     const method = dialog.querySelector<HTMLSelectElement>("#auth-method")!;
@@ -520,102 +959,120 @@ export class TerminalPage {
     method.addEventListener("change", () => {
       fields.innerHTML = authFieldsHtml(method.value);
     });
-    dialog
-      .querySelector<HTMLButtonElement>("#connect-cancel")!
-      .addEventListener("click", () => {
-        dialog.close();
-        this.onConnectCancelled();
-      });
-    dialog
-      .querySelector<HTMLFormElement>("#connect-form")!
-      .addEventListener("submit", (submit) => {
-        submit.preventDefault();
-        const auth = readAuthForm(dialog);
-        if (!auth) return;
-        void this.startConnect(host, auth);
-      });
+    dialog.querySelector<HTMLButtonElement>("#connect-cancel")!.addEventListener("click", () => {
+      dialog.close();
+      this.onConnectCancelled(key);
+    });
+    dialog.querySelector<HTMLFormElement>("#connect-form")!.addEventListener("submit", (submit) => {
+      submit.preventDefault();
+      const auth = readAuthForm(dialog);
+      if (!auth) {
+        const error = dialog.querySelector<HTMLElement>("#connect-error");
+        if (error) error.textContent = "请填写所选认证方式所需的凭据";
+        return;
+      }
+      void this.startConnect(key, host, runtime, dialog, auth);
+    });
     dialog.showModal();
+    dialog.querySelector<HTMLElement>("#auth-fields input")?.focus();
   }
 
-  private async startConnect(host: HostView, auth: ConnectAuth): Promise<void> {
-    const dialog = this.dialog();
-    const found = this.hosts
-      .find((entry) => entry.id === host.id)
-      ?.terminals.find((tab) => tab.sessionId === null && tab.status !== "failed");
-    const tabId = found?.id ?? this.activeTabId;
-    if (!tabId) return;
-    const runtime = this.runtimes.get(tabId);
-    const cols = runtime?.cols ?? 80;
-    const rows = runtime?.rows ?? 24;
-    dialog
-      .querySelector<HTMLElement>("#connect-error")!
-      .replaceChildren("连接中…");
+  private async startConnect(
+    key: string,
+    host: HostView,
+    runtime: TerminalRuntime,
+    dialog: HTMLDialogElement,
+    auth: ConnectAuth,
+  ): Promise<void> {
+    this.clearStatus();
+    this.setStatus(key, {
+      status: "connecting",
+      message: "",
+      reason: "",
+      pendingAuth: null,
+    });
+    this.renderChrome();
+    if (this.activeContext().key === key) this.renderActiveViewport();
+    const errorBox = dialog.querySelector<HTMLElement>("#connect-error");
+    if (errorBox) errorBox.textContent = "连接中…";
+    const submit = dialog.querySelector<HTMLButtonElement>("#connect-submit");
+    if (submit) submit.disabled = true;
     try {
       const sessionId = await sshConnect({
         hostId: host.id,
         auth,
-        cols,
-        rows,
-        // xterm.js 6.0 内置 256 色调色板（extendedAnsi，16-255，见
-        // xterm.d.ts ITheme），因此 capabilities.colors_256 恒为 true，
-        // 后端据此发送 TERM=xterm-256color（RT-07-08：能力匹配）。
+        cols: runtime.terminal.cols || 80,
+        rows: runtime.terminal.rows || 24,
         colors256: TERMINAL_SUPPORTS_256_COLOR,
       });
-      this.hosts = setTabStatus(this.hosts, tabId, "connected", sessionId);
-      // 连接成功即清除暂存的认证材料（密码/passphrase 不驻留内存）。
-      this.pendingAuth = null;
-      dialog.close();
-      this.renderHostTabs();
-      this.renderStatusBar();
+      this.sessionIdToKey.set(sessionId, key);
+      const live = this.ensureLive(key);
+      live.sessionId = sessionId;
+      live.status = "connected";
+      live.message = "";
+      live.reason = "";
+      live.pendingAuth = null;
+      if (dialog.open) dialog.close();
+      this.dialogKey = null;
+      this.emitStatuses();
+      this.renderChrome();
+      if (this.activeContext().key === key) {
+        this.renderActiveViewport();
+        this.fitActive();
+        runtime.terminal.focus();
+      }
     } catch (value) {
       const error = normalizeError(value);
       if (error.code === "host_key_unknown" && error.hostKey) {
-        // 记住本次认证参数用于指纹确认后的重试；确认流程结束后立即
-        // 清除（密码/passphrase 不长期驻留内存）。
-        const found = this.hosts
-          .find((entry) => entry.id === host.id)
-          ?.terminals.find((tab) => tab.status !== "failed" && tab.sessionId === null);
-        if (found) this.pendingAuth = { tabId: found.id, host, auth };
-        this.showHostKeyUnknownDialog(host, error);
+        this.ensureLive(key).pendingAuth = auth;
+        this.showHostKeyDialog(key, host, error, "unknown");
         return;
       }
       if (error.code === "host_key_changed" && error.hostKey) {
-        this.showHostKeyChangedDialog(host, error);
+        this.ensureLive(key).pendingAuth = auth;
+        this.showHostKeyDialog(key, host, error, "changed");
         return;
       }
-      const element = dialog.querySelector<HTMLElement>("#connect-error")!;
-      // 连接/认证失败时在错误提示处提供“查看本地错误日志”入口（RT-11-20）。
-      const message = document.createElement("span");
-      message.textContent = describeConnectError(error);
-      element.replaceChildren(message, createLogLinkButton());
-      // 保留对话框供用户手动重试（不自动重试）。
+      this.setStatus(key, { status: "failed", message: error.message });
+      this.renderChrome();
+      const box = dialog.querySelector<HTMLElement>("#connect-error");
+      if (box) {
+        const message = document.createElement("span");
+        message.textContent = describeConnectError(error);
+        box.replaceChildren(message, createLogLinkButton());
+      }
+      if (submit) submit.disabled = false;
     }
   }
 
-  private showHostKeyUnknownDialog(host: HostView, error: ReturnType<typeof normalizeError>): void {
+  private showHostKeyDialog(
+    key: string,
+    host: HostView,
+    error: ReturnType<typeof normalizeError>,
+    mode: "unknown" | "changed",
+  ): void {
     const details = error.hostKey!;
     const dialog = this.dialog();
-    dialog.innerHTML = `
-      <div class="hostkey-dialog">
-        <h3>首次连接：确认主机指纹</h3>
-        <p>无法验证 ${escapeHtml(details.address)}:${details.port} 的主机身份。</p>
-        <p>密钥类型：<code>${escapeHtml(details.algorithm ?? "")}</code></p>
-        <p>SHA-256 指纹：<code class="fingerprint">${escapeHtml(details.fingerprint ?? "")}</code></p>
-        <p class="hostkey-warn">请通过可信渠道核对该指纹后再信任。</p>
-        <menu>
-          <button id="hostkey-cancel" type="button">取消</button>
-          <button id="hostkey-trust" type="button">信任并连接</button>
-        </menu>
-      </div>`;
-    dialog
-      .querySelector<HTMLButtonElement>("#hostkey-cancel")!
-      .addEventListener("click", () => {
+    this.dialogKey = key;
+    const address = displayHostAddress(details.address);
+    if (mode === "unknown") {
+      dialog.innerHTML = `
+        <div class="hostkey-dialog">
+          <h3>首次连接：确认主机指纹</h3>
+          <p>无法验证 ${escapeHtml(address)}:${details.port} 的主机身份。</p>
+          <p>密钥类型：<code>${escapeHtml(details.algorithm ?? "")}</code></p>
+          <p>SHA-256 指纹：<code class="fingerprint">${escapeHtml(details.fingerprint ?? "")}</code></p>
+          <p class="hostkey-warn">请通过可信渠道核对该指纹后再信任；确认前不会建立会话。</p>
+          <menu>
+            <button id="hostkey-cancel" type="button">取消</button>
+            <button id="hostkey-trust" type="button" class="btn btn-primary">信任并连接</button>
+          </menu>
+        </div>`;
+      dialog.querySelector<HTMLButtonElement>("#hostkey-cancel")!.addEventListener("click", () => {
         dialog.close();
-        this.onConnectCancelled();
+        this.onConnectCancelled(key);
       });
-    dialog
-      .querySelector<HTMLButtonElement>("#hostkey-trust")!
-      .addEventListener("click", () => {
+      dialog.querySelector<HTMLButtonElement>("#hostkey-trust")!.addEventListener("click", () => {
         void hostKeyTrust({
           address: details.address,
           port: details.port,
@@ -623,15 +1080,15 @@ export class TerminalPage {
           fingerprint: details.fingerprint ?? "",
         })
           .then(() => {
-            // 指纹已固定：用原认证参数重试连接。
-            const pending = this.pendingAuth;
-            // 认证材料仅此一次重试使用，取走即清。
-            this.pendingAuth = null;
-            if (pending) {
-              void this.startConnect(host, pending.auth);
+            const pending = this.live.get(key)?.pendingAuth ?? null;
+            this.ensureLive(key).pendingAuth = null;
+            const runtime = this.runtimes.get(key);
+            if (pending && runtime) {
+              dialog.close();
+              void this.startConnect(key, host, runtime, dialog, pending);
             } else {
               dialog.close();
-              this.showConnectDialog(host);
+              this.openConnectDialog(host.id, key.split(":")[1]!);
             }
           })
           .catch((value) => {
@@ -645,40 +1102,31 @@ export class TerminalPage {
             }
           });
       });
-    dialog.showModal();
-  }
-
-  private showHostKeyChangedDialog(host: HostView, error: ReturnType<typeof normalizeError>): void {
-    const details = error.hostKey!;
-    const dialog = this.dialog();
-    dialog.innerHTML = `
-      <div class="hostkey-dialog">
-        <h3>警告：主机密钥已变更</h3>
-        <p>${escapeHtml(details.address)}:${details.port} 的主机密钥与已保存的不一致，连接已阻断。</p>
-        <p>已保存：<code>${escapeHtml(details.storedAlgorithm ?? "")}</code>
-           <code class="fingerprint">${escapeHtml(details.storedFingerprint ?? "")}</code></p>
-        <p>本次呈现：<code>${escapeHtml(details.algorithm ?? "")}</code>
-           <code class="fingerprint">${escapeHtml(details.fingerprint ?? "")}</code></p>
-        <p class="hostkey-warn">如果确认服务器合法更换了密钥，可忘记旧密钥后重新确认；否则请勿继续（可能是中间人攻击）。</p>
-        <menu>
-          <button id="hostkey-cancel" type="button">取消</button>
-          <button id="hostkey-forget" type="button">忘记旧密钥并重新确认</button>
-        </menu>
-      </div>`;
-    dialog
-      .querySelector<HTMLButtonElement>("#hostkey-cancel")!
-      .addEventListener("click", () => {
+    } else {
+      dialog.innerHTML = `
+        <div class="hostkey-dialog">
+          <h3>警告：主机密钥已变更</h3>
+          <p>${escapeHtml(address)}:${details.port} 的主机密钥与已保存的不一致，连接已阻断。</p>
+          <p>已保存：<code>${escapeHtml(details.storedAlgorithm ?? "")}</code>
+             <code class="fingerprint">${escapeHtml(details.storedFingerprint ?? "")}</code></p>
+          <p>本次呈现：<code>${escapeHtml(details.algorithm ?? "")}</code>
+             <code class="fingerprint">${escapeHtml(details.fingerprint ?? "")}</code></p>
+          <p class="hostkey-warn">如果确认服务器合法更换了密钥，可忘记旧密钥后重新确认；否则请勿继续（可能是中间人攻击）。</p>
+          <menu>
+            <button id="hostkey-cancel" type="button">取消</button>
+            <button id="hostkey-forget" type="button" class="btn btn-danger">忘记旧密钥并重新确认</button>
+          </menu>
+        </div>`;
+      dialog.querySelector<HTMLButtonElement>("#hostkey-cancel")!.addEventListener("click", () => {
         dialog.close();
-        this.onConnectCancelled();
+        this.onConnectCancelled(key);
       });
-    dialog
-      .querySelector<HTMLButtonElement>("#hostkey-forget")!
-      .addEventListener("click", () => {
+      dialog.querySelector<HTMLButtonElement>("#hostkey-forget")!.addEventListener("click", () => {
         void hostKeyForget(details.address, details.port)
           .then(() => {
             dialog.close();
-            // 忘记后重新连接会走 unknown 确认流程（绝不自动信任新密钥）。
-            this.showConnectDialog(host);
+            this.ensureLive(key).pendingAuth = null;
+            this.openConnectDialog(host.id, key.split(":")[1]!);
           })
           .catch((value) => {
             const forgetError = normalizeError(value);
@@ -691,11 +1139,28 @@ export class TerminalPage {
             }
           });
       });
+    }
     dialog.showModal();
   }
 
-  private showAuthPromptDialog(tabId: string, event: Extract<SshEvent, { type: "authPrompt" }>): void {
+  private onConnectCancelled(key: string): void {
+    const live = this.live.get(key);
+    if (!live || live.status === "connected") return;
+    live.status = "idle";
+    live.message = "";
+    live.reason = "";
+    live.pendingAuth = null;
+    this.emitStatuses();
+    this.renderChrome();
+    if (this.activeContext().key === key) this.renderActiveViewport();
+  }
+
+  private showAuthPromptDialog(
+    key: string,
+    event: Extract<SshEvent, { type: "authPrompt" }>,
+  ): void {
     const dialog = this.dialog();
+    this.dialogKey = key;
     dialog.innerHTML = `
       <form method="dialog" id="prompt-form" class="prompt-form">
         <h3>${escapeHtml(event.name || "服务器认证")}</h3>
@@ -711,159 +1176,322 @@ export class TerminalPage {
           .join("")}
         <menu>
           <button id="prompt-cancel" type="button" value="cancel">取消</button>
-          <button type="submit" value="submit">提交</button>
+          <button type="submit" value="submit" class="btn btn-primary">提交</button>
         </menu>
       </form>`;
-    dialog
-      .querySelector<HTMLButtonElement>("#prompt-cancel")!
-      .addEventListener("click", () => {
-        dialog.close();
-        void sshAuthRespond(event.sessionId, []).catch(() => {});
-        this.reportStatus("已取消认证提示");
-      });
-    dialog
-      .querySelector<HTMLFormElement>("#prompt-form")!
-      .addEventListener("submit", (submit) => {
-        submit.preventDefault();
-        const responses = event.prompts.map(
-          (_prompt, index) =>
-            dialog.querySelector<HTMLInputElement>(`[name="response-${index}"]`)!.value,
-        );
-        void sshAuthRespond(event.sessionId, responses)
-          .then(() => dialog.close())
-          .catch((value) => {
-            const error = normalizeError(value);
-            this.reportError(describeInputError(error));
-          });
-      });
+    dialog.querySelector<HTMLButtonElement>("#prompt-cancel")!.addEventListener("click", () => {
+      dialog.close();
+      void sshAuthRespond(event.sessionId, []).catch(() => {});
+      this.reportStatus("已取消认证提示");
+    });
+    dialog.querySelector<HTMLFormElement>("#prompt-form")!.addEventListener("submit", (submit) => {
+      submit.preventDefault();
+      const responses = event.prompts.map(
+        (_prompt, index) =>
+          dialog.querySelector<HTMLInputElement>(`[name="response-${index}"]`)!.value,
+      );
+      void sshAuthRespond(event.sessionId, responses)
+        .then(() => dialog.close())
+        .catch((value) => {
+          this.reportError(describeInputError(normalizeError(value)));
+        });
+    });
     dialog.showModal();
-    void tabId;
+    dialog.querySelector<HTMLElement>("input")?.focus();
   }
 
-  // ---------------------------------------------------------------- 关闭
+  // ---------------------------------------------------------------- 工具栏动作
 
-  private requestCloseTerminal(tabId: string): void {
-    const result = closeTerminalTab(this.hosts, tabId, false);
-    if (result !== null) {
-      // 未连接的标签直接关闭，无需确认。
-      this.hosts = result;
-      if (this.activeTabId === tabId) this.activeTabId = null;
-      this.disposeRuntime(tabId);
-      this.renderHostTabs();
-      this.renderActiveTerminal();
+  private async handleTool(tool: string, anchor: HTMLElement): Promise<void> {
+    const { hostId, sessionId, key } = this.activeContext();
+    switch (tool) {
+      case "reconnect":
+        await this.reconnectActive();
+        break;
+      case "new-session":
+        await this.promptNewSession();
+        break;
+      case "sftp":
+        if (hostId) this.callbacks.onRequestSftp(hostId);
+        break;
+      case "broadcast": {
+        this.broadcast = !this.broadcast;
+        this.renderToolbar();
+        this.renderStatusArea();
+        if (this.broadcast) {
+          const sessions = hostId ? (this.store.get().sessionsByHost[hostId] ?? []) : [];
+          const connected = sessions.filter(
+            (session) =>
+              this.live.get(sessionKey(hostId!, session.id))?.status === "connected",
+          ).length;
+          this.reportStatus(
+            `广播输入已开启：输入将发送到当前主机的全部已连接会话（${connected} 个）`,
+          );
+        } else {
+          this.reportStatus("广播输入已关闭");
+        }
+        break;
+      }
+      case "copy":
+        await this.copySelection();
+        break;
+      case "paste":
+        await this.pasteFromClipboard();
+        break;
+      case "find": {
+        const runtime = key ? this.runtimes.get(key) : undefined;
+        if (runtime?.findBar) runtime.findBar.show();
+        else this.reportStatus("没有可搜索的终端会话");
+        break;
+      }
+      case "clear": {
+        const runtime = key ? this.runtimes.get(key) : undefined;
+        if (runtime) {
+          runtime.terminal.clear();
+          this.reportStatus("已清空终端显示（不影响远端会话）");
+        }
+        break;
+      }
+      case "more":
+        this.openMoreMenu(anchor);
+        break;
+      default:
+        break;
+    }
+    void sessionId;
+  }
+
+  private openMoreMenu(anchor: HTMLElement): void {
+    const { hostId, sessionId, key } = this.activeContext();
+    if (!hostId) return;
+    const live = key ? this.live.get(key) : undefined;
+    const connected = live?.status === "connected" || isBusyStatus(live?.status ?? "idle");
+    openMenu(anchor, [
+      {
+        label: "断开当前连接",
+        icon: "disconnect",
+        disabled: !connected,
+        onSelect: () => void this.disconnectActive(),
+      },
+      {
+        label: "关闭当前会话",
+        icon: "close",
+        disabled: !sessionId,
+        onSelect: () => {
+          if (sessionId) void this.requestCloseSession(hostId, sessionId);
+        },
+      },
+      { label: "", separator: true, onSelect: () => undefined },
+      {
+        label: "关闭主机工作区",
+        icon: "close",
+        onSelect: () => void this.requestCloseHost(hostId),
+      },
+      {
+        label: "设置与帮助",
+        icon: "settings",
+        onSelect: () => this.callbacks.onOpenSettings(),
+      },
+    ]);
+  }
+
+  private async reconnectActive(): Promise<void> {
+    const { hostId, sessionId, key } = this.activeContext();
+    if (!hostId || !sessionId || !key) return;
+    const live = this.live.get(key);
+    if (live && (live.status === "connected" || isBusyStatus(live.status))) {
+      const confirmed = await confirmAction({
+        title: "重新连接",
+        message: `重新连接会话“${this.sessionName(hostId, sessionId)}”？`,
+        detail: "将断开当前连接并重新认证；终端内容会清空，其他会话不受影响。",
+        confirmLabel: "重新连接",
+      });
+      if (!confirmed) return;
+    }
+    this.resetSessionRuntime(key);
+    this.openConnectDialog(hostId, sessionId);
+  }
+
+  private resetSessionRuntime(key: string): void {
+    const live = this.live.get(key);
+    if (live?.sessionId) {
+      this.sessionIdToKey.delete(live.sessionId);
+      if (live.status !== "disconnected") void sshDisconnect(live.sessionId).catch(() => {});
+    }
+    this.disposeRuntime(key);
+    if (live) {
+      live.sessionId = null;
+      live.status = "idle";
+      live.message = "";
+      live.reason = "";
+      live.remoteTitle = "";
+      live.pendingAuth = null;
+    }
+    if (this.mountedKey === key) this.mountedKey = null;
+    this.emitStatuses();
+    this.renderChrome();
+  }
+
+  private async disconnectActive(): Promise<void> {
+    const { key } = this.activeContext();
+    if (!key) return;
+    const live = this.live.get(key);
+    if (!live || !live.sessionId) return;
+    if (live.status !== "connected" && !isBusyStatus(live.status)) return;
+    const confirmed = await confirmAction({
+      title: "断开连接",
+      message: "断开当前会话？",
+      detail: "终端内容将保留以便查看；不会自动重连，可稍后点击“重新连接”。",
+      confirmLabel: "断开连接",
+    });
+    if (!confirmed) return;
+    const sessionId = live.sessionId;
+    try {
+      await sshDisconnect(sessionId);
+    } catch {
+      // 即使断开调用失败，也把本地展示标记为断开，避免误导为仍连接。
+    }
+    const current = this.live.get(key);
+    if (current) {
+      current.status = "disconnected";
+      current.reason = "user_initiated";
+      current.message = "已由用户断开";
+    }
+    this.emitStatuses();
+    this.renderChrome();
+    if (this.activeContext().key === key) this.renderActiveViewport();
+  }
+
+  private async copySelection(): Promise<void> {
+    const { key } = this.activeContext();
+    const runtime = key ? this.runtimes.get(key) : undefined;
+    if (!runtime) {
+      this.reportStatus("没有可复制的终端内容");
       return;
     }
-    const confirmed = window.confirm("关闭该终端？连接将结束且不会自动重连。");
-    if (!confirmed) return;
-    const found = findTab(this.hosts, tabId);
-    if (found?.tab.sessionId && found.tab.status !== "disconnected") {
-      void sshDisconnect(found.tab.sessionId).catch(() => {});
-    }
-    this.hosts = closeTerminalTab(this.hosts, tabId, true)!;
-    if (this.activeTabId === tabId) this.activeTabId = null;
-    this.disposeRuntime(tabId);
-    this.renderHostTabs();
-    this.renderActiveTerminal();
-    if (this.hosts.length === 0) {
-      // 关闭最后一个主机标签回到主机列表，应用不退出（RT-07-03）。
-      this.onExit();
-    }
-  }
-
-  private requestCloseHost(hostId: string): void {
-    const result = closeHostTab(this.hosts, hostId, false);
-    if (result !== null) {
-      this.hosts = result;
-      this.activeTabId = null;
-      this.renderHostTabs();
-      this.renderActiveTerminal();
+    const terminal = runtime.terminal;
+    const decision = classifyCopy(terminal.getSelection());
+    if (decision.kind === "none") {
+      if (terminal.hasSelection()) this.reportStatus("所选内容为空或仅含空白，未复制");
+      else this.reportStatus("请先选中要复制的文本");
       return;
     }
-    const confirmed = window.confirm("关闭该主机的全部终端？连接将结束且不会自动重连。");
-    if (!confirmed) return;
-    const host = this.hosts.find((entry) => entry.id === hostId);
-    for (const tab of host?.terminals ?? []) {
-      if (tab.sessionId && tab.status !== "disconnected") {
-        void sshDisconnect(tab.sessionId).catch(() => {});
-      }
-      this.disposeRuntime(tab.id);
-    }
-    this.hosts = closeHostTab(this.hosts, hostId, true)!;
-    this.activeTabId = null;
-    this.renderHostTabs();
-    this.renderActiveTerminal();
-    if (this.hosts.length === 0) this.onExit();
-  }
-
-  private onConnectCancelled(): void {
-    // 用户取消连接：移除尚未连上的临时子标签。
-    for (const host of this.hosts) {
-      for (const tab of [...host.terminals]) {
-        if (tab.sessionId === null && tab.status !== "failed") {
-          this.hosts = closeTerminalTab(this.hosts, tab.id, true)!;
-          this.disposeRuntime(tab.id);
-          if (this.activeTabId === tab.id) this.activeTabId = null;
-        }
+    if (decision.kind === "confirm") {
+      if (!window.confirm(copyConfirmMessage(decision.chars, decision.lines))) {
+        this.reportStatus("已取消复制");
+        return;
       }
     }
-    this.renderHostTabs();
-    this.renderActiveTerminal();
-    if (this.hosts.length === 0) this.onExit();
+    try {
+      await navigator.clipboard.writeText(decision.text);
+      this.reportStatus("已复制所选内容");
+    } catch {
+      this.reportError("复制失败");
+    }
   }
 
-  private handlePaste(tab: TerminalTab, runtime: TerminalRuntime): void {
-    void navigator.clipboard
-      .readText()
-      .then((text) => {
-        const decision = classifyPaste(text);
-        const doPaste = () => runtime.terminal.paste(text);
-        if (decision.kind === "paste") {
-          doPaste();
-          return;
-        }
-        const confirmed = window.confirm(
-          pasteConfirmMessage(decision.lines, decision.chars),
-        );
-        if (confirmed) doPaste();
-        else this.reportStatus("已取消粘贴");
-      })
-      .catch(() => this.reportError("无法读取剪贴板（浏览器权限或系统限制）"));
+  private async pasteFromClipboard(): Promise<void> {
+    const { key } = this.activeContext();
+    const runtime = key ? this.runtimes.get(key) : undefined;
+    if (!runtime) {
+      this.reportStatus("没有可粘贴的终端会话");
+      return;
+    }
+    await this.pasteInto(runtime);
   }
 
-  private disposeRuntime(tabId: string): void {
-    const runtime = this.runtimes.get(tabId);
-    if (!runtime) return;
-    runtime.resizeObserver?.disconnect();
-    runtime.resizeObserver = undefined;
-    runtime.findBar?.dispose();
-    runtime.terminal.dispose();
-    runtime.container.remove();
-    this.runtimes.delete(tabId);
+  private async pasteInto(runtime: TerminalRuntime): Promise<void> {
+    try {
+      const text = await navigator.clipboard.readText();
+      const decision = classifyPaste(text);
+      const doPaste = (): void => runtime.terminal.paste(text);
+      if (decision.kind === "paste") {
+        doPaste();
+        return;
+      }
+      if (window.confirm(pasteConfirmMessage(decision.lines, decision.chars))) doPaste();
+      else this.reportStatus("已取消粘贴");
+    } catch {
+      this.reportError("无法读取剪贴板（权限或系统限制）");
+    }
+  }
+
+  // ---------------------------------------------------------------- 关闭/删除
+
+  private async requestCloseSession(hostId: string, sessionId: string): Promise<void> {
+    const key = sessionKey(hostId, sessionId);
+    const live = this.live.get(key);
+    const active = live?.status === "connected" || isBusyStatus(live?.status ?? "idle");
+    if (active) {
+      const confirmed = await confirmAction({
+        title: "关闭会话",
+        message: `关闭会话“${this.sessionName(hostId, sessionId)}”？`,
+        detail: "连接将结束且不会自动重连；会话定义与历史配置保留在左侧，可再次打开重新连接。",
+        confirmLabel: "关闭会话",
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    this.cleanupSession(key);
+    this.store.removeSession(hostId, sessionId);
+    this.emitStatuses();
+    this.renderChrome();
+    this.renderActiveViewport();
+  }
+
+  private async requestCloseHost(hostId: string): Promise<void> {
+    const ws = this.store.get();
+    const sessions = ws.sessionsByHost[hostId] ?? [];
+    const activeCount = sessions.filter((session) => {
+      const status = this.live.get(sessionKey(hostId, session.id))?.status ?? "idle";
+      return status === "connected" || isBusyStatus(status);
+    }).length;
+    if (activeCount > 0) {
+      const host = this.getHost(hostId);
+      const address = host ? displayHostAddress(host.address) : hostId;
+      const confirmed = await confirmAction({
+        title: "关闭主机工作区",
+        message: `关闭 ${address} 的工作区？`,
+        detail: `该主机有 ${activeCount} 个活动会话，关闭将断开连接且不会自动重连；会话定义与配置保留在左侧。`,
+        confirmLabel: "关闭工作区",
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    for (const session of sessions) {
+      const key = sessionKey(hostId, session.id);
+      this.cleanupSession(key);
+    }
+    this.store.closeHost(hostId);
+    this.emitStatuses();
+    this.renderChrome();
+    this.renderActiveViewport();
   }
 }
 
-function statusGlyph(status: TerminalTab["status"]): string {
-  switch (status) {
-    case "connected":
-      return "●";
-    case "connecting":
-    case "authenticating":
-      return "◐";
-    case "failed":
-      return "✕";
-    case "disconnected":
-      return "○";
-  }
+function aggregateStatus(statuses: SessionLiveStatus[]): SessionLiveStatus {
+  if (statuses.includes("connected")) return "connected";
+  if (statuses.some((status) => isBusyStatus(status))) return "connecting";
+  if (statuses.includes("failed")) return "failed";
+  if (statuses.includes("disconnected")) return "disconnected";
+  return "idle";
+}
+
+function cleanRemoteTitle(raw: string, maxLen = 64): string {
+  let text = raw.replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "");
+  text = text.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+  text = text.replace(/\]?[01]\d;/g, "");
+  return text.length > maxLen ? text.slice(0, maxLen) : text;
 }
 
 function authFieldsHtml(method: string): string {
   switch (method) {
     case "password":
-      return `<label>密码 <input id="auth-password" type="password" autocomplete="off" /></label>`;
+      return `<label>密码 <input id="auth-password" type="password" autocomplete="off" placeholder="仅用于本次连接" /></label>`;
     case "key_reference":
       return `
         <label>私钥路径 <input id="auth-key-path" type="text" autocomplete="off"
-               placeholder="/Users/you/.ssh/id_ed25519" /></label>
+               placeholder="例如：~/.ssh/id_ed25519" /></label>
         <label>解锁口令（可选） <input id="auth-passphrase" type="password" autocomplete="off" /></label>`;
     case "agent":
       return `<p class="auth-hint">将使用本机 SSH Agent（SSH_AUTH_SOCK / Pageant）。</p>`;
@@ -878,14 +1506,12 @@ function readAuthForm(dialog: HTMLDialogElement): ConnectAuth | null {
   const method = dialog.querySelector<HTMLSelectElement>("#auth-method")!.value;
   switch (method) {
     case "password": {
-      const password =
-        dialog.querySelector<HTMLInputElement>("#auth-password")?.value ?? "";
+      const password = dialog.querySelector<HTMLInputElement>("#auth-password")?.value ?? "";
       if (!password) return null;
       return { method: "password", password };
     }
     case "key_reference": {
-      const keyPath =
-        dialog.querySelector<HTMLInputElement>("#auth-key-path")?.value ?? "";
+      const keyPath = dialog.querySelector<HTMLInputElement>("#auth-key-path")?.value ?? "";
       if (!keyPath) return null;
       const passphrase =
         dialog.querySelector<HTMLInputElement>("#auth-passphrase")?.value || undefined;
@@ -900,6 +1526,18 @@ function readAuthForm(dialog: HTMLDialogElement): ConnectAuth | null {
   }
 }
 
+function createLogLinkButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "log-link-button";
+  button.textContent = "查看本地错误日志";
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    void openLogViewer();
+  });
+  return button;
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
@@ -908,19 +1546,4 @@ function escapeHtml(value: string): string {
 
 function escapeAttr(value: string): string {
   return escapeHtml(value);
-}
-
-/**
- * “查看本地错误日志”按钮（RT-11-20）：仅由错误状态渲染函数创建，
- * 正常状态不会出现在 DOM 中；不提供通用日志面板。
- */
-function createLogLinkButton(): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "log-link-button";
-  button.textContent = "查看本地错误日志";
-  button.addEventListener("click", () => {
-    void openLogViewer();
-  });
-  return button;
 }

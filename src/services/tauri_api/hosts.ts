@@ -36,6 +36,12 @@ export interface HostQuery {
   descending?: boolean;
 }
 
+export interface GroupView {
+  id: string;
+  name: string;
+  updatedAt: number;
+}
+
 export type SortField =
   | "name"
   | "address"
@@ -53,6 +59,13 @@ export const HOST_COMMANDS = [
   "duplicate_host",
   "delete_hosts",
   "batch_hosts",
+] as const;
+
+export const GROUP_COMMANDS = [
+  "list_groups",
+  "create_group",
+  "rename_group",
+  "delete_group",
 ] as const;
 
 export function listHosts(): Promise<HostView[]> {
@@ -102,4 +115,24 @@ export function deleteHosts(targets: Array<[string, number]>): Promise<number> {
 
 export function batchHosts(ids: string[], action: string): Promise<string> {
   return invoke<string>("batch_hosts", { ids, action });
+}
+
+export function listGroups(): Promise<GroupView[]> {
+  return invoke<GroupView[]>("list_groups");
+}
+
+export function createGroup(id: string, name: string): Promise<GroupView> {
+  return invoke<GroupView>("create_group", { id, name });
+}
+
+export function renameGroup(
+  id: string,
+  name: string,
+  expectedUpdatedAt: number,
+): Promise<GroupView> {
+  return invoke<GroupView>("rename_group", { id, name, expectedUpdatedAt });
+}
+
+export function deleteGroup(id: string, expectedUpdatedAt: number): Promise<number> {
+  return invoke<number>("delete_group", { id, expectedUpdatedAt });
 }

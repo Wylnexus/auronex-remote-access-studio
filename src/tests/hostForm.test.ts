@@ -24,6 +24,7 @@ function baseValues(overrides: Partial<HostFormValues> = {}): HostFormValues {
     address: "10.0.0.10",
     port: "22",
     username: "deploy",
+    groupId: null,
     tags: "prod, web",
     favorite: false,
     ...overrides,
@@ -71,13 +72,13 @@ describe("主机表单校验与 HostInput 构造（RT-05-10）", () => {
     const host = existingHost();
     const result = buildHostInput(
       host,
-      baseValues({ name: "Renamed", favorite: false }),
+      baseValues({ name: "Renamed", favorite: false, groupId: "g-2" }),
       () => "must-not-be-used",
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.input.id).toBe("h-existing");
-    expect(result.input.groupId).toBe("g-1");
+    expect(result.input.groupId).toBe("g-2");
     expect(result.input.name).toBe("Renamed");
     expect(result.input.favorite).toBe(false);
     // 历史/凭据字段不属于 HostInput，不能由表单注入。
@@ -158,6 +159,7 @@ describe("标签回填与复制名称（RT-05-04/06）", () => {
       address: "10.0.0.1",
       port: "2222",
       username: "ops",
+      groupId: "g-1",
       tags: "prod, web",
       favorite: true,
     });
@@ -166,6 +168,7 @@ describe("标签回填与复制名称（RT-05-04/06）", () => {
       address: "",
       port: "22",
       username: "",
+      groupId: null,
       tags: "",
       favorite: false,
     });
@@ -215,28 +218,33 @@ describe("保存错误映射（RT-05-09 并发冲突）", () => {
 
 describe("主机列表 UI 接线（新建/编辑/复制/删除，RT-05-04）", () => {
   const here = dirname(fileURLToPath(import.meta.url));
-  const source = readFileSync(resolve(here, "../pages/hosts/hostListPage.ts"), "utf8");
+  const source = readFileSync(resolve(here, "../pages/hosts/hostSidebar.ts"), "utf8");
+  const formDialog = readFileSync(resolve(here, "../pages/hosts/hostFormDialog.ts"), "utf8");
 
   it("工具栏提供新建入口，行内提供编辑/复制/删除，表单用受控对话框与错误区", () => {
-    expect(source).toContain('id="host-new"');
-    expect(source).toContain("+ 新建主机");
-    expect(source).toContain('class="host-edit"');
-    expect(source).toContain('class="host-duplicate"');
-    expect(source).toContain('class="host-delete"');
-    expect(source).toContain('id="host-form-dialog"');
-    expect(source).toContain('id="host-form-error"');
-    expect(source).toContain('id="host-status"');
+    expect(source).toContain('id="new-host"');
+    expect(source).toContain('id="host-tree"');
+    expect(source).toContain("新建 SSH 主机");
+    expect(formDialog).toContain('id="host-form-name"');
+    expect(formDialog).toContain('id="host-form-address"');
+    expect(formDialog).toContain('id="host-form-port"');
+    expect(formDialog).toContain('id="host-form-username"');
+    expect(formDialog).toContain('id="host-form-group"');
+    expect(formDialog).toContain('id="host-form-error"');
+    expect(source).toContain('data-action="host-new-session"');
+    expect(source).toContain('data-action="host-edit"');
+    expect(source).toContain('data-action="host-more"');
   });
 
   it("表单调用既有白名单命令并处理并发冲突/失败；删除/复制先确认", () => {
-    expect(source).toContain("await createHost(result.input)");
-    expect(source).toContain("await updateHost(result.input, host.updatedAt)");
-    expect(source).toContain("await duplicateHost(host.id, makeHostId(), validated.name)");
+    expect(formDialog).toContain("await createHost(result.input)");
+    expect(formDialog).toContain("await updateHost(result.input, options.host.updatedAt)");
+    expect(source).toContain("await duplicateHost(host.id, makeHostId(), checked.name)");
     expect(source).toContain("await deleteHosts([[host.id, host.updatedAt]])");
     expect(source).toContain("describeHostSaveError(error)");
-    expect(source).toContain("window.confirm(");
-    expect(source).toContain("window.prompt(");
-    // 并发冲突/失败后刷新列表，不静默覆盖。
-    expect(source).toContain("void this.refresh();");
+    expect(source).toContain("confirmAction(");
+    expect(source).toContain("promptText(");
+    // 复制/删除/编辑后刷新数据，不静默覆盖。
+    expect(source).toContain("await this.callbacks.onDataChanged()");
   });
 });

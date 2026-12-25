@@ -365,11 +365,12 @@ describe("阶段 9 UI 源码契约（静态检查）", () => {
     const reportStatusBody = page.match(/private reportStatus\(message: string\): void \{[\s\S]*?\n  \}/)?.[0] ?? "";
     expect(reportStatusBody).not.toContain("createLogLinkButton");
     const reportErrorBody = page.match(/private reportError\(message: string\): void \{[\s\S]*?\n  \}/)?.[0] ?? "";
-    expect(reportErrorBody).toContain("renderErrorStatus");
-    const renderErrorBody = page.match(/private renderErrorStatus\(bar: HTMLElement, message: string\): void \{[\s\S]*?\n  \}/)?.[0] ?? "";
-    expect(renderErrorBody).toContain("createLogLinkButton()");
-    // 连接/认证失败提示处同样提供日志入口（仅 catch 分支）。
-    expect(page).toContain("element.replaceChildren(message, createLogLinkButton())");
+    expect(reportErrorBody).not.toContain("createLogLinkButton");
+    // 日志入口只在错误/断开状态的渲染函数中创建（正常状态不显示）。
+    const renderStatusBody = page.match(/private renderStatusArea\(\): void \{[\s\S]*?\n  \}/)?.[0] ?? "";
+    expect(renderStatusBody).toContain("createLogLinkButton()");
+    // 连接/认证失败提示处同样提供日志入口（仅失败分支）。
+    expect(page).toContain("box.replaceChildren(message, createLogLinkButton())");
   });
 
   it("SFTP：仅 reportError 渲染日志入口，reportStatus 不渲染（RT-11-20）", () => {
@@ -380,7 +381,9 @@ describe("阶段 9 UI 源码契约（静态检查）", () => {
     expect(statusBody).not.toContain("createLogLinkButton");
     expect(statusBody).not.toContain("openLogViewer");
     const errorBody = page.match(/private reportError\(message: string\): void \{[\s\S]*?\n  \}/)?.[0] ?? "";
-    expect(errorBody).toContain("bar.replaceChildren(text, createLogLinkButton())");
+    expect(errorBody).not.toContain("createLogLinkButton");
+    const renderStatusBody = page.match(/private renderStatusArea\(\): void \{[\s\S]*?\n  \}/)?.[0] ?? "";
+    expect(renderStatusBody).toContain("bar.replaceChildren(span, createLogLinkButton())");
   });
 
   it("复验整改契约：跨页面结果提示、导航状态、资源释放与空白选区保护（R1/R6/R7/R9）", () => {
@@ -390,11 +393,14 @@ describe("阶段 9 UI 源码契约（静态检查）", () => {
     expect(help).toContain('showToast(message, "info", 9000)');
     const panel = read("src/pages/recovery/recoveryPanel.ts");
     expect(panel).toContain('showToast(message, "info", 9000)');
-    // R7/R6：aria-current 接线、切换页面前释放旧页/SFTP 页面。
+    // R6/R9：三栏组件在重建/退出时统一释放监听、终端运行时与页面实例。
     const main = read("src/main.ts");
-    expect(main).toContain("setNavCurrent");
-    expect(main).toContain('setAttribute("aria-current", "page")');
-    expect(main).toContain("sftpPage?.dispose()");
+    expect(main).toContain("new HostSidebar");
+    expect(main).toContain("new TerminalPage");
+    expect(main).toContain("new SftpSidebar");
+    expect(main).toContain("terminal?.dispose()");
+    expect(main).toContain("sidebar?.dispose()");
+    expect(main).toContain("sftp?.dispose()");
     expect(main).not.toContain("currentView");
     // L7：存在选区但读取为空时提示并消费按键，不误发 ^C；L2：ResizeObserver 断开。
     const terminal = read("src/pages/terminal/terminalPage.ts");

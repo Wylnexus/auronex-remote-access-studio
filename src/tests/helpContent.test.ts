@@ -153,13 +153,15 @@ describe("主机管理主题（新建/编辑/复制/删除）", () => {
   const text = topicText("hosts");
 
   it("说明新建/编辑/并发冲突/复制不带凭据/删除范围与依赖", () => {
-    expect(text).toContain("+ 新建主机");
+    expect(text).toContain("新建 SSH 主机");
+    expect(text).toContain("独立");
     expect(text).toContain("并发冲突");
     expect(text).toContain("不继承已保存的凭据引用与连接历史");
     expect(text).toContain("只移除本地配置");
-    expect(text).toContain("不会自动断开已建立的会话");
+    expect(text).toContain("已打开的会话将断开");
     expect(text).toContain("显式勾选");
     expect(text).toContain("测试连接");
+    expect(text).toContain("分组");
   });
 });
 
@@ -324,10 +326,10 @@ describe("卸载主题与 UNINSTALL_GUIDE（RT-11-23、RT-12-10）", () => {
 });
 
 describe("主题与外部链接补充主题（RT-09-05/06、RT-12-11）", () => {
-  it("theme 主题说明默认跟随系统、内置主题、颜色非唯一状态表达", () => {
+  it("theme 主题说明默认浅色外壳/可切换跟随系统或深色、内置主题、颜色非唯一状态表达", () => {
     const text = topicText("theme");
-    expect(text).toContain("默认跟随系统");
-    expect(text).toContain("跟随系统 / 浅色 / 深色");
+    expect(text).toContain("默认使用浅色外壳");
+    expect(text).toContain("浅色 / 跟随系统 / 深色");
     expect(text).toContain("内置主题");
     expect(text).toContain("不提供自定义颜色编辑器");
     expect(text).toContain("颜色不是唯一的状态表达");

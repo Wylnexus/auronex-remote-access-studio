@@ -1,6 +1,7 @@
 //! 主题偏好（PRD §9 / RT-09-04、RT-09-05、RT-09-06）。
 //!
-//! - 默认跟随系统 `prefers-color-scheme`，可切换为固定浅色/深色；
+//! - 默认浅色（桌面工具浅色外壳 + 深色终端），可在“设置与帮助 → 外观”切换
+//!   为跟随系统或深色；
 //! - 偏好保存在本地 `localStorage`（全局持久化），存储不可用时静默降级为内存偏好；
 //! - 通过 `data-theme` 与 `color-scheme` 应用到根元素，供 `styles.css` 切换内置主题；
 //! - 只提供内置主题，不提供颜色编辑器；颜色不作为唯一状态表达（由 UI 层保证）。
@@ -16,10 +17,10 @@ export const THEME_STORAGE_KEY = "auronex.theme.v1";
 /** 系统深色媒体查询。 */
 export const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 
-/** 解析存储值：仅接受 `system` / `light` / `dark`，其它（含缺失、空串、非法值）回退 `system`。 */
+/** 解析存储值：仅接受 `system` / `light` / `dark`，其它（含缺失、空串、非法值）回退 `light`。 */
 export function parseThemePreference(raw: string | null | undefined): ThemePreference {
   if (raw === "light" || raw === "dark" || raw === "system") return raw;
-  return "system";
+  return "light";
 }
 
 /** 把偏好与当前系统值解析为实际主题。 */
@@ -75,11 +76,11 @@ export function initTheme(
 ): ThemeController {
   const store = storage === undefined ? defaultStorage() : storage;
 
-  let preference: ThemePreference = "system";
+  let preference: ThemePreference = "light";
   try {
     preference = parseThemePreference(store?.getItem(THEME_STORAGE_KEY));
   } catch {
-    preference = "system";
+    preference = "light";
   }
 
   // 取得系统深色媒体查询；环境不支持或抛错时按浅色处理且不监听。

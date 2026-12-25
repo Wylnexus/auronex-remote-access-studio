@@ -388,3 +388,65 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - **C4 候选（`66b77d1`，run 51524101291）作废**：其构建时间早于本修复，真实应用不可用；`release/0.1.0/candidate/` 中的 C4 元数据/哈希仅作历史记录，不得再分发/测试。
 - C7 提交后由 CI 重新构建候选包；修复后的候选另行下载、复验（`verify_release.py --allow-unsigned --expected-*`）、启动/UI 验证并更新 `docs/RELEASE_CANDIDATE_0.1.0.md` 与 `release/0.1.0/candidate/`（C8 docs-only 归档）。
 - 手动交付给用户的测试包同步替换为修复后的构建（本地验证包若先于 CI 提供，会明确标注“本地修复构建，待 CI 候选替换”）。
+
+## 12. 阶段 11：三栏 SSH 工作台 UI 重构（C8，2026-12-25）
+
+> 需求来源：用户要求参考 Termius/Tabby/FinalShell 的交互方式重新设计 UI（原创视觉），固定三栏布局、左右独立折叠、主机分组 + IP + 命名子会话、主机标签 + 会话标签 + 工具栏 + 深色终端、右侧 SFTP 目录树/文件列表/传输任务；浅色外壳 + 深色终端；中文界面。此为用户新 UI 规格；不删除既有安全/功能要求（仅按新布局重排，并保留批量操作、搜索/排序/收藏、复制/粘贴/查找/过载保护、指纹确认/变更阻断、SFTP 安全语义、日志/恢复/备份/更新/帮助/第三方通知/主题等）。
+
+### 12.1 实现内容
+
+- **后端**：新增 `commands/group_commands.rs`（`list_groups`/`create_group`/`rename_group`/`delete_group`，4 个命令）；`build.rs`、`capabilities/minimal.json` 与 Rust/前端 ACL 测试同步至 **46** 个命令（新增 `allow-list-groups`/`allow-create-group`/`allow-rename-group`/`allow-delete-group`）；沿用 `GroupRepository`（删除分组只移主机到未分组、保留主机；乐观锁冲突）；无新增表/迁移/依赖。
+- **左侧主机导航**（`pages/hosts/hostSidebar.ts` + `hostFormDialog.ts`；替代原 `hostListPage.ts`）：
+  - 品牌（原创 `>_` SVG 图标 + “Auronex SSH”）/搜索/收藏筛选/新建 SSH 主机/批量/排序/折叠；
+  - 树：收藏置顶 → 分组（按名称）→ 未分组；IP 主机节点（地址、名称副标题、状态点、+ 新建会话/编辑/更多）；命名子会话（状态点、重命名/删除；当前会话浅蓝底 + 蓝色文字 + 左蓝条；当前主机浅蓝底）；
+  - 分组操作：新建主机到此分组、重命名、删除（确认：主机移入未分组）；主机操作：新建会话/编辑/复制/收藏/删除（确认；删除断开活动会话并清理会话定义）；批量模式：显式勾选、收藏/删除先预览影响并确认；搜索多关键词、6 字段排序升降序；左栏折叠为 52px 图标栏。
+  - 主机表单：名称/地址/端口/用户名/分组（支持“＋ 新建分组…”）/标签/收藏；校验与并发冲突提示；复用 `hostForm.ts`。
+- **工作区状态**（`stores/workspace.ts` + `workspaceStore.ts`）：命名会话（按主机）、打开的主机标签、当前主机/会话、IP 展开、分组折叠、左右折叠；仅 id/名称/布局持久化到 `localStorage`（`auronex.workspace.v1`），无凭据；损坏/非法/未知主机清洗；删除主机清理引用。
+- **中间终端工作区**（`pages/terminal/terminalPage.ts` 重写）：
+  - 第一层主机标签（地址 + 状态点 + × + `+` 新建主机）；第二层当前主机会话标签（名称 + 状态点 + × + `+`）；第三层工具栏（连接状态 pill + 消息；重新连接/新建会话/SFTP 文件/广播输入/复制/粘贴/搜索/清屏/更多）；
+  - 深色终端 `#111318`、xterm.js 主题（绿/蓝/灰调色板）、等宽字体、每会话独立运行时/查找栏/节流器；空状态含真实感 Shell 示例（标注“示例/连接后显示真实输出”，不冒充已连接）；
+  - 多会话独立连接/切换/输出/断连/主机指纹确认与变更阻断/认证提示/重连/断开/关闭会话/关闭主机工作区；广播输入发送到当前主机全部已连接会话；工具栏复制/粘贴/搜索/清屏；当前会话/标签高亮；错误与断开日志入口；`⌘F`/`⌘C`/`⌘V` 沿用安全规则。
+- **右侧 SFTP 文件导航**（`pages/sftp/sftpPage.ts` 重写为 `SftpSidebar`）：
+  - 标题/主机地址/折叠；上传/下载/刷新/隐藏文件切换；面包屑；目录树懒加载（根 `/`，优先进入 `/home/<username>`）；文件列表（名称/类型/大小/修改时间）；选中/双击进入/双击下载/键盘操作；新建文件夹/重命名/删除；上传（本地路径+远端名；已存在目标拒绝覆盖）/下载；传输任务（状态/进度/取消）；失败/中断/未知/校验失败如实提示；按主机独立保存 SFTP 会话/路径/树缓存；密码仅内存；折叠为 46px 边缘按钮。
+- **设置与帮助浮层**（`main.ts`）：左栏底部/`⌘,` 打开；复用 `HelpPage`（帮助/快捷键/检查更新/关于/第三方通知/数据与卸载）；浮层右上角外观切换（浅色/跟随系统/深色；默认 **浅色**，`theme.ts` 默认由 system 改为 light；终端始终深色）；关闭按钮/遮罩/`Esc`。
+- **主控制器**（`main.ts` 重写）：三栏装配、数据加载与剪枝、SFTP 请求联动、主机/会话删除清理、特殊状态（启动失败/环境不支持/数据库恢复面板）。
+- **样式**（`src/styles.css` 追加三栏设计系统）：左 232px/折叠 52px、右 268px/折叠 46px、中间自适应；浅色外壳 `#edf0f4/#f7f8fa`、深色终端 `#111318`、克制蓝 `#2f6feb`、细边框/轻阴影、无渐变底；保留原帮助/恢复/日志/主题变量/焦点可见/减少动效/高对比度规则；工具栏在窄窗口折叠文字标签为图标（保留 title/aria-label）。
+- **测试**：新增/更新 `workspace.test.ts`、`sidebarTree.test.ts`、`threePaneUi.test.ts`；更新 `hostForm.test.ts`、`theme.test.ts`、`helpContent.test.ts`、`stage9Ui.test.ts`、`security_config.test.ts`（46 命令/ACL 清单）；其余纯逻辑测试（find/clipboard/outputGuard/terminalInput/terminalTabs/updateCheck/hostList 等）保留。
+
+### 12.2 实测（本机 macOS arm64，隔离 HOME 调试构建 + 临时探针，探针已移除）
+
+**自动化门禁**
+
+| 命令 | 退出码 | 结果 |
+| --- | --- | --- |
+| `cargo test --locked --manifest-path src-tauri/Cargo.toml` | 0 | **427 passed / 0 failed / 1 ignored**（+6 group 命令测试；+1 ACL 清单测试，46 命令） |
+| `cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check` | 0 | 通过 |
+| `cargo clippy --all-targets --locked --manifest-path src-tauri/Cargo.toml -- -D warnings` | 0 | 无 warning |
+| `pnpm test` | 0 | **16 文件 / 396 passed**（+37：workspace 14、sidebarTree 8、threePaneUi 10、hostForm/security/theme/help 调整） |
+| `pnpm build` | 0 | 通过；JS 522.29 kB（gzip 140.29 kB）、CSS 79.20 kB（gzip 15.59 kB） |
+| `scripts/run_test_report.py` e2e | 0 | rust 427/0/1、frontend 396/0/0、scripts 256/0/0；passed **1079** / failed 0 / ignored 1 / total 1080；`allPassed=true` |
+| SBOM/许可证/通知 `--check` | 0 | 637 组件、582/55/0/0、通知 1,233,708 B（未变） |
+
+**真实运行时探针（临时 `window.__app` + localStorage 输出，已从提交移除）**：在隔离 HOME 下启动 debug 构建，通过真实 IPC 创建分组“开发环境”与两台主机、写入 3 个子会话并触发渲染，读取 DOM/布局/计算样式：
+
+| 检查 | 结果 |
+| --- | --- |
+| 1200×768 三栏宽度 | 左 **232** / 中 **700** / 右 **268**（约 58% 中间）；`bodyScrollW=1200` 无横向溢出 |
+| 左栏折叠 | 左 **52** / 中 **880** / 右 **268**（`.sidebar-left.collapsed`，4 个图标按钮）；展开恢复 232/700/268 |
+| 右栏折叠 | 左 **232** / 中 **922** / 右 **46**（`.sidebar-right.collapsed`）；展开恢复 232/700/268 |
+| 品牌/空状态 | 品牌含“Auronex SSH”；空树显示“还没有 SSH 主机 / 新建 SSH 主机”；空工作区显示欢迎 + 示例 Shell（`[root@server ~]# hostname / server / pwd / /root`） |
+| 创建后的树/标签 | 树含“开发环境 / 10.10.10.10（Probe Web）/ 系统管理 / 应用服务 / 数据库 / 10.10.10.11”；主机标签 `10.10.10.10`；会话标签 `系统管理/应用服务/数据库`；active host=1、active session=1 |
+| 工具栏 | 9 个按钮：`reconnect, new-session, sftp, broadcast, copy, paste, find, clear, more` |
+| 视觉计算值 | 终端背景 `rgb(17,19,24)`（#111318）；当前会话标签/左侧当前会话行背景 `rgb(230,239,255)`（#e6efff）；当前会话未连接时终端区显示“尚未连接/连接会话”+ 示例 |
+| SFTP 连接 | 点击“连接 SFTP/工具栏 SFTP”弹出密码对话框：“连接 SFTP / 主机密码（root@10.10.10.10）/ 取消 / 连接 SFTP” |
+| 设置与帮助浮层 | 点击左栏底部“设置与帮助”后浮层显示（`hidden=false`），内容含帮助/快捷键/检查更新/关于/数据与卸载；关闭按钮恢复 `hidden=true` |
+| 主控制器 | 通过真实 IPC `create_group`/`create_host`/`list_hosts`/`list_groups` 后刷新渲染成功（ACL 46 命令可用） |
+
+### 12.3 未执行/限制（如实）
+
+- **未做真实截图/像素级人工视觉验收**（本机无屏幕录制权限）；布局/样式以上述计算值 + DOM 文本 + 构建产物验证，未做多窗口尺寸/缩放/高 DPI 的截图核对。
+- **真实 SSH/SFTP 连接回归未在新 UI 下执行**：连接对话框、主机指纹确认/变更阻断、认证提示、终端复制/粘贴/查找/广播、SFTP 目录树/上传/下载/重命名/删除/任务等沿用原已验证逻辑并迁移到新布局，但本机未对新 UI 做真实服务器端到端连接测试（此前阶段 4–8 的适配器/命令单测与集成测试仍通过）。
+- 会话定义/工作区布局在 `localStorage`（不在 DB/备份）；清除 WebView 数据会丢失命名会话（主机/分组仍在 DB）。
+- SFTP 隐藏文件默认显示（新 UI 目录树示例含 `.bashrc`/`.profile`；RT-10-06 原“默认关闭”按新设计调整，仍可一键切换）；SFTP 不自动连接（需密码按钮/工具栏触发）；仅密码认证。
+- 既有缺口保持：连接配置 profile、SSH config 导入导出、独立测试连接按钮、SFTP 覆盖确认/跳过/另存为、递归传输/拖放、目录内搜索、文件详情/复制路径等；更新检查无正式源；Windows/Linux 真机安装与屏幕阅读器人工验收未做。
+- **候选影响**：C4 候选（`66b77d1`，run 51524101291）早于本 UI 重构，不含三栏工作台；C8 提交后由 CI 重建候选（新候选 run/产物见 `docs/RELEASE_CANDIDATE_0.1.0.md` 与最终汇报）；本地测试包同步更新为 C8 构建。

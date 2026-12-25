@@ -15,13 +15,14 @@ use adapters::sftp::inflight;
 use adapters::ssh::{SessionEventSink, SshManager};
 use app::{AppRuntime, AppState, RuntimePaths};
 use commands::{
-    app_info, backup_create, backup_list, backup_restore, batch_hosts, clear_logs, create_host,
-    data_retention_preview, delete_hosts, delete_local_data, duplicate_host, host_key_forget,
-    host_key_trust, inspect_logs, list_hosts, open_external_url, recovery_inspect_db,
-    recovery_retry, search_hosts, set_host_favorite, sftp_cancel_task, sftp_connect, sftp_delete,
-    sftp_download, sftp_get_file, sftp_list_dir, sftp_mkdir, sftp_pump, sftp_put_file, sftp_rename,
-    sftp_start_next, sftp_tasks, sftp_upload, ssh_auth_respond, ssh_connect, ssh_disconnect,
-    ssh_resize, ssh_send_input, startup_status, third_party_notices, update_host, TauriEventSink,
+    app_info, backup_create, backup_list, backup_restore, batch_hosts, clear_logs, create_group,
+    create_host, data_retention_preview, delete_group, delete_hosts, delete_local_data,
+    duplicate_host, host_key_forget, host_key_trust, inspect_logs, list_groups, list_hosts,
+    open_external_url, recovery_inspect_db, recovery_retry, rename_group, search_hosts,
+    set_host_favorite, sftp_cancel_task, sftp_connect, sftp_delete, sftp_download, sftp_get_file,
+    sftp_list_dir, sftp_mkdir, sftp_pump, sftp_put_file, sftp_rename, sftp_start_next, sftp_tasks,
+    sftp_upload, ssh_auth_respond, ssh_connect, ssh_disconnect, ssh_resize, ssh_send_input,
+    startup_status, third_party_notices, update_host, TauriEventSink,
 };
 use storage::recovery::{self, DbFailureCode};
 use storage::Database;
@@ -141,6 +142,10 @@ pub fn run() {
             third_party_notices,
             list_hosts,
             search_hosts,
+            list_groups,
+            create_group,
+            rename_group,
+            delete_group,
             create_host,
             update_host,
             set_host_favorite,
@@ -237,7 +242,7 @@ mod tests {
             .collect();
         handler_commands.sort();
         handler_commands.dedup();
-        assert_eq!(handler_commands.len(), 42, "registered command count");
+        assert_eq!(handler_commands.len(), 46, "registered command count");
 
         // 2) 解析 build.rs 中 AppManifest::commands(&[ ... ]) 的命令名。
         let manifest_marker = "commands(&[";

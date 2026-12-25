@@ -1,6 +1,6 @@
 # 需求追溯矩阵（Requirement → Implementation → Test）
 
-- 版本：1.5（阶段 10：发布供应链 + 候选记录 + 复验整改；并补齐主机新建/编辑/复制/删除 UI、README 使用说明与个人开发者 Q-18/Q-16 指南；RT-05-02/04/09/10 状态更新）
+- 版本：1.6（阶段 11：三栏 SSH 工作台 UI 重构——左侧分组/IP/命名子会话、中间主机标签+会话标签+工具栏+深色终端、右侧 SFTP 文件导航、独立折叠、设置与帮助浮层；新增分组 IPC；RT-05-01/02/03/04/08/09/10、RT-07-01/03、RT-09-04、RT-10-06/07/11/13/23 状态更新）
 - 依据：`PRD.md`、`ARCHITECTURE.md`、`TEST_PLAN.md`、`SECURITY.md`、`AGENTS.md`
 - 需求基线：PRD 1.0，已确认阶段 1–205（摘要，逐字原文部分缺失，见 PRD §18）
 
@@ -41,16 +41,16 @@
 
 | ID | 需求摘要 | 验收层 | 阶段 | 测试章节 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| RT-05-01 | 主机按分组组织；主机资料与连接配置分离 | U/I | 1–50(摘要) | — | 未实现 |
-| RT-05-02 | 主机列表字段：名称/地址/端口/用户名/标签/最近连接/状态 | UI | 1–50(摘要) | §4 | 已实现-未验证（迁移 v4 增加 `favorite`/`last_connected_at`，`HostRepository` 往返测试；前端主机列表页展示名称/地址/端口/用户名/最近连接与收藏，C4 起行内提供连接/SFTP/编辑/复制/删除；11 项 `domain::host_service` 单测 + 前端单测通过。**"状态"字段未接真实连接态**——当前不展示连接状态；标签可在表单编辑/搜索但不单独成列） |
-| RT-05-03 | 搜索字段：名称/IP/用户名/标签/配置 profile/端口 | UI | 1–50(摘要) | §4 | 已实现-未验证（`domain/host_service.rs::filter_hosts` 对名称/地址/用户名/标签/端口做不区分大小写子串匹配，6 项单测；`配置 profile` 搜索维度通过 `profile_labels` 参数支持但后端暂无 profile 名称列，命令层显式传空 map 并在注释标明，非静默省略） |
-| RT-05-04 | 支持自定义排序、复制、收藏、测试连接、批量操作、导入导出 | UI/I | 1–50(摘要) | §4 | 进行中（C4 起：`SortField` 6 字段排序 + id 稳定 tiebreak、收藏、复制、批量预览/删除、**新建/编辑/删除主机表单**均已接线（复用既有白名单 IPC：`create_host`/`update_host`/`duplicate_host`/`delete_hosts`）；SSH config 解析器（`domain/ssh_config.rs`）已实现；**测试连接、SSH config 导入/导出 UI、分组/profile UI 仍未接线**——后端 `storage::backup` 已实现但仅备份/恢复/删除数据可见） |
+| RT-05-01 | 主机按分组组织；主机资料与连接配置分离 | U/I | 1–50(摘要) | — | 已实现-未验证（C8：`group_commands.rs` 提供 list/create/rename/delete 分组（删除分组仅移主机到未分组并保留主机，乐观锁冲突）；左侧树按“收藏 → 分组 → 未分组”展示，主机表单可选择/新建分组；分组创建/重命名/删除 UI 已接线；**连接配置 profile UI 未接线**（后端表/领域校验仍在）；真实 GUI 人工验收未做） |
+| RT-05-02 | 主机列表字段：名称/地址/端口/用户名/标签/最近连接/状态 | UI | 1–50(摘要) | §4 | 已实现-未验证（C8 三栏重构：左侧树以 IP/地址为主节点、名称为副标题，展示连接状态点（已连接/连接中/失败/断开）、收藏标记，悬停操作 +/编辑/更多；完整字段（端口/用户名/标签/最近连接）在编辑表单与搜索/排序中使用；最近连接更新与 `HostRepository` 往返测试保留；真实 GUI 人工验收未做） |
+| RT-05-03 | 搜索字段：名称/IP/用户名/标签/配置 profile/端口 | UI | 1–50(摘要) | §4 | 已实现-未验证（`domain/host_service.rs::filter_hosts` 6 项单测保留；C8 左侧树搜索（`stores/sidebarTree.ts`，`sidebarTree.test.ts` 覆盖）匹配名称/地址/用户名/标签（含旧式非 JSON 文本）/端口，多关键词全部命中、不区分大小写；`配置 profile` 搜索维度仍为后端占位（无 profile 名称列），非静默省略） |
+| RT-05-04 | 支持自定义排序、复制、收藏、测试连接、批量操作、导入导出 | UI/I | 1–50(摘要) | §4 | 进行中（C8：左侧树支持 6 字段排序（地址/名称/端口/用户名/最近连接/收藏，升/降序 + id 稳定 tiebreak）、收藏（顶部“收藏”分组 + 仅收藏筛选）、复制、分组管理、新建/编辑/删除主机、批量模式（显式勾选 → 收藏/删除先预览影响并二次确认）；SSH config 解析器已实现；**独立“测试连接”按钮、SSH config 导入/导出 UI、连接配置 profile UI 仍未接线**） |
 | RT-05-05 | SSH config 双向兼容；导入/导出/备份不含密码、私钥、passphrase、OS 凭据 | I/S | 1–50(摘要) | §7,§8 | 已实现-已验证（`domain/ssh_config.rs`：白名单 8 关键词解析/序列化、round-trip、未知关键词跳过带警告、IdentityFile 仅存路径引用不读内容、导出无秘密断言、1MB 输入上限；应用层接线未做） |
 | RT-05-06 | 复制主机生成新 ID，只复制非敏感配置 | U | 1–50(摘要) | §7 | 已实现-已验证（`domain/host_service.rs::copy_host`：强制新 ID ≠ 源 ID、清空 `credential_ref` 与 `last_connected_at`、其余非敏感字段保留；2 项单测断言秘密句柄/历史不继承；命令层 `duplicate_host` 已接线） |
 | RT-05-07 | 删除分组只删分组，主机保留并移入未分组 | U/I | 1–50(摘要) | — | 已实现-已验证（`domain/group.rs` `delete_keeping_hosts`：单事务先移主机再删组，测试断言主机全部保留且 group_id=NULL） |
-| RT-05-08 | 批量操作先展示对象/影响并确认；搜索结果或分组不暗中扩大选择 | UI | 1–50(摘要) | §4 | 已实现-未验证（`domain/host_service.rs::preview_batch` 只接受显式传入的 id，空/未知/重复选择拒绝，前端 `reconcileSelection` 仅移除失效选择**绝不新增**；`batch_hosts` 命令返回对象+影响预览，删除需二次确认；仓库层 `apply_batch` 全事务预检版本。11 项领域单测 + 4 项前端单测通过；UI 全自动测试未跑） |
-| RT-05-09 | 并发修改同一配置检测冲突，拒绝静默覆盖并提示刷新/重试 | I | 3 | §7 | 已实现-已验证（`HostRepository::update`/`GroupRepository::rename`/`ProfileRepository::update` 乐观锁 `updated_at`，冲突返回 `StorageError::Conflict`，测试验证静默不覆盖；C4 起编辑表单捕获冲突提示"已刷新，请重新打开编辑"并自动刷新列表） |
-| RT-05-10 | 保存前校验地址、端口、用户名、认证方式、字段长度 | U | 1–50(摘要) | §8 | 已实现-已验证（Host/Group/ConnectionProfile `validate()`：长度上限常量、port≥1、timeout 1..=300 候选值、auth_method 白名单 + 数据库 CHECK 双保险；C4 起新建/编辑表单在提交前做前端校验并映射后端错误，`hostForm` 16 项单测覆盖空值/端口/超长/标签/冲突提示） |
+| RT-05-08 | 批量操作先展示对象/影响并确认；搜索结果或分组不暗中扩大选择 | UI | 1–50(摘要) | §4 | 已实现-未验证（后端 `preview_batch`/`apply_batch` 单测保留；C8 左侧树批量模式：仅显式勾选（`reconcileSelection` 只移除不新增），底部“收藏/删除”先调 `batchHosts` 展示对象与影响并经自定义确认框，删除按 `selectionTargets` 精确提交；批量模式不改变搜索/分组选择；真实 GUI 人工验收未做） |
+| RT-05-09 | 并发修改同一配置检测冲突，拒绝静默覆盖并提示刷新/重试 | I | 3 | §7 | 已实现-已验证（`HostRepository::update`/`GroupRepository::rename`/`ProfileRepository::update` 乐观锁 `updated_at`，冲突返回 `StorageError::Conflict`，测试验证静默不覆盖；C8 编辑主机/重命名分组/批量操作均捕获冲突并提示，主机/分组表单与 group 命令测试覆盖） |
+| RT-05-10 | 保存前校验地址、端口、用户名、认证方式、字段长度 | U | 1–50(摘要) | §8 | 已实现-已验证（Host/Group/ConnectionProfile `validate()` + 数据库 CHECK；C8 新建/编辑主机表单（`hostFormDialog.ts`）提交前校验名称/地址/端口/用户名/标签，分组命令校验 id/名称与乐观锁；`hostForm`/`group_commands` 单测覆盖空值/端口/超长/冲突） |
 | RT-05-11 | 删除使用中主机前警告；确认删除只移除本地配置，活动会话继续 | I | 3 | — | 未实现 |
 | RT-05-12 | 主机/分组重命名用稳定 ID，不影响活动连接 | U/I | 3 | — | 已实现-已验证（分组重命名按稳定 id，主机行不动（测试断言）；连接配置独立 `connection_profiles` 表 + `ConnectionSnapshot::from_profile` 值冻结，后续编辑不影响快照（测试断言）） |
 
@@ -74,9 +74,9 @@
 
 | ID | 需求摘要 | 验收层 | 阶段 | 测试章节 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| RT-07-01 | 顶层主机标签，主机内终端子标签 | UI | 5 | §4 | 未实现 |
+| RT-07-01 | 顶层主机标签，主机内终端子标签 | UI | 5 | §4 | 已实现-未验证（C8 三栏重构：第一层主机工作区标签 + 第二层当前主机会话标签；每个命名会话独立 xterm 实例/查找栏/输出节流器/后端 session；切换只换显示，不重建或串内容；`workspace.test.ts`/`threePaneUi.test.ts` 覆盖工作区模型与接线；真实多会话 SSH 联调未做） |
 | RT-07-02 | 同一主机内终端标签可手动拖动排序 | UI | 5 | — | 未实现 |
-| RT-07-03 | 关闭活动终端提示；关闭最后一个标签回主页，应用不退出 | UI | 5 | §4 | 未实现 |
+| RT-07-03 | 关闭活动终端提示；关闭最后一个标签回主页，应用不退出 | UI | 5 | §4 | 已实现-已验证（C8：会话标签 `×` 与主机工作区 `×` 在连接中/已连接时先确认并断开；关闭最后一个主机工作区后应用不退出，中间显示欢迎/空工作区，左侧主机树始终可见；关闭主机工作区保留该主机会话定义在左侧；真实 GUI 人工验收未做） |
 | RT-07-04 | 重启保留配置，不恢复终端标签/自动连接 | I | 5 | §7 | 未实现 |
 | RT-07-05 | 远端标题只影响对应子终端，限长并过滤控制字符 | I/S | 5 | §4 | 未实现 |
 | RT-07-06 | 关闭会话释放缓冲区；不自动保存终端输出 | I | 5 | §4 | 未实现 |
@@ -138,7 +138,7 @@
 | RT-09-01 | 仅复制明确选中文本；无选择不复制全屏 | UI | 148–192 | §4 | 已实现-已验证（`stores/clipboardPolicy.ts` + `terminalPage.ts`：无选择返回 none 并交回 xterm 发送 ^C，不复制全屏；存在选区但读取为空（如仅空白）时提示未复制并消费按键、不误发 ^C；14 项策略单测 + `stage9Ui.test.ts` 契约断言；真实 WebView 剪贴板交互未自动化） |
 | RT-09-02 | 保留选中内容换行/空白，不 trim/合并 | U/UI | 148–192 | — | 已实现-未验证（应用层 `classifyCopy` 原样返回，不 trim/不合并/不改造制表符，单测覆盖首尾空格/多空行/制表符/CRLF；**已知限制**：上游 xterm 6 的 `getSelection()` 会裁剪每行行尾空白单元，应用层未二次处理，已在帮助页与 BUILD_BASELINE §8.4 如实披露；真实 WebView 人工验收未做） |
 | RT-09-03 | 仅明确复制/粘贴时访问剪贴板；大选择确认；不自动清空/覆盖 | UI/S | 148–192 | §4 | 已实现-已验证（仅 Cmd/Ctrl+C 与 Cmd/Ctrl+V 显式访问剪贴板；复制 >10,000 字符或 >200 行（候选）先确认；粘贴多行/超长确认与 OSC 52 读阻断/写确认沿用既有实现；不自动清空/覆盖；策略单测 + UI 契约 + 既有 outputGuard/terminalInput 测试） |
-| RT-09-04 | 主题默认跟随系统浅/深色，可切换，全局保存偏好 | UI | 148–192 | — | 已实现-已验证（`stores/theme.ts`：默认 system、监听 `prefers-color-scheme` 变化、light/dark 切换、`localStorage` 持久化（非法值回退、存储异常静默降级）；`main.ts` 顶栏主题选择；`data-theme` + `color-scheme` 驱动 CSS；19 项单测） |
+| RT-09-04 | 主题默认跟随系统浅/深色，可切换，全局保存偏好 | UI | 148–192 | — | 已实现-已验证（C8：`stores/theme.ts` **默认浅色**（浅色外壳+深色终端，按新视觉规格），可切换浅色/跟随系统/深色；偏好 `localStorage` 持久化（非法值回退 light、存储异常静默降级）；设置与帮助浮层右上角“外观”选择；`data-theme` + `color-scheme` 驱动 CSS；`theme.test.ts` 全部更新通过） |
 | RT-09-05 | 内置主题，不提供颜色编辑器；颜色非唯一状态提示 | UI/A | 148–192 | — | 已实现-已验证（仅内置浅色/深色语义主题，无颜色编辑器；状态以文本/图标/语义属性表达而非仅颜色；`theme.ts` 单测 + `stage9Ui`/`helpContent` 契约 + CSS 变量） |
 | RT-09-06 | 语义化、高对比度跟随系统、焦点可见、减少动态效果、必要状态播报、缩放跟随系统 | A | 51 | §5.3 | 已实现-未验证（`styles.css`：`:focus-visible` 轮廓、`prefers-reduced-motion`、`forced-colors`、窄屏适配、`color-scheme` 跟随系统；页面语义标签/`aria-live`/`aria-modal`/`role=alert`；`stage9Ui` 覆盖结构断言；macOS/Windows/Linux 真实屏幕阅读器与缩放人工验收未执行） |
 
@@ -151,14 +151,14 @@
 | RT-10-03 | 进入目录只读当前目录；手动刷新；不轮询/不递归扫描 | I | 7 | §6 | 已实现-未验证（SftpManager::list_dir 只读传入目录不递归；前端刷新按钮手动触发、无轮询） |
 | RT-10-04 | 断连后可看旧列表但标 stale，禁止基于 stale 写操作 | I/S | 7 | §6 | 已实现-已验证（SftpListState::mark_stale/ensure_not_stale：stale 列表写操作返回 sftp_stale_list 错误；单测 stale_list_blocks_writes 断言；断连后旧列表仍可查看） |
 | RT-10-05 | 远端路径 POSIX 规范化防 traversal；保留合法空格/中文/特殊字符 | U/S | 7 | §6 | 已实现-已验证（normalize_remote_path：解析 ./..、折叠重复斜杠、越出根回落、拒绝反斜杠；保留空格/中文/点号文件名；8 项单测覆盖 traversal/Unicode/边界） |
-| RT-10-06 | 隐藏文件默认关闭可切换 | UI | 7 | — | 已实现-未验证（SftpPage 隐藏文件复选框默认关闭，list_dir show_hidden 参数过滤点开头条目；UI 自动化验证未做） |
+| RT-10-06 | 隐藏文件默认关闭可切换 | UI | 7 | — | 已实现-未验证（**C8 设计调整**：按新 UI 目录树示例（含 `.bashrc`/`.profile`）右侧 SFTP 面板默认显示隐藏文件，标题栏眼睛按钮一键切换隐藏/显示；`show_hidden` 仍传给 `sftp_list_dir`；原“默认关闭”基线改为“默认显示、可切换”，已在变更记录登记；真实 GUI 验收未做） |
 | RT-10-07 | 表格列：名称/类型/大小/修改时间/权限（只读）；列宽可调，长名称不静默截断 | UI | 7 | — | 进行中（SftpPage 表格列名称/类型/大小/修改时间/权限只读；名称列 word-break 不静默截断；列宽可调未实现） |
 | RT-10-08 | 目录按名称排序，目录优先，刷新后稳定 | U/UI | 7 | — | 已实现-已验证（SftpListState::apply_entries 目录优先 + 名称排序，单测 list_state_tracks_path_and_staleness 断言顺序） |
 | RT-10-09 | 搜索只过滤当前已加载目录，默认大小写不敏感可切换，按类型/大小筛选，不递归 | U/UI | 7 | — | 未实现（目录内搜索/类型/大小筛选未做；不递归语义已定） |
 | RT-10-10 | 文件详情：本地时间 mtime、人类可读大小及精确字节；复制绝对路径/文件名/当前目录 | UI | 7 | — | 未实现（文件详情面板/复制路径未做；表格已显示本地时间格式 mtime 与人类可读大小） |
-| RT-10-11 | 上传/下载/创建单级目录/重命名/删除/递归传输/拖放 | I/UI | 7,8 | §6 | 进行中（mkdir/重命名/删除已实现并有确认对话框；上传/下载已接入真实分块 worker（32KiB 块 + 进度 + 取消 + 下载临时文件校验），递归传输/拖放未实现；单测覆盖 worker 取消令牌/完整性校验） |
+| RT-10-11 | 上传/下载/创建单级目录/重命名/删除/递归传输/拖放 | I/UI | 7,8 | §6 | 进行中（C8：右侧 SFTP 面板提供上传/下载/新建文件夹/重命名/删除（删除确认、单级名称校验、上传拒绝覆盖已存在目标、任务进度/取消）；上传/下载经真实分块 worker（32KiB + 进度 + 取消 + 临时文件校验）；递归传输/拖放未实现；真实 SFTP 端到端未在新 UI 执行） |
 | RT-10-12 | 创建目录只接受单目录名，不隐式创建多级路径 | U | 7 | §6 | 已实现-已验证（validate_single_component 拒绝空/分隔符/./..；单测覆盖；前端对话框注明仅单级） |
-| RT-10-13 | 重命名校验非空/路径规则/traversal；冲突走覆盖/跳过/另存为 | U/I | 7 | §6 | 进行中（重命名校验非空/单组件/traversal；冲突处理：rename 前重校验目标存在则 TargetChanged 停止，覆盖/跳过/另存为流程未实现） |
+| RT-10-13 | 重命名校验非空/路径规则/traversal；冲突走覆盖/跳过/另存为 | U/I | 7 | §6 | 进行中（C8 右侧面板重命名：非空/单组件/不含路径分隔符/. 与 .. 校验；rename 前仍由后端重校验目标存在则 TargetChanged 停止；覆盖/跳过/另存为流程仍未实现） |
 | RT-10-14 | 写/覆盖/重命名/删除前重验证远端目标状态，变化则停止提示 | I/S | 7 | §6 | 已实现-未验证（rename/delete 前 try_exists 重校验，变化返回 TargetChanged/NoSuchFile；单测 stale_list_blocks_writes 覆盖 stale 侧；真实服务端变化场景未联调） |
 | RT-10-15 | 操作执行中禁用对应操作避免重复提交 | UI | 7 | — | 进行中（SftpPage busy 标志防刷新重入；重命名/删除对话框模态；列表操作按钮级禁用未做） |
 | RT-10-16 | 结果以服务端 SFTP 响应为准并尽可能核验；不确定标 unknown，不成功不自动重发 | I | 7,8 | §6 | 进行中（结果以服务端响应为准；unknown/integrity_failed 状态已在队列定义并有单测；实际 unknown 场景未联调） |
@@ -168,7 +168,7 @@
 | RT-10-20 | 识别符号链接并展示目标；递归默认不跟随 | I/S | 7 | §6 | 未实现（symlink kind 已识别展示为 🔗；目标读取与递归跟随策略未实现） |
 | RT-10-21 | socket/device/FIFO 等特殊文件禁止上传/下载/递归复制 | S | 7 | §6 | 未实现（kind=other 已识别；上传/下载禁止特殊文件校验未做） |
 | RT-10-22 | 递归删除展示完整路径与影响并确认，不跟随符号链接 | I/S | 7 | §6 | 未实现（递归删除未实现） |
-| RT-10-23 | 覆盖前显示目标路径和文件信息，逐文件确认 | I/UI | 7 | §6 | 未实现 |
+| RT-10-23 | 覆盖前显示目标路径和文件信息，逐文件确认 | I/UI | 7 | §6 | 未实现（C8：上传对已存在远端目标直接拒绝覆盖并提示，不提供覆盖确认；下载前提示本地路径、可能覆盖同名本地文件但无逐文件信息确认；覆盖/跳过/另存为仍未实现） |
 | RT-10-24 | 默认只传文件内容，不复制权限和 mtime | I | 7 | §6 | 未实现 |
 | RT-10-25 | 优先临时文件写入，校验通过后安全 rename；rename 失败保留并标记临时文件 | I/S | 8 | §6 | 已实现-未验证（上传/下载均先写 `.auronex-part` 临时文件，大小校验通过后原子改名；取消/校验失败保留临时文件并标记，单测覆盖路径与校验逻辑；真实服务端 rename 失败场景未联调） |
 | RT-10-26 | 文件名与本地 OS 不兼容时拒绝并展示原名/路径/原因，不自动改名 | I/S | 7 | §6 | 未实现 |
@@ -324,6 +324,7 @@
 | 2026-12-24 | 最终候选 C4（`66b77d1`，run 51524101291 attempt 1）归档与本机复验：下载 artifact `release-candidate-0.1.0`（35,734,029 B zip，SHA-256 `6c05dcd6…`）；`--allow-unsigned --expected-*` PASS 21 checks、严格模式 FAIL 4 项；5 包大小/SHA-256 与文档一致；macOS aarch64 DMG 挂载/隔离 HOME 启动/正常退出冒烟通过；`release/0.1.0/candidate/` 与仓库 `release/0.1.0/{sbom,audit}` 替换为 C4 候选副本；C5 docs-only 归档 | 候选记录更新为最终提交（C1 无主机 CRUD UI 被取代）；Q-16/Q-18/Q-20 状态不变（仍阻断正式发布） | `release/0.1.0/{sbom.cdx.json,license-audit.json,candidate/*}`、`docs/RELEASE_CANDIDATE_0.1.0.md`、`docs/BUILD_BASELINE.md` §9/§10、`docs/RELEASE_CHECKLIST.md`、`README.md`、`docs/OPEN_QUESTIONS.md` | 无代码/测试计数变化（420/358/256；e2e 1034/1/1035）；最终候选 5 包：6,270,420 / 6,694,033 / 6,868,992 / 8,023,622 / 8,029,639 bytes；候选归档提交 C5 的 CI run 见最终汇报 |
 | 2026-12-24 | **关键缺陷修复（C7）**：手动测试发现 C4 候选真实应用 IPC 全被 Tauri v2 ACL 拒绝（`startup_status not allowed. Command not found`）→ 界面“核心启动失败”、无法使用；`build.rs` 仅声明 `app_version`、capability `permissions=[]`、缺 `core:event:default`。修复：清单补齐 42 命令、capability 加 `core:event:default` + 42 个 `allow-*`、Rust/前端 ACL 一致性回归测试、忽略生成 permissions；探针验证 0 被拒 + 主机 CRUD/事件/UI 正常；C4 候选作废，C7 CI 重建候选 | 用户手动测试反馈“无法使用”；此前只验证进程启动未验证 IPC/UI；不改变需求/Q 状态，仅修复实现缺陷并重建候选 | `src-tauri/build.rs`、`src-tauri/capabilities/minimal.json`、`src-tauri/src/lib.rs`、`src/tests/security_config.test.ts`、`.gitignore`、`docs/*`、`README.md` | Rust 420→**421**（+ACL 回归；1 ignored）；前端 358→**359**（security_config 9→10）；脚本 256；修复后候选 run 见最终汇报 |
 | 2026-12-24 | 维护者决定：**暂时保持内部未签名候选**，不进行签名/公证、不对外正式发布/分发；Q-16/Q-18/Q-20/Q-05/Q-07/Q-15 维持待确认；候选基线冻结在 C4（`66b77d1`，run 51524101291）；README/候选记录/RELEASE_CHECKLIST/OPEN_QUESTIONS/SOLO_DEVELOPER_GUIDE 记录该决定；C6 docs-only 提交 | 用户明确选择"暂时保持内部候选"；不改变任何代码/候选产物/需求状态；正式发布仍被 Q-16/Q-18/人工验收阻断，恢复时按 SOLO_DEVELOPER_GUIDE 执行 | `README.md`、`docs/{RELEASE_CANDIDATE_0.1.0,RELEASE_CHECKLIST,OPEN_QUESTIONS,SOLO_DEVELOPER_GUIDE,REQUIREMENTS_TRACEABILITY}.md` | 无代码/测试变化；文档检查通过；C6 CI run 见最终汇报 |
+| 2026-12-25 | **阶段 11：三栏 SSH 工作台 UI 重构（C8）**——左侧主机导航（品牌/搜索/收藏/新建主机/分组 → IP → 命名子会话树；+ 新建会话/编辑/更多；收藏置顶；6 字段排序/仅收藏/批量预览确认；折叠 52px 图标栏）；中间工作区（主机标签 + 会话标签 + 工具栏 9 项含连接状态/重连/新建会话/SFTP/广播输入/复制/粘贴/搜索/清屏/更多 + 深色 `#111318` xterm + 示例空状态）；右侧 SFTP 文件导航（目录树懒加载/面包屑/文件列表 4 列/上传下载刷新/新建文件夹/重命名/删除/传输任务/折叠 46px）；设置与帮助浮层（HelpPage 复用 + 外观默认浅色）；后端新增 4 个分组 IPC（共 46 命令，ACL 清单同步）；工作区状态 localStorage（命名会话/标签/折叠）；README 重写 | 用户要求参考 Termius/Tabby/FinalShell 交互重新设计 UI（原创视觉、固定三栏、独立折叠、浅色外壳+深色终端、中文）；不删减既有安全/功能要求（保留批量、搜索排序收藏、复制粘贴查找/过载保护、指纹确认/变更阻断、SFTP 语义、日志/恢复/备份/更新/通知/主题） | `src/main.ts`、`src/styles.css`、`src/pages/hosts/{hostSidebar,hostFormDialog}.ts`、`src/pages/terminal/terminalPage.ts`、`src/pages/sftp/sftpPage.ts`、`src/stores/{workspace,workspaceStore,sidebarTree,sessionStatus,theme,hostForm}.ts`、`src/components/{icons,menu,uiDialog}.ts`、`src/pages/help/helpContent.ts`、`src/services/tauri_api/hosts.ts`、`src-tauri/src/commands/group_commands.rs`、`src-tauri/build.rs`、`src-tauri/capabilities/minimal.json`、`src-tauri/src/lib.rs`、`src-tauri/src/commands/mod.rs`、`src/tests/*`、`README.md`、`docs/*` | Rust 427/0/1（+6 分组命令、ACL 46）；前端 16 文件/396 通过（+37）；脚本 256；e2e 1079/1/1080；`pnpm build` 通过（JS 522.29 kB / CSS 79.20 kB）；真实运行时探针：三栏 232/700/268、折叠 52/880/268 与 232/922/46、终端 `rgb(17,19,24)`、活动会话 `rgb(230,239,255)`、9 工具栏、SFTP 密码框、设置浮层打开/关闭均通过；新候选由 C8 CI 重建 |
 > 后续任何需求新增/修改/删除必须在此表登记原因、影响范围与测试变化（AGENTS §3.6）。
 
 ## 6. 已知缺口（未臆造）

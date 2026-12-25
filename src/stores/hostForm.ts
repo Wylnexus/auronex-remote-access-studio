@@ -20,6 +20,8 @@ export interface HostFormValues {
   address: string;
   port: string;
   username: string;
+  /** 所属分组 id；null 表示未分组。 */
+  groupId: string | null;
   /** 逗号分隔的标签文本（可中英文逗号）。 */
   tags: string;
   favorite: boolean;
@@ -83,13 +85,22 @@ export function formatTagsForInput(tagsJson: string): string {
 /** 由主机视图生成表单初始值；新建时给出默认端口 22。 */
 export function valuesFromHost(host: HostView | null): HostFormValues {
   if (!host) {
-    return { name: "", address: "", port: "22", username: "", tags: "", favorite: false };
+    return {
+      name: "",
+      address: "",
+      port: "22",
+      username: "",
+      groupId: null,
+      tags: "",
+      favorite: false,
+    };
   }
   return {
     name: host.name,
     address: host.address,
     port: String(host.port),
     username: host.username,
+    groupId: host.groupId,
     tags: formatTagsForInput(host.tagsJson),
     favorite: host.favorite,
   };
@@ -161,7 +172,7 @@ export function buildHostInput(
     input: {
       id: existing ? existing.id : idFactory(),
       name,
-      groupId: existing ? existing.groupId : null,
+      groupId: values.groupId,
       address,
       port,
       username,

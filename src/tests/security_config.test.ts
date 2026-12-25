@@ -177,7 +177,7 @@ describe("Tauri 能力与 IPC 最小化（RT-12-08/09，阶段 1 基线保持）
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
-    expect(commands).toHaveLength(42);
+    expect(commands).toHaveLength(46);
 
     const manifestMarker = "commands(&[";
     const manifestStart = buildSource.indexOf(manifestMarker) + manifestMarker.length;

@@ -1,14 +1,13 @@
-//! SFTP 页面（阶段 7-8 UI）：目录列表/路径栏/导航/操作/隐藏文件切换。
+//! 右侧 SFTP 文件导航栏（三栏布局 · 右栏）：
+//! 顶部标题/当前主机/折叠 + 上传/下载/刷新；远程路径面包屑；目录树；
+//! 当前目录文件列表（名称/类型/大小/修改时间）；新建文件夹/重命名/删除；
+//! 传输任务列表与取消；可独立折叠为窄边缘按钮。
 //!
-//! - 只读当前目录，手动刷新，不轮询不递归（RT-10-01）；
-//! - stale 列表禁写：列表 stale 时只允许刷新（RT-10-04）；
-//! - 删除/重命名/创建目录操作前明确确认；
-//! - 名称列优先；长名称不静默截断（CSS 处理，RT-10-10）。
-//! - 错误状态提供“查看本地错误日志”入口（仅错误时显示，RT-11-20）；
-//!   正常状态不显示，不提供通用日志面板。
+//! 每个主机的 SFTP 会话独立保存（sessionId/路径/树缓存/选择/任务）；
+//! 密码仅用于 sftp_connect 调用，不保存、不写日志。所有 IPC 经 services/tauri_api/sftp.ts。
 
-import type { HostView } from "../../services/tauri_api/hosts";
-import { openLogViewer } from "../recovery/logViewer";
+import { icon } from "../../components/icons";
+import { confirmAction, promptText } from "../../components/uiDialog";
 import {
   listenSftpEvents,
   sftpCancelTask,
@@ -25,375 +24,1014 @@ import {
   type SftpProgressEvent,
   type SftpTask,
 } from "../../services/tauri_api/sftp";
+import type { HostView } from "../../services/tauri_api/hosts";
+import { displayHostAddress } from "../../stores/sidebarTree";
+import { openLogViewer } from "../recovery/logViewer";
+import type { WorkspaceStore } from "../../stores/workspaceStore";
 
-export class SftpPage {
-  private sessionId: string | null = null;
-  private currentPath = "";
-  private entries: SftpEntry[] = [];
-  private showHidden = false;
-  private stale = false;
-  private busy = false;
-  private unlisten: (() => void) | null = null;
-  private tasks: SftpTask[] = [];
+export interface SftpSidebarCallbacks {
+  onOpenLogs?: () => void;
+}
+
+interface HostSftpState {
+  sessionId: string | null;
+  currentPath: string;
+  entries: SftpEntry[];
+  /** 目录树缓存：绝对路径 → 该目录子项。 */
+  children: Map<string, SftpEntry[]>;
+  expanded: Set<string>;
+  selectedName: string | null;
+  tasks: SftpTask[];
+  loading: boolean;
+  stale: boolean;
+  connecting: boolean;
+  showHidden: boolean;
+  statusText: string;
+  statusKind: "info" | "error";
+}
+
+function newHostState(): HostSftpState {
+  return {
+    sessionId: null,
+    currentPath: "/",
+    entries: [],
+    children: new Map(),
+    expanded: new Set(["/"]),
+    selectedName: null,
+    tasks: [],
+    loading: false,
+    stale: false,
+    connecting: false,
+    showHidden: true,
+    statusText: "",
+    statusKind: "info",
+  };
+}
+
+const TASK_STATUS_LABEL: Record<string, string> = {
+  queued: "排队中",
+  running: "传输中",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已取消",
+  interrupted: "已中断",
+  unknown: "结果未知",
+  integrity_failed: "校验失败",
+};
+
+export class SftpSidebar {
   private readonly root: HTMLElement;
-  private readonly host: HostView;
-  private readonly onExit: () => void;
+  private readonly store: WorkspaceStore;
+  private readonly getHosts: () => HostView[];
+  private readonly callbacks: SftpSidebarCallbacks;
+  private readonly states = new Map<string, HostSftpState>();
+  private unlisten: (() => void) | null = null;
+  private unsubscribe: (() => void) | null = null;
+  private disposed = false;
+  private lastCollapsed: boolean | null = null;
+  private lastActiveHost: string | null | undefined = undefined;
 
-  constructor(root: HTMLElement, host: HostView, onExit: () => void) {
+  constructor(
+    root: HTMLElement,
+    store: WorkspaceStore,
+    getHosts: () => HostView[],
+    callbacks: SftpSidebarCallbacks = {},
+  ) {
     this.root = root;
-    this.host = host;
-    this.onExit = onExit;
+    this.store = store;
+    this.getHosts = getHosts;
+    this.callbacks = callbacks;
+    this.bindEvents();
+    this.unsubscribe = store.subscribe(() => this.handleStoreChange());
   }
 
-  async init(password: string): Promise<void> {
-    this.renderShell();
-    this.unlisten = await listenSftpEvents((event) => this.handleTransferEvent(event));
-    try {
-      this.sessionId = await sftpConnect(this.host.id, password);
-      await this.refresh();
-      await this.loadTasks();
-    } catch (value) {
-      const error = value as { code: string; message: string };
-      this.reportError(`SFTP 连接失败（${error.code}）：${error.message}`);
-    }
+  async init(): Promise<void> {
+    this.unlisten = await listenSftpEvents((event) => this.handleSftpEvent(event));
+    this.render();
+    void this.loadTasks();
   }
 
-  private renderShell(): void {
-    this.root.innerHTML = `
-      <section class="sftp-page" aria-label="SFTP 文件管理 - ${escapeAttr(this.host.name)}">
-        <div class="sftp-toolbar" role="toolbar" aria-label="SFTP 工具">
-          <button id="sftp-back" type="button" aria-label="返回主机列表">← 返回</button>
-          <span class="sftp-path" aria-label="当前路径">…</span>
-          <button id="sftp-refresh" type="button" aria-label="刷新目录">刷新</button>
-          <button id="sftp-up" type="button" aria-label="上级目录">↑ 上级</button>
-          <label><input id="sftp-hidden" type="checkbox" aria-label="显示隐藏文件" /> 隐藏文件</label>
-          <button id="sftp-mkdir" type="button" aria-label="创建目录">+ 目录</button>
-          <button id="sftp-upload" type="button" aria-label="上传文件">↑ 上传</button>
-          <button id="sftp-download" type="button" aria-label="下载文件">↓ 下载</button>
-        </div>
-        <div class="sftp-tasks" aria-label="传输任务">
-          <div id="sftp-task-list" role="list"></div>
-        </div>
-        <table class="sftp-table">
-          <thead><tr>
-            <th scope="col">名称</th><th scope="col">类型</th><th scope="col">大小</th>
-            <th scope="col">修改时间</th><th scope="col">权限（只读）</th><th scope="col">操作</th>
-          </tr></thead>
-          <tbody id="sftp-rows"></tbody>
-        </table>
-        <div id="sftp-status" class="terminal-status" role="status" aria-live="polite"></div>
-        <dialog id="sftp-dialog" class="terminal-dialog"></dialog>
-      </section>`;
-    this.root.querySelector("#sftp-back")!.addEventListener("click", () => {
-      this.onExit();
-    });
-    this.root.querySelector("#sftp-refresh")!.addEventListener("click", () => {
-      void this.refresh();
-    });
-    this.root.querySelector("#sftp-up")!.addEventListener("click", () => {
-      void this.enter("..");
-    });
-    this.root.querySelector("#sftp-hidden")!.addEventListener("change", (event) => {
-      this.showHidden = (event.target as HTMLInputElement).checked;
-      void this.refresh();
-    });
-    this.root.querySelector("#sftp-mkdir")!.addEventListener("click", () => {
-      this.showMkdirDialog();
-    });
-    this.root.querySelector("#sftp-upload")!.addEventListener("click", () => {
-      this.requestUpload();
-    });
-    this.root.querySelector("#sftp-download")!.addEventListener("click", () => {
-      this.requestDownload();
-    });
+  dispose(): void {
+    this.disposed = true;
+    this.unlisten?.();
+    this.unlisten = null;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.root.innerHTML = "";
   }
 
-  private async refresh(): Promise<void> {
-    if (!this.sessionId || this.busy) return;
-    this.busy = true;
-    try {
-      const listing = await sftpListDir(this.sessionId, ".", this.showHidden);
-      this.currentPath = listing.currentPath;
-      this.entries = listing.entries;
-      this.stale = listing.stale;
-      this.renderList();
-      this.renderPath();
-    } catch (value) {
-      this.reportError(describe(value));
-    } finally {
-      this.busy = false;
-    }
+  setHosts(hosts: HostView[]): void {
+    this.applyHosts(hosts);
+    this.render();
   }
 
-  private async enter(name: string): Promise<void> {
-    if (!this.sessionId || this.busy) return;
-    this.busy = true;
-    try {
-      const listing = await sftpListDir(this.sessionId, name, this.showHidden);
-      this.currentPath = listing.currentPath;
-      this.entries = listing.entries;
-      this.stale = listing.stale;
-      this.renderList();
-      this.renderPath();
-    } catch (value) {
-      this.reportError(describe(value));
-    } finally {
-      this.busy = false;
-    }
+  private hostsCache: HostView[] = [];
+
+  private applyHosts(hosts: HostView[]): void {
+    this.hostsCache = hosts;
   }
 
-  private renderPath(): void {
-    this.root.querySelector<HTMLElement>(".sftp-path")!.textContent = this.currentPath;
-    if (this.stale) {
-      this.reportError("列表已过期（stale）：请刷新后再执行写操作");
-    }
-  }
-
-  private renderList(): void {
-    const tbody = this.root.querySelector<HTMLElement>("#sftp-rows");
-    if (!tbody) return;
-    tbody.innerHTML = this.entries
-      .map(
-        (entry) => `
-        <tr data-name="${escapeAttr(entry.name)}" data-kind="${entry.kind}">
-          <td class="sftp-name">${entry.kind === "dir" ? "📁 " : entry.kind === "symlink" ? "🔗 " : ""}${escapeHtml(entry.name)}</td>
-          <td>${entry.kind}</td>
-          <td>${entry.size === null ? "—" : formatSize(entry.size)}</td>
-          <td>${entry.modifiedAt === null ? "—" : new Date(entry.modifiedAt * 1000).toLocaleString()}</td>
-          <td><code>${escapeHtml(entry.permissions)}</code></td>
-          <td>
-            ${entry.kind === "dir" ? `<button type="button" class="sftp-enter" aria-label="进入 ${escapeAttr(entry.name)}">进入</button>` : ""}
-            <button type="button" class="sftp-rename" aria-label="重命名 ${escapeAttr(entry.name)}">改名</button>
-            <button type="button" class="sftp-delete" aria-label="删除 ${escapeAttr(entry.name)}">删除</button>
-          </td>
-        </tr>`,
-      )
-      .join("");
-    tbody.querySelectorAll<HTMLButtonElement>(".sftp-enter").forEach((button) => {
-      button.addEventListener("click", () => {
-        const name = button.closest("tr")?.dataset.name;
-        if (name) void this.enter(name);
-      });
-    });
-    tbody.querySelectorAll<HTMLButtonElement>(".sftp-rename").forEach((button) => {
-      button.addEventListener("click", () => {
-        const name = button.closest("tr")?.dataset.name;
-        if (name) this.showRenameDialog(name);
-      });
-    });
-    tbody.querySelectorAll<HTMLButtonElement>(".sftp-delete").forEach((button) => {
-      button.addEventListener("click", () => {
-        const row = button.closest("tr");
-        const name = row?.dataset.name;
-        const kind = row?.dataset.kind;
-        if (name) this.requestDelete(name, kind === "dir");
-      });
-    });
-  }
-
-  private dialog(): HTMLDialogElement {
-    return this.root.querySelector<HTMLDialogElement>("#sftp-dialog")!;
-  }
-
-  private showMkdirDialog(): void {
-    if (this.stale) {
-      this.reportError("列表已过期：请先刷新");
-      return;
-    }
-    const dialog = this.dialog();
-    dialog.innerHTML = `
-      <form method="dialog" class="sftp-form">
-        <h3>创建目录（单级）</h3>
-        <label>目录名 <input id="sftp-mkdir-name" type="text" autocomplete="off" /></label>
-        <p class="sftp-hint">仅接受单个目录名；不支持多级路径。</p>
-        <menu>
-          <button type="button" id="sftp-cancel">取消</button>
-          <button type="submit" id="sftp-ok">创建</button>
-        </menu>
-      </form>`;
-    dialog.querySelector("#sftp-cancel")!.addEventListener("click", () => dialog.close());
-    dialog
-      .querySelector("#sftp-ok")!
-      .addEventListener("click", (event) => {
-        event.preventDefault();
-        const name = dialog.querySelector<HTMLInputElement>("#sftp-mkdir-name")!.value.trim();
-        if (!name || !this.sessionId) return;
-        void sftpMkdir(this.sessionId, name)
-          .then(() => {
-            dialog.close();
-            return this.refresh();
-          })
-          .catch((value) => this.reportError(describe(value)));
-      });
-    dialog.showModal();
-  }
-
-  private showRenameDialog(oldName: string): void {
-    if (this.stale) {
-      this.reportError("列表已过期：请先刷新");
-      return;
-    }
-    const dialog = this.dialog();
-    dialog.innerHTML = `
-      <form method="dialog" class="sftp-form">
-        <h3>重命名</h3>
-        <p>将 <code>${escapeHtml(oldName)}</code> 重命名为：</p>
-        <label>新名称 <input id="sftp-rename-name" type="text" autocomplete="off" value="${escapeAttr(oldName)}" /></label>
-        <menu>
-          <button type="button" id="sftp-cancel">取消</button>
-          <button type="submit" id="sftp-ok">重命名</button>
-        </menu>
-      </form>`;
-    dialog.querySelector("#sftp-cancel")!.addEventListener("click", () => dialog.close());
-    dialog
-      .querySelector("#sftp-ok")!
-      .addEventListener("click", (event) => {
-        event.preventDefault();
-        const newName = dialog.querySelector<HTMLInputElement>("#sftp-rename-name")!.value.trim();
-        if (!newName || newName === oldName || !this.sessionId) return;
-        void sftpRename(this.sessionId, oldName, newName)
-          .then(() => {
-            dialog.close();
-            return this.refresh();
-          })
-          .catch((value) => this.reportError(describe(value)));
-      });
-    dialog.showModal();
-  }
-
-  private requestDelete(name: string, isDir: boolean): void {
-    if (this.stale) {
-      this.reportError("列表已过期：请先刷新");
-      return;
-    }
-    const confirmed = window.confirm(
-      isDir ? `删除空目录 "${name}"？` : `删除文件 "${name}"？此操作不可撤销。`,
+  private host(hostId: string): HostView | undefined {
+    return (this.hostsCache.length > 0 ? this.hostsCache : this.getHosts()).find(
+      (entry) => entry.id === hostId,
     );
-    if (!confirmed || !this.sessionId) return;
-    void sftpDelete(this.sessionId, name, isDir)
-      .then(() => this.refresh())
-      .catch((value) => this.reportError(describe(value)));
   }
 
-  /** WebView 无文件选择器（capabilities 为空）：用 prompt 输入本地路径。 */
-  private requestUpload(): void {
-    if (!this.sessionId || this.stale) {
-      this.reportError("列表已过期或未连接：请先刷新");
+  /** 选中主机切换/右侧折叠变化时刷新（保留各主机 SFTP 会话缓存）。 */
+  private handleStoreChange(): void {
+    if (this.disposed) return;
+    const ws = this.store.get();
+    const collapsed = ws.rightCollapsed;
+    const activeHost = ws.activeHostId;
+    if (collapsed !== this.lastCollapsed || activeHost !== this.lastActiveHost) {
+      this.lastCollapsed = collapsed;
+      this.lastActiveHost = activeHost;
+      this.render();
+    }
+  }
+
+  /** 主机被删除：清理该主机的 SFTP 状态缓存。 */
+  removeHost(hostId: string): void {
+    this.states.delete(hostId);
+    if (this.store.get().activeHostId === hostId) this.render();
+  }
+
+  private activeHostId(): string | null {
+    return this.store.get().activeHostId;
+  }
+
+  private stateFor(hostId: string): HostSftpState {
+    let state = this.states.get(hostId);
+    if (!state) {
+      state = newHostState();
+      this.states.set(hostId, state);
+    }
+    return state;
+  }
+
+  /** 请求为指定主机连接 SFTP：展开右栏；已连接则刷新；否则弹出密码框。 */
+  async requestConnectForHost(hostId: string): Promise<void> {
+    this.store.setRightCollapsed(false);
+    const state = this.stateFor(hostId);
+    if (state.sessionId) {
+      await this.reloadDir(hostId, state.currentPath);
       return;
     }
-    const local = window.prompt("本地文件路径（上传）：");
-    if (!local) return;
-    const remoteName = window.prompt("远端文件名（留在当前目录）：", local.split("/").pop() ?? "file");
-    if (!remoteName) return;
-    const remotePath = joinRemote(this.currentPath, remoteName);
-    void sftpUpload(this.sessionId, this.host.id, remotePath, local)
-      .then(() => this.pump())
-      .catch((value) => this.reportError(describe(value)));
+    if (state.connecting) return;
+    const host = this.host(hostId);
+    if (!host) return;
+    const password = await promptText({
+      title: "连接 SFTP",
+      label: `主机密码（${host.username}@${displayHostAddress(host.address)}）`,
+      password: true,
+      placeholder: "输入主机密码",
+      confirmLabel: "连接 SFTP",
+      hint: "SFTP 当前仅支持主机密码认证；密码仅用于本次连接，不保存、不写日志。",
+      validate: (value) => (value.length === 0 ? "请输入主机密码" : null),
+    });
+    if (password === null) return;
+    state.connecting = true;
+    state.statusKind = "info";
+    state.statusText = "正在连接 SFTP…";
+    this.renderPanel();
+    try {
+      const sessionId = await sftpConnect(hostId, password);
+      state.sessionId = sessionId;
+      state.connecting = false;
+      state.statusText = "SFTP 已连接";
+      state.statusKind = "info";
+      await this.initialLoad(hostId, host);
+      void this.loadTasks();
+      void this.pumpTasks();
+    } catch (error) {
+      state.connecting = false;
+      state.statusKind = "error";
+      state.statusText = `SFTP 连接失败：${describeError(error)}`;
+      this.renderPanel();
+    }
   }
 
-  /** 下载：远端文件名 + 本地保存路径。 */
-  private requestDownload(): void {
-    if (!this.sessionId || this.stale) {
-      this.reportError("列表已过期或未连接：请先刷新");
+  private async initialLoad(hostId: string, host: HostView): Promise<void> {
+    const state = this.stateFor(hostId);
+    const path = await this.loadTreeDir(hostId, state, "/");
+    let current = path;
+    let expanded = new Set<string>(["/"]);
+    // 优先进入 /home/<username>（如存在）；失败则停留在根目录。
+    const username = host.username.trim();
+    if (username && username !== "/" && !username.includes("/")) {
+      try {
+        await this.loadTreeDir(hostId, state, "/home");
+        const homePath = `/home/${username}`;
+        const listing = await sftpListDir(state.sessionId!, homePath, state.showHidden);
+        const normalized = normalizeRemotePath(listing.currentPath || homePath);
+        state.children.set(normalized, listing.entries);
+        current = normalized;
+        expanded = new Set(["/", "/home", normalized]);
+      } catch {
+        // 无 /home/<username>（如 root 或自定义目录）：保留根目录。
+      }
+    }
+    const listing = await sftpListDir(state.sessionId!, current, state.showHidden);
+    state.currentPath = normalizeRemotePath(listing.currentPath || current);
+    state.entries = listing.entries;
+    state.children.set(state.currentPath, listing.entries);
+    state.stale = listing.stale;
+    state.expanded = expanded.has(state.currentPath)
+      ? expanded
+      : new Set([...expanded, state.currentPath]);
+    state.selectedName = null;
+    state.statusText = `已连接 · ${state.currentPath}/`;
+    state.statusKind = "info";
+    this.renderPanel();
+  }
+
+  /** 列目录并写入树缓存（不改变当前目录/文件列表）。 */
+  private async loadTreeDir(hostId: string, state: HostSftpState, path: string): Promise<string> {
+    void hostId;
+    const listing = await sftpListDir(state.sessionId!, path, state.showHidden);
+    const normalized = normalizeRemotePath(listing.currentPath || path);
+    state.children.set(normalized, listing.entries);
+    return normalized;
+  }
+
+  private async reloadDir(hostId: string, path: string, keepSelection = false): Promise<void> {
+    const state = this.stateFor(hostId);
+    if (!state.sessionId) return;
+    state.loading = true;
+    try {
+      const listing = await sftpListDir(state.sessionId, path, state.showHidden);
+      const normalized = normalizeRemotePath(listing.currentPath || path);
+      state.currentPath = normalized;
+      state.entries = listing.entries;
+      state.children.set(normalized, listing.entries);
+      state.stale = listing.stale;
+      for (const ancestor of ancestorsOf(normalized)) state.expanded.add(ancestor);
+      if (!keepSelection) state.selectedName = null;
+      else if (
+        state.selectedName &&
+        !listing.entries.some((entry) => entry.name === state.selectedName)
+      ) {
+        state.selectedName = null;
+      }
+      state.statusKind = "info";
+      state.statusText = state.stale ? "目录已过期，请刷新" : `当前目录：${normalized}/`;
+    } catch (error) {
+      state.statusKind = "error";
+      state.statusText = `读取目录失败：${describeError(error)}`;
+    } finally {
+      state.loading = false;
+      this.renderPanel();
+    }
+  }
+
+  private activeHostAndState(): { hostId: string | null; state: HostSftpState | null } {
+    const hostId = this.activeHostId();
+    if (!hostId) return { hostId: null, state: null };
+    return { hostId, state: this.stateFor(hostId) };
+  }
+
+  // ---------------------------------------------------------------- 渲染
+
+  private render(): void {
+    this.root.classList.toggle("collapsed", this.store.get().rightCollapsed);
+    if (this.store.get().rightCollapsed) {
+      this.renderRail();
+    } else {
+      this.renderPanel();
+    }
+  }
+
+  private renderRail(): void {
+    const { hostId, state } = this.activeHostAndState();
+    const connected = Boolean(state?.sessionId);
+    const host = hostId ? this.host(hostId) : undefined;
+    this.root.innerHTML = `
+      <div class="sftp-rail">
+        <button type="button" class="rail-btn" data-sftp-action="expand" title="展开 SFTP 文件栏" aria-label="展开 SFTP 文件栏">${icon("chevronsLeft", 16)}</button>
+        <button type="button" class="rail-btn ${connected ? "active" : ""}" data-sftp-action="expand" title="SFTP 文件${host ? ` · ${escapeAttr(displayHostAddress(host.address))}` : ""}" aria-label="展开 SFTP 文件栏">${icon("folderOpen", 17)}</button>
+        <span class="sftp-rail-dot ${connected ? "connected" : ""}" title="${connected ? "SFTP 已连接" : "SFTP 未连接"}"></span>
+      </div>`;
+  }
+
+  private renderPanel(): void {
+    const { hostId, state } = this.activeHostAndState();
+    const host = hostId ? this.host(hostId) : undefined;
+    const address = host ? displayHostAddress(host.address) : "";
+    const head = `
+      <header class="sftp-head">
+        <span class="sftp-title-icon" aria-hidden="true">${icon("folderOpen", 17)}</span>
+        <div class="sftp-title-wrap">
+          <h2 class="sftp-title">SFTP 文件</h2>
+          <span class="sftp-host" title="${escapeAttr(host ? `${address}（${host.username}@${host.address}:${host.port}）` : "未选择主机")}">${escapeHtml(address || "未选择主机")}</span>
+        </div>
+        <button type="button" class="icon-btn" data-sftp-action="collapse" title="折叠 SFTP 文件栏" aria-label="折叠 SFTP 文件栏">${icon("chevronsRight", 16)}</button>
+      </header>`;
+
+    if (!hostId || !host) {
+      this.root.innerHTML = `
+        <div class="sftp-inner">
+          ${head}
+          <div class="sftp-empty">
+            <span class="sftp-empty-icon">${icon("folderOpen", 28)}</span>
+            <p>尚未选择主机</p>
+            <span>从左侧选择主机并连接后，可在此查看远程目录与文件。</span>
+          </div>
+          <p id="sftp-status" class="sftp-status" role="status" aria-live="polite"></p>
+        </div>`;
       return;
     }
-    const name = window.prompt("要下载的远端文件名（当前目录）：");
-    if (!name) return;
-    const local = window.prompt("本地保存路径：", `/tmp/${name}`);
-    if (!local) return;
-    const remotePath = joinRemote(this.currentPath, name);
-    void sftpDownload(this.sessionId, this.host.id, remotePath, local)
-      .then(() => this.pump())
-      .catch((value) => this.reportError(describe(value)));
+
+    const connected = Boolean(state?.sessionId);
+    const toolbar = `
+      <div class="sftp-toolbar" role="toolbar" aria-label="SFTP 工具栏">
+        <button type="button" class="sftp-tool" data-sftp-action="upload" title="上传文件到当前目录" ${connected ? "" : "disabled"}>${icon("upload", 14)}<span>上传</span></button>
+        <button type="button" class="sftp-tool" data-sftp-action="download" title="下载所选文件" ${connected ? "" : "disabled"}>${icon("download", 14)}<span>下载</span></button>
+        <button type="button" class="sftp-tool" data-sftp-action="refresh" title="刷新当前目录与目录树" ${connected ? "" : "disabled"}>${icon("refresh", 14)}<span>刷新</span></button>
+        <span class="sftp-toolbar-spacer"></span>
+        <button type="button" class="icon-btn sm" data-sftp-action="toggle-hidden" title="${state?.showHidden ? "隐藏以 . 开头的文件" : "显示隐藏文件"}" aria-label="切换隐藏文件" ${connected ? "" : "disabled"}>${icon(state?.showHidden ? "eye" : "eyeOff", 14)}</button>
+      </div>`;
+
+    if (!state || !connected) {
+      this.root.innerHTML = `
+        <div class="sftp-inner">
+          ${head}
+          ${toolbar}
+          <div class="sftp-path"><span class="sftp-path-text">/</span></div>
+          <div class="sftp-empty">
+            <span class="sftp-empty-icon">${icon("sftp", 28)}</span>
+            <p>尚未连接 SFTP</p>
+            <span>${state?.connecting ? "正在连接 SFTP…" : `点击下方按钮，输入 ${escapeHtml(host.username)}@${escapeHtml(address)} 的主机密码连接。`}</span>
+            ${state?.connecting ? "" : `<button type="button" class="btn btn-accent btn-sm" data-sftp-action="connect">${icon("link", 14)} 连接 SFTP</button>`}
+            <p class="sftp-empty-note">SFTP 当前仅支持主机密码认证；密码仅用于本次连接，不保存、不写日志。</p>
+          </div>
+          <p id="sftp-status" class="sftp-status" role="status" aria-live="polite"></p>
+        </div>`;
+      this.renderStatusArea();
+      return;
+    }
+
+    const tasks = state.tasks.filter((task) => task.hostId === hostId);
+    this.root.innerHTML = `
+      <div class="sftp-inner">
+        ${head}
+        ${toolbar}
+        ${this.renderPathBar(state)}
+        <div class="sftp-tree" id="sftp-tree" role="tree" aria-label="远程目录树">${this.renderTree(hostId, state)}</div>
+        <div class="sftp-files-head" aria-hidden="true">
+          <span>名称</span><span>类型</span><span>大小</span><span>时间</span>
+        </div>
+        <div class="sftp-files" id="sftp-files" role="listbox" aria-label="${escapeAttr(state.currentPath)} 文件列表">${this.renderFileRows(hostId, state)}</div>
+        <div class="sftp-file-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-sftp-action="mkdir">${icon("plus", 13)} 新建文件夹</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-sftp-action="rename" ${state.selectedName ? "" : "disabled"}>${icon("edit", 13)} 重命名</button>
+          <button type="button" class="btn btn-ghost btn-sm danger" data-sftp-action="delete" ${state.selectedName ? "" : "disabled"}>${icon("trash", 13)} 删除</button>
+        </div>
+        ${tasks.length > 0 ? this.renderTasks(tasks) : ""}
+        <p id="sftp-status" class="sftp-status" role="status" aria-live="polite"></p>
+      </div>`;
+    this.renderStatusArea();
   }
 
-  /** 驱动队列：反复调用直到无任务，进度由 sftp://event 推送。 */
-  private async pump(): Promise<void> {
+  private renderPathBar(state: HostSftpState): string {
+    const path = state.currentPath;
+    const segments = path.split("/").filter(Boolean);
+    const buttons: string[] = [
+      `<button type="button" class="crumb" data-path="/" title="/">/</button>`,
+    ];
+    let accumulated = "";
+    segments.forEach((segment, index) => {
+      accumulated += `/${segment}`;
+      buttons.push(
+        `<span class="crumb-sep" aria-hidden="true">/</span><button type="button" class="crumb" data-path="${escapeAttr(accumulated)}" title="${escapeAttr(accumulated)}">${escapeHtml(segment)}</button>`,
+      );
+      void index;
+    });
+    const trailing = path === "/" ? "" : `<span class="path-trailing" aria-hidden="true">/</span>`;
+    return `
+      <div class="sftp-path" aria-label="当前远程路径">
+        <span class="sftp-path-icon" aria-hidden="true">${icon("folder", 14)}</span>
+        <div class="sftp-breadcrumb">${buttons.join("")}${trailing}</div>
+      </div>`;
+  }
+
+  private renderTree(hostId: string, state: HostSftpState): string {
+    const rootChildren = state.children.get("/");
+    if (!rootChildren) {
+      return `<div class="tree-loading">${state.loading ? "正在读取目录…" : "暂无目录数据，点击刷新"}</div>`;
+    }
+    return this.renderDirNode("/", "/", 0, state, hostId);
+  }
+
+  private renderDirNode(
+    path: string,
+    name: string,
+    depth: number,
+    state: HostSftpState,
+    hostId: string,
+  ): string {
+    const expanded = state.expanded.has(path);
+    const children = state.children.get(path);
+    const isRoot = path === "/";
+    const active = state.currentPath === path;
+    const row = `
+      <div class="tree-row dir ${active ? "active" : ""}" role="treeitem" aria-expanded="${expanded}" data-tree-path="${escapeAttr(path)}">
+        <button type="button" class="tree-chevron" data-tree-toggle="${escapeAttr(path)}"
+                aria-label="${expanded ? "折叠" : "展开"} ${escapeAttr(name)}" style="margin-left:${depth * 12}px">
+          ${icon(expanded ? "chevronDown" : "chevronRight", 12)}
+        </button>
+        <button type="button" class="tree-label" data-tree-open="${escapeAttr(path)}" title="${escapeAttr(path)}">
+          <span class="tree-icon">${icon(expanded ? "folderOpen" : "folder", 14)}</span>
+          <span class="tree-name">${escapeHtml(name)}</span>
+        </button>
+      </div>`;
+    if (!expanded) return row;
+    const childHtml: string[] = [];
+    if (!children) {
+      childHtml.push(`<div class="tree-loading" style="padding-left:${(depth + 1) * 12 + 26}px">正在读取…</div>`);
+    } else {
+      for (const entry of children) {
+        const childPath = joinRemote(path, entry.name);
+        if (entry.kind === "dir") {
+          childHtml.push(this.renderDirNode(childPath, entry.name, depth + 1, state, hostId));
+        } else {
+          const selected = state.currentPath === path && state.selectedName === entry.name;
+          childHtml.push(`
+            <div class="tree-row file ${selected ? "active" : ""}" role="treeitem" data-tree-file="${escapeAttr(entry.name)}" data-parent="${escapeAttr(path)}">
+              <span class="tree-chevron placeholder" style="margin-left:${(depth + 1) * 12}px"></span>
+              <button type="button" class="tree-label" data-tree-file="${escapeAttr(entry.name)}" data-parent="${escapeAttr(path)}" title="${escapeAttr(childPath)}">
+                <span class="tree-icon">${icon("file", 14)}</span>
+                <span class="tree-name">${escapeHtml(entry.name)}</span>
+              </button>
+            </div>`);
+        }
+      }
+    }
+    void hostId;
+    return row + childHtml.join("");
+  }
+
+  private renderFileRows(hostId: string, state: HostSftpState): string {
+    void hostId;
+    if (state.loading && state.entries.length === 0) {
+      return `<div class="files-empty">正在读取目录…</div>`;
+    }
+    if (state.entries.length === 0) {
+      return `<div class="files-empty">${state.stale ? "目录已过期，请刷新" : "此目录为空"}</div>`;
+    }
+    return state.entries
+      .map((entry) => {
+        const selected = state.selectedName === entry.name;
+        const iconName =
+          entry.kind === "dir"
+            ? "folder"
+            : entry.kind === "symlink"
+              ? "link"
+              : "file";
+        const typeLabel =
+          entry.kind === "dir"
+            ? "文件夹"
+            : entry.kind === "file"
+              ? "文件"
+              : entry.kind === "symlink"
+                ? "链接"
+                : "其他";
+        const sizeLabel =
+          entry.kind === "dir" || entry.size === null ? "—" : formatSize(entry.size);
+        return `
+          <div class="file-row ${selected ? "selected" : ""} ${entry.kind === "dir" ? "is-dir" : ""}"
+               role="option" aria-selected="${selected}" tabindex="0"
+               data-file-name="${escapeAttr(entry.name)}" data-file-kind="${escapeAttr(entry.kind)}"
+               title="${escapeAttr(entry.name)}">
+            <span class="file-name-cell">
+              <span class="file-icon ${entry.kind}">${icon(iconName, 14)}</span>
+              <span class="file-name">${escapeHtml(entry.name)}</span>
+            </span>
+            <span class="file-type">${typeLabel}</span>
+            <span class="file-size">${sizeLabel}</span>
+            <span class="file-time">${formatMtime(entry.modifiedAt)}</span>
+          </div>`;
+      })
+      .join("");
+  }
+
+  private renderTasks(tasks: SftpTask[]): string {
+    return `
+      <div class="sftp-tasks" aria-label="传输任务">
+        <div class="sftp-tasks-head"><span>传输任务</span><span class="tasks-count">${tasks.length}</span></div>
+        <div class="sftp-task-list" role="list">
+          ${tasks
+            .slice(-6)
+            .reverse()
+            .map((task) => {
+              const running = task.status === "queued" || task.status === "running";
+              const percent =
+                task.total && task.total > 0
+                  ? ` · ${Math.min(100, Math.round((task.transferred / task.total) * 100))}%`
+                  : "";
+              return `
+                <div class="sftp-task" role="listitem" data-task-id="${escapeAttr(task.id)}">
+                  <span class="task-kind">${task.kind === "upload" ? "↑" : task.kind === "download" ? "↓" : "•"} ${escapeHtml(baseName(task.remotePath))}</span>
+                  <span class="task-status status-${escapeAttr(task.status)}">${TASK_STATUS_LABEL[task.status] ?? "未完成"}${percent}</span>
+                  ${running ? `<button type="button" class="icon-btn sm" data-task-cancel="${escapeAttr(task.id)}" title="取消任务" aria-label="取消任务">${icon("close", 11)}</button>` : ""}
+                </div>`;
+            })
+            .join("")}
+        </div>
+      </div>`;
+  }
+
+  private renderStatusArea(): void {
+    const bar = this.root.querySelector<HTMLElement>("#sftp-status");
+    if (!bar) return;
+    const { state } = this.activeHostAndState();
+    const text = state?.statusText ?? "";
+    const kind = state?.statusKind ?? "info";
+    if (!text) {
+      bar.textContent = "";
+      bar.className = "sftp-status";
+      return;
+    }
+    bar.className = `sftp-status ${kind}`;
+    if (kind === "error") {
+      const span = document.createElement("span");
+      span.className = "sftp-status-error";
+      span.textContent = text;
+      bar.replaceChildren(span, createLogLinkButton());
+    } else {
+      bar.textContent = text;
+    }
+  }
+
+  private reportStatus(message: string): void {
+    const { state } = this.activeHostAndState();
+    if (state) {
+      state.statusKind = "info";
+      state.statusText = message;
+    }
+    this.renderStatusArea();
+  }
+
+  private reportError(message: string): void {
+    const { state } = this.activeHostAndState();
+    if (state) {
+      state.statusKind = "error";
+      state.statusText = message;
+    }
+    this.renderStatusArea();
+  }
+
+  // ---------------------------------------------------------------- 事件
+
+  private bindEvents(): void {
+    this.root.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement;
+      const actionEl = target.closest<HTMLElement>("[data-sftp-action]");
+      if (actionEl) {
+        void this.handleAction(actionEl.dataset.sftpAction ?? "");
+        return;
+      }
+      const cancel = target.closest<HTMLElement>("[data-task-cancel]");
+      if (cancel) {
+        void sftpCancelTask(cancel.dataset.taskCancel ?? "")
+          .then(() => this.loadTasks())
+          .catch((error) => this.reportError(`取消任务失败：${describeError(error)}`));
+        return;
+      }
+      const toggle = target.closest<HTMLElement>("[data-tree-toggle]");
+      if (toggle) {
+        void this.toggleTreeDir(toggle.dataset.treeToggle ?? "/");
+        return;
+      }
+      const open = target.closest<HTMLElement>("[data-tree-open]");
+      if (open) {
+        void this.navigateTo(open.dataset.treeOpen ?? "/");
+        return;
+      }
+      const treeFile = target.closest<HTMLElement>("[data-tree-file]");
+      if (treeFile) {
+        void this.openTreeFile(treeFile.dataset.parent ?? "/", treeFile.dataset.treeFile ?? "");
+        return;
+      }
+      const pathButton = target.closest<HTMLElement>("[data-path]");
+      if (pathButton) {
+        void this.navigateTo(pathButton.dataset.path ?? "/");
+        return;
+      }
+      const fileRow = target.closest<HTMLElement>("[data-file-name]");
+      if (fileRow) {
+        const { hostId, state } = this.activeHostAndState();
+        if (hostId && state) {
+          state.selectedName = fileRow.dataset.fileName ?? null;
+          this.renderPanel();
+          this.root
+            .querySelector<HTMLElement>(`[data-file-name="${cssEscape(state.selectedName ?? "")}"]`)
+            ?.focus();
+        }
+      }
+    });
+    this.root.addEventListener("dblclick", (event) => {
+      const target = event.target as HTMLElement;
+      const treeFile = target.closest<HTMLElement>("[data-tree-file]");
+      if (treeFile) {
+        void this.openTreeFile(treeFile.dataset.parent ?? "/", treeFile.dataset.treeFile ?? "");
+        return;
+      }
+      const fileRow = target.closest<HTMLElement>("[data-file-name]");
+      if (!fileRow) return;
+      const name = fileRow.dataset.fileName ?? "";
+      const kind = fileRow.dataset.fileKind ?? "";
+      if (kind === "dir") {
+        const { state } = this.activeHostAndState();
+        if (state) void this.navigateTo(joinRemote(state.currentPath, name));
+      } else {
+        void this.downloadEntry(name);
+      }
+    });
+    this.root.addEventListener("keydown", (event) => {
+      const target = event.target as HTMLElement;
+      if (!target.classList.contains("file-row")) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        const { state } = this.activeHostAndState();
+        if (!state) return;
+        const name = target.dataset.fileName ?? "";
+        if (target.dataset.fileKind === "dir") void this.navigateTo(joinRemote(state.currentPath, name));
+        else {
+          state.selectedName = name;
+          this.renderPanel();
+        }
+      }
+    });
+  }
+
+  private async handleAction(action: string): Promise<void> {
+    const { hostId, state } = this.activeHostAndState();
+    switch (action) {
+      case "collapse":
+        this.store.setRightCollapsed(true);
+        break;
+      case "expand":
+        this.store.setRightCollapsed(false);
+        break;
+      case "connect":
+        if (hostId) await this.requestConnectForHost(hostId);
+        break;
+      case "refresh":
+        if (hostId && state?.sessionId) {
+          await this.refreshAll(hostId);
+        }
+        break;
+      case "upload":
+        if (hostId) await this.uploadFlow(hostId);
+        break;
+      case "download":
+        await this.downloadFlow();
+        break;
+      case "mkdir":
+        if (hostId) await this.mkdirFlow(hostId);
+        break;
+      case "rename":
+        if (hostId) await this.renameFlow(hostId);
+        break;
+      case "delete":
+        if (hostId) await this.deleteFlow(hostId);
+        break;
+      case "toggle-hidden":
+        if (hostId && state?.sessionId) {
+          state.showHidden = !state.showHidden;
+          state.children.clear();
+          await this.refreshAll(hostId);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  private async refreshAll(hostId: string): Promise<void> {
+    const state = this.stateFor(hostId);
+    if (!state.sessionId) return;
+    state.loading = true;
+    try {
+      state.children.clear();
+      const expanded = [...state.expanded].sort((a, b) => depthOf(a) - depthOf(b));
+      for (const dir of expanded) {
+        try {
+          const listing = await sftpListDir(state.sessionId, dir, state.showHidden);
+          const normalized = normalizeRemotePath(listing.currentPath || dir);
+          state.children.set(normalized, listing.entries);
+        } catch {
+          // 单个目录读取失败不阻断其他目录；当前目录错误在下方显示。
+        }
+      }
+      const listing = await sftpListDir(state.sessionId, state.currentPath, state.showHidden);
+      state.currentPath = normalizeRemotePath(listing.currentPath || state.currentPath);
+      state.entries = listing.entries;
+      state.children.set(state.currentPath, listing.entries);
+      state.stale = listing.stale;
+      if (state.selectedName && !listing.entries.some((entry) => entry.name === state.selectedName)) {
+        state.selectedName = null;
+      }
+      state.statusKind = "info";
+      state.statusText = state.stale ? "目录已过期，请刷新" : `已刷新 · ${state.currentPath}/`;
+    } catch (error) {
+      state.statusKind = "error";
+      state.statusText = `刷新失败：${describeError(error)}`;
+    } finally {
+      state.loading = false;
+      this.renderPanel();
+    }
+  }
+
+  private async navigateTo(path: string): Promise<void> {
+    const { hostId, state } = this.activeHostAndState();
+    if (!hostId || !state?.sessionId) return;
+    state.expanded.add(normalizeRemotePath(path));
+    await this.reloadDir(hostId, path);
+  }
+
+  private async toggleTreeDir(path: string): Promise<void> {
+    const { hostId, state } = this.activeHostAndState();
+    if (!hostId || !state?.sessionId) return;
+    if (state.expanded.has(path)) {
+      state.expanded.delete(path);
+      this.renderPanel();
+      return;
+    }
+    state.expanded.add(path);
+    if (!state.children.has(path)) {
+      this.renderPanel();
+      try {
+        await this.loadTreeDir(hostId, state, path);
+        // 恢复当前目录 cwd 与文件列表（list_dir 会改变会话当前目录）。
+        await this.reloadDir(hostId, state.currentPath, true);
+        return;
+      } catch (error) {
+        state.expanded.delete(path);
+        this.reportError(`读取目录失败：${describeError(error)}`);
+      }
+    }
+    this.renderPanel();
+  }
+
+  private async openTreeFile(parent: string, name: string): Promise<void> {
+    const { hostId, state } = this.activeHostAndState();
+    if (!hostId || !state?.sessionId) return;
+    if (state.currentPath !== parent) {
+      await this.reloadDir(hostId, parent);
+    }
+    state.selectedName = name;
+    state.statusKind = "info";
+    state.statusText = `已选择：${joinRemote(parent, name)}`;
+    this.renderPanel();
+  }
+
+  private async mkdirFlow(hostId: string): Promise<void> {
+    const state = this.stateFor(hostId);
+    if (!state.sessionId) return;
+    const name = await promptText({
+      title: "新建文件夹",
+      label: "文件夹名称（仅单级目录）",
+      placeholder: "例如：uploads",
+      confirmLabel: "创建文件夹",
+      maxLength: 255,
+      validate: validateSingleName,
+    });
+    if (name === null) return;
+    try {
+      await sftpMkdir(state.sessionId, name);
+      await this.reloadDir(hostId, state.currentPath);
+      if (state.sessionId) {
+        try {
+          await this.loadTreeDir(hostId, state, state.currentPath);
+          await this.reloadDir(hostId, state.currentPath);
+        } catch {
+          // 树缓存刷新失败不影响已创建结果。
+        }
+      }
+      this.reportStatus(`已创建文件夹“${name}”`);
+    } catch (error) {
+      this.reportError(`新建文件夹失败：${describeError(error)}`);
+    }
+  }
+
+  private selectedEntry(state: HostSftpState): SftpEntry | undefined {
+    return state.entries.find((entry) => entry.name === state.selectedName);
+  }
+
+  private async renameFlow(hostId: string): Promise<void> {
+    const state = this.stateFor(hostId);
+    if (!state.sessionId) return;
+    const entry = this.selectedEntry(state);
+    if (!entry) {
+      this.reportStatus("请先在文件列表中选择要重命名的文件或文件夹");
+      return;
+    }
+    const name = await promptText({
+      title: "重命名",
+      label: `将“${entry.name}”重命名为`,
+      initial: entry.name,
+      confirmLabel: "重命名",
+      maxLength: 255,
+      validate: (value) => {
+        const single = validateSingleName(value);
+        if (single) return single;
+        if (value === entry.name) return "新名称与原名称相同";
+        return null;
+      },
+    });
+    if (name === null) return;
+    try {
+      await sftpRename(state.sessionId, entry.name, name);
+      state.selectedName = null;
+      await this.reloadDir(hostId, state.currentPath);
+      try {
+        await this.loadTreeDir(hostId, state, state.currentPath);
+        await this.reloadDir(hostId, state.currentPath);
+      } catch {
+        // ignore tree refresh failure
+      }
+      this.reportStatus(`已重命名为“${name}”`);
+    } catch (error) {
+      this.reportError(`重命名失败：${describeError(error)}`);
+    }
+  }
+
+  private async deleteFlow(hostId: string): Promise<void> {
+    const state = this.stateFor(hostId);
+    if (!state.sessionId) return;
+    const entry = this.selectedEntry(state);
+    if (!entry) {
+      this.reportStatus("请先在文件列表中选择要删除的文件或文件夹");
+      return;
+    }
+    const isDir = entry.kind === "dir";
+    const confirmed = await confirmAction({
+      title: "删除远端项目",
+      message: `删除${isDir ? "文件夹" : "文件"}“${entry.name}”？`,
+      detail: isDir
+        ? "仅可删除空文件夹；非空目录请先清空。删除不可撤销，不会跟随符号链接。"
+        : "此操作不可撤销。",
+      confirmLabel: "删除",
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await sftpDelete(state.sessionId, entry.name, isDir);
+      state.selectedName = null;
+      await this.reloadDir(hostId, state.currentPath);
+      try {
+        await this.loadTreeDir(hostId, state, state.currentPath);
+        await this.reloadDir(hostId, state.currentPath);
+      } catch {
+        // ignore tree refresh failure
+      }
+      this.reportStatus(`已删除“${entry.name}”`);
+    } catch (error) {
+      this.reportError(`删除失败：${describeError(error)}`);
+    }
+  }
+
+  private async uploadFlow(hostId: string): Promise<void> {
+    const state = this.stateFor(hostId);
+    if (!state.sessionId) return;
+    const localPath = await promptText({
+      title: "上传文件",
+      label: "本地文件路径",
+      placeholder: "例如：/Users/you/Documents/report.txt",
+      confirmLabel: "下一步",
+      maxLength: 4096,
+      hint: `将上传到远端目录：${state.currentPath}/`,
+    });
+    if (localPath === null) return;
+    const remoteName = await promptText({
+      title: "上传文件",
+      label: "远端文件名（当前目录）",
+      initial: baseName(localPath),
+      confirmLabel: "开始上传",
+      maxLength: 255,
+      validate: validateSingleName,
+      hint: "若远端已存在同名文件，上传将被拒绝（不覆盖已有文件）。",
+    });
+    if (remoteName === null) return;
+    try {
+      await sftpUpload(
+        state.sessionId,
+        hostId,
+        joinRemote(state.currentPath, remoteName),
+        localPath,
+      );
+      this.reportStatus(`已加入上传队列：${remoteName}`);
+      await this.loadTasks();
+      void this.pumpTasks();
+    } catch (error) {
+      this.reportError(`上传失败：${describeError(error)}`);
+    }
+  }
+
+  private async downloadFlow(): Promise<void> {
+    const { hostId, state } = this.activeHostAndState();
+    if (!hostId || !state?.sessionId) return;
+    let name = state.selectedName;
+    if (!name) {
+      const entry = state.entries.find(
+        (item) => item.kind !== "dir" && item.name === state.selectedName,
+      );
+      if (entry) name = entry.name;
+    }
+    if (!name) {
+      this.reportStatus("请先在文件列表中选择要下载的文件，或双击文件下载");
+      return;
+    }
+    await this.downloadEntry(name);
+  }
+
+  private async downloadEntry(name: string): Promise<void> {
+    const { hostId, state } = this.activeHostAndState();
+    if (!hostId || !state?.sessionId) return;
+    const entry = state.entries.find((item) => item.name === name);
+    if (entry?.kind === "dir") {
+      this.reportStatus("文件夹下载暂不支持（仅支持文件）");
+      return;
+    }
+    const localPath = await promptText({
+      title: "下载文件",
+      label: `保存 ${name} 到本地路径`,
+      initial: `/tmp/${name}`,
+      confirmLabel: "开始下载",
+      maxLength: 4096,
+      hint: "若本地已存在同名文件，下载结果可能覆盖；请确认目标路径后继续。",
+    });
+    if (localPath === null) return;
+    try {
+      await sftpDownload(state.sessionId, hostId, joinRemote(state.currentPath, name), localPath);
+      this.reportStatus(`已加入下载队列：${name}`);
+      await this.loadTasks();
+      void this.pumpTasks();
+    } catch (error) {
+      this.reportError(`下载失败：${describeError(error)}`);
+    }
+  }
+
+  // ---------------------------------------------------------------- 传输任务/事件
+
+  private async loadTasks(): Promise<void> {
+    try {
+      const tasks = await sftpTasks();
+      for (const [hostId, state] of this.states) {
+        state.tasks = tasks.filter((task) => task.hostId === hostId);
+      }
+      if (!this.store.get().rightCollapsed) this.renderPanel();
+    } catch {
+      // 任务列表读取失败不影响目录操作。
+    }
+  }
+
+  private async pumpTasks(): Promise<void> {
     try {
       let more = true;
       while (more) {
         more = await sftpPump();
-        await this.loadTasks();
       }
-    } catch (value) {
-      this.reportError(describe(value));
-    }
-  }
-
-  private async loadTasks(): Promise<void> {
-    try {
-      this.tasks = await sftpTasks();
-      this.renderTasks();
+      await this.loadTasks();
     } catch {
-      // 任务列表失败不影响目录操作。
+      // 驱动失败由任务状态/事件体现；不自动重试。
     }
   }
 
-  private handleTransferEvent(event: SftpProgressEvent): void {
+  private handleSftpEvent(event: SftpProgressEvent): void {
+    if (this.disposed) return;
     if (event.type === "finished") {
       void this.loadTasks();
-      if (event.status === "completed") this.reportStatus("传输完成");
-      else if (event.status === "integrity_failed") this.reportError("校验失败：文件未标记为完整");
-      else if (event.status === "cancelled") this.reportStatus("传输已取消");
-      else if (event.status === "unknown") this.reportError("传输结果未知（未自动重试）");
-      else if (event.status === "failed") this.reportError("传输失败（未自动重试）");
-      else if (event.status === "interrupted") this.reportError("传输已中断（未完成，不自动续传）");
+      const active = this.activeHostId();
+      if (active && this.states.get(active)?.sessionId) {
+        void this.reloadDir(active, this.states.get(active)!.currentPath, true);
+      }
+      switch (event.status) {
+        case "completed":
+          this.reportStatus("传输完成");
+          break;
+        case "integrity_failed":
+          this.reportError("校验失败：文件未标记为完整");
+          break;
+        case "cancelled":
+          this.reportStatus("传输已取消");
+          break;
+        case "unknown":
+          this.reportError("传输结果未知（未自动重试）");
+          break;
+        case "failed":
+          this.reportError("传输失败（未自动重试）");
+          break;
+        case "interrupted":
+          this.reportError("传输已中断（未完成，不自动续传）");
+          break;
+        default:
+          break;
+      }
       return;
     }
-    if (typeof event.transferred === "number") {
-      const percent = event.percent !== null && event.percent !== undefined ? `${event.percent}%` : "";
-      this.reportStatus(`传输中：${formatSize(event.transferred)} ${percent}`);
-      void this.loadTasks();
-    }
-  }
-
-  private renderTasks(): void {
-    const host = this.root.querySelector<HTMLElement>("#sftp-task-list");
-    if (!host) return;
-    host.innerHTML = this.tasks
-      .map(
-        (task) => `
-        <div class="sftp-task" role="listitem" data-task-id="${escapeAttr(task.id)}">
-          <span>${task.kind} · ${escapeHtml(task.remotePath)}</span>
-          <span>${task.status}</span>
-          <span>${task.transferred}${task.total !== null ? ` / ${task.total}` : ""}</span>
-          ${task.status === "queued" || task.status === "running"
-            ? `<button type="button" class="sftp-task-cancel" aria-label="取消任务">取消</button>`
-            : ""}
-        </div>`,
-      )
-      .join("");
-    host.querySelectorAll<HTMLButtonElement>(".sftp-task-cancel").forEach((button) => {
-      button.addEventListener("click", () => {
-        const id = button.closest<HTMLElement>(".sftp-task")?.dataset.taskId;
-        if (!id) return;
-        void sftpCancelTask(id)
-          .then(() => this.loadTasks())
-          .catch((value) => this.reportError(describe(value)));
-      });
-    });
-  }
-
-  private reportStatus(message: string): void {
-    const bar = this.root.querySelector<HTMLElement>("#sftp-status");
-    if (bar) bar.textContent = message;
-  }
-
-  private reportError(message: string): void {
-    const bar = this.root.querySelector<HTMLElement>("#sftp-status");
-    if (bar) {
-      // 仅错误状态追加“查看本地错误日志”入口（RT-11-20）；成功/进行中状态不显示。
-      const text = document.createElement("span");
-      text.className = "terminal-status-error";
-      text.textContent = message;
-      bar.replaceChildren(text, createLogLinkButton());
-    }
-  }
-
-  dispose(): void {
-    this.unlisten?.();
-    this.unlisten = null;
-    this.root.innerHTML = "";
+    void this.loadTasks();
   }
 }
 
@@ -409,38 +1047,70 @@ function formatSize(bytes: number): string {
   return `${value.toFixed(1)} ${units[unit]}`;
 }
 
-function describe(value: unknown): string {
-  const error = value as { code?: string; message?: string };
-  if (typeof error === "object" && error !== null && typeof error.code === "string") {
-    return `操作失败（${error.code}）：${error.message}`;
-  }
-  return `操作失败：${String(value)}`;
+function formatMtime(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return "—";
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return "—";
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    const table: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return table[char] ?? char;
-  });
+function baseName(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  const index = trimmed.lastIndexOf("/");
+  return index >= 0 ? trimmed.slice(index + 1) : trimmed;
 }
 
-function escapeAttr(value: string): string {
-  return escapeHtml(value);
-}
-
-/** POSIX 路径拼接（当前目录 + 名称），只读展示用。 */
 function joinRemote(base: string, name: string): string {
   if (name.startsWith("/")) return name;
   return `${base.replace(/\/$/, "")}/${name}`;
 }
 
-/** “查看本地错误日志”按钮（RT-11-20）：仅由错误状态渲染函数创建。 */
+function normalizeRemotePath(path: string): string {
+  const raw = (path || "/").trim();
+  if (!raw || raw === ".") return "/";
+  const absolute = raw.startsWith("/") ? raw : `/${raw}`;
+  const parts: string[] = [];
+  for (const part of absolute.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+}
+
+function ancestorsOf(path: string): string[] {
+  const normalized = normalizeRemotePath(path);
+  const parts = normalized.split("/").filter(Boolean);
+  const result = ["/"];
+  let current = "";
+  for (const part of parts) {
+    current += `/${part}`;
+    result.push(current);
+  }
+  return result;
+}
+
+function depthOf(path: string): number {
+  return normalizeRemotePath(path).split("/").filter(Boolean).length;
+}
+
+function validateSingleName(value: string): string | null {
+  if (!value) return "名称不能为空";
+  if (value === "." || value === "..") return "名称不能为 . 或 ..";
+  if (value.includes("/") || value.includes("\\")) return "名称不能包含路径分隔符";
+  if (value.length > 255) return "名称不能超过 255 个字符";
+  return null;
+}
+
+function describeError(value: unknown): string {
+  const error = value as { code?: string; message?: string };
+  if (typeof error === "object" && error !== null && typeof error.code === "string") {
+    return `${error.code}：${error.message}`;
+  }
+  return String(value);
+}
+
 function createLogLinkButton(): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
@@ -450,4 +1120,18 @@ function createLogLinkButton(): HTMLButtonElement {
     void openLogViewer();
   });
   return button;
+}
+
+function cssEscape(value: string): string {
+  return value.replace(/["\\]/g, "\\$&");
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
+  );
+}
+
+function escapeAttr(value: string): string {
+  return escapeHtml(value);
 }
