@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:068653ea-436b-56c1-bae5-7b2c924543d4",
+  "serialNumber": "urn:uuid:468c317c-758a-519c-8721-4c3dbcd7d3a4",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-24T14:10:14+08:00",
+    "timestamp": "2026-12-25T17:32:26+08:00",
     "tools": [
       {
         "vendor": "Auronex",
@@ -21,7 +21,7 @@
       "properties": [
         {
           "name": "auronex:applicationLicense",
-          "value": "pending-Q-18 (see docs/OPEN_QUESTIONS.md; no root LICENSE yet)"
+          "value": "Auronex-Proprietary-1.0 (free proprietary; see LICENSE; Copyright (c) 2026 Wylnexus)"
         },
         {
           "name": "auronex:sbomGenerator",

@@ -1139,8 +1139,9 @@ class NoticesFixtureTests(TempRepoTestCase):
 
         self.assertIn("# 第三方组件许可证通知（Third-Party Notices）", content)
         self.assertIn("Auronex Remote Access Studio 0.1.0", content)
-        self.assertIn("Q-18", content)
-        self.assertIn("待确认", content)
+        self.assertIn("Auronex Proprietary License", content)
+        self.assertIn("Copyright (c) 2026 Wylnexus", content)
+        self.assertIn("LICENSE", content)
         self.assertIn("Rust 外部包（`src-tauri/Cargo.lock`）2 个", content)
         self.assertIn("npm 包（`pnpm-lock.yaml`）2 个", content)
         self.assertIn("runtime 1 个、build 1 个", content)

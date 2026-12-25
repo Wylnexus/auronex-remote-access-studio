@@ -36,9 +36,10 @@ pub use crate::telemetry::startup::{AbnormalExitInfo, UnfinishedTransfer};
 
 /// 应用展示名（关于页标题）。
 pub const APP_NAME: &str = "Auronex Remote Access Studio";
-/// 许可证说明：应用自身许可证尚未确定（Q-18），不臆造许可证。
+/// 许可证说明：应用自身以免费专有授权（Auronex Proprietary License）发布，
+/// 全文见仓库根 `LICENSE`；第三方组件许可证见 `docs/LICENSE_AUDIT.md`。
 pub const APP_LICENSE_NOTE: &str =
-    "待确认（项目自身许可证尚未确定；第三方组件许可证见 docs/LICENSE_AUDIT.md）";
+    "Auronex Proprietary License（免费专有授权，Copyright (c) 2026 Wylnexus；全文见仓库根 LICENSE）；第三方组件许可证见 docs/LICENSE_AUDIT.md";
 /// 删除本地数据的精确确认短语；前端需用户输入同值（二次确认）。
 pub const DELETE_CONFIRMATION_PHRASE: &str = "删除本地数据";
 
@@ -481,7 +482,7 @@ pub fn app_info() -> AppInfo {
         name: APP_NAME,
         version: env!("CARGO_PKG_VERSION"),
         license: APP_LICENSE_NOTE,
-        license_pending: true,
+        license_pending: false,
         official_release_page: OFFICIAL_RELEASE_PAGE,
         official_repo_url: OFFICIAL_REPO_URL,
     }
@@ -726,8 +727,9 @@ mod tests {
         let info = app_info();
         assert_eq!(info.name, "Auronex Remote Access Studio");
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
-        assert!(info.license_pending);
-        assert!(info.license.contains("待确认"));
+        assert!(!info.license_pending);
+        assert!(info.license.contains("Auronex Proprietary License"));
+        assert!(info.license.contains("Copyright (c) 2026 Wylnexus"));
         assert!(info.license.contains("docs/LICENSE_AUDIT.md"));
         assert_eq!(info.official_release_page, OFFICIAL_RELEASE_PAGE);
         assert_eq!(info.official_repo_url, OFFICIAL_REPO_URL);
@@ -755,7 +757,7 @@ mod tests {
         );
         assert!(
             notices.content.contains("应用自身许可证"),
-            "应披露应用自身许可证待确认（Q-18）"
+            "应披露应用自身许可证为 Auronex Proprietary License"
         );
         // 不得把构建机/维护者本机绝对路径带入应用内文本。
         assert!(!notices.content.contains("/Users/"));
@@ -780,7 +782,7 @@ mod tests {
         ] {
             assert!(json.get(key).is_some(), "缺少字段 {key}: {json}");
         }
-        assert_eq!(json["licensePending"], true);
+        assert_eq!(json["licensePending"], false);
         assert!(json.get("license_pending").is_none());
     }
 

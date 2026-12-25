@@ -7,7 +7,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-/** 应用元信息（关于页）。应用自身许可证尚未确定时 `licensePending` 为 true。 */
+/** 应用元信息（关于页）。应用自身许可证为 Auronex Proprietary License 时 `licensePending` 为 false。 */
 export interface AppInfo {
   name: string;
   version: string;

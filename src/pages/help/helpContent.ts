@@ -211,11 +211,12 @@ export const UNINSTALL_GUIDE: string[] = [
 ];
 
 /**
- * 应用自身许可证说明：项目自身许可证尚未确定（Q-18，待确认），
+ * 应用自身许可证说明：Auronex Proprietary License（免费专有授权，
+ * Copyright (c) 2026 Wylnexus；全文见仓库根 LICENSE），核心/SDK 保留商用授权。
  * 第三方依赖审计见 docs/LICENSE_AUDIT.md，发布时随附第三方通知。
  */
 export const LICENSE_NOTE =
-  "应用自身许可证待确认（Q-18）：项目自身许可证尚未确定，在许可证确认前不对外宣称具体许可条款。第三方组件许可证与版权通知已随应用内提供（点击下方“查看第三方通知”阅读完整内容，与仓库根 THIRD-PARTY-NOTICES.md 同源），审计摘要见 docs/LICENSE_AUDIT.md；正式发布前仍需确认应用自身许可证并补齐根 LICENSE 文件。";
+  "应用自身以 Auronex Proprietary License（免费专有授权，Copyright (c) 2026 Wylnexus；全文见仓库根 LICENSE）发布：允许免费使用（含商业环境内部使用）与免费原样转发安装包，禁止转售/收费再分发、反编译做竞品、抽取核心当 SDK 出售；修改版必须改名，Auronex 名称与图标商标保留；核心/SDK 的商用授权预留（另见 docs/SDK_EULA_DRAFT.md）。第三方组件许可证与版权通知已随应用内提供（点击下方“查看第三方通知”阅读完整内容，与仓库根 THIRD-PARTY-NOTICES.md 同源），审计摘要见 docs/LICENSE_AUDIT.md。";
 
 /** 离线可用说明：帮助内容随应用内置，只有手动检查更新或确认打开外部链接时才联网。 */
 export const HELP_OFFLINE_NOTE =

@@ -51,8 +51,8 @@ function appInfo(overrides: Partial<AppInfo> = {}): AppInfo {
   return {
     name: "Auronex Remote Access Studio",
     version: "0.1.0",
-    license: "待确认（项目自身许可证尚未确定）",
-    licensePending: true,
+    license: "Auronex Proprietary License（免费专有授权，Copyright (c) 2026 Wylnexus）",
+    licensePending: false,
     officialReleasePage: "https://github.com/Wylnexus/auronex-remote-access-studio/releases",
     officialRepoUrl: "https://github.com/Wylnexus/auronex-remote-access-studio",
     ...overrides,
@@ -176,15 +176,15 @@ describe("帮助页纯映射（RT-12-07、RT-12-12、RT-11-23）", () => {
     const normal = resolveAboutView(appInfo());
     expect(normal.name).toBe("Auronex Remote Access Studio");
     expect(normal.version).toBe("0.1.0");
-    expect(normal.licensePending).toBe(true);
-    expect(normal.license).toContain("待确认");
+    expect(normal.licensePending).toBe(false);
+    expect(normal.license).toContain("Auronex Proprietary License");
 
     const fallback = resolveAboutView(
       appInfo({ name: "", version: " ", license: "", officialRepoUrl: "", officialReleasePage: "" }),
     );
     expect(fallback.name).toBe(ABOUT_FALLBACK_EN.name);
     expect(fallback.version).toBe("unknown");
-    expect(fallback.license).toBe(ABOUT_FALLBACK_EN.licensePending);
+    expect(fallback.license).toBe(ABOUT_FALLBACK_EN.license);
     expect(fallback.officialRepoUrl).toBe(ABOUT_FALLBACK_EN.repoUrl);
     expect(fallback.officialReleasePage).toBe(ABOUT_FALLBACK_EN.releasePage);
   });

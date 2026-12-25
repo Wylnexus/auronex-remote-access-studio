@@ -12,7 +12,7 @@ under ``scripts/data`` only; run ``python3 scripts/generate_sbom.py --refresh``
 (maintainers, network) to refresh caches after a lockfile change.
 
 Content:
-  1. title, scope and coverage statistics (application license pending Q-18)
+  1. title, scope and coverage statistics (application license: Auronex Proprietary License, see LICENSE)
   2. component index (Rust / npm, name-sorted; text IDs or gap marker)
   3. upstream license texts and copyright lines, deduplicated by exact text
   4. gap list: components whose upstream package ships no license file or whose
@@ -199,8 +199,9 @@ def build_notices(cargo_inventory: dict, npm_inventory: dict, license_texts: dic
     add("")
     add(f"- 应用：{common.APPLICATION_NAME} {common.DEFAULT_VERSION}")
     add(
-        "- 应用自身许可证与版权声明：**待确认（Q-18，见 `docs/OPEN_QUESTIONS.md`）**。"
-        "仓库当前没有根 `LICENSE`，本文件仅覆盖第三方开源组件，不包含也不代替应用自身许可证。"
+        "- 应用自身许可证与版权声明：**Auronex Proprietary License（免费专有授权，Copyright (c) 2026 Wylnexus）**，"
+        "全文见仓库根 `LICENSE`、`CLA.md`、`TRADEMARK.md`。本文件仅覆盖第三方开源组件，不包含也不代替应用自身许可证；"
+        "第三方组件的许可证独立于应用自身许可证。"
     )
     add(
         "- 生成方式：由 `scripts/generate_notices.py` 从 `src-tauri/Cargo.lock`、`pnpm-lock.yaml` "
@@ -423,8 +424,8 @@ def build_notices(cargo_inventory: dict, npm_inventory: dict, license_texts: dic
         "该策略为候选政策，待 Q-05/Q-15 法律与负责人确认（见 `docs/ADR/ADR-009-sbom-license-policy.md`）。"
     )
     add(
-        "- 当前应用自身许可证待确认（Q-18）；正式发布前必须补齐根 `LICENSE` 与版权声明，"
-        "并将本通知与 SBOM、许可证审计随版本归档（PRD §15、RELEASE §6/§10）。"
+        "- 应用自身许可证为 Auronex Proprietary License（免费专有授权，见根 `LICENSE`，Copyright (c) 2026 Wylnexus）；"
+        "本通知与 SBOM、许可证审计随版本归档（PRD §15、RELEASE §6/§10）。"
     )
     add("")
 

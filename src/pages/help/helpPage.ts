@@ -5,7 +5,7 @@
 //! 2. 离线帮助（`HELP_TOPICS`，含指纹与 SFTP 冲突上下文提示）；
 //! 3. 手动检查更新：只查官方稳定版发布源，展示版本/平台兼容性/发布说明；
 //!    不自动下载/安装/回滚；打开官方发布页前必须经外部链接确认；
-//! 4. 关于：应用名、版本、许可证（待确认标注）、官方仓库/发布页（确认后打开）；
+//! 4. 关于：应用名、版本、许可证（Auronex Proprietary License）、官方仓库/发布页（确认后打开）；
 //!    缺省字段回退英文默认文案；
 //! 5. 数据与卸载：卸载/保留指南、数据位置、创建备份、备份列表、从备份恢复
 //!    （确认后执行，成功后回调 `onDataChanged`）、重置本地数据（先展示预览，
@@ -72,8 +72,8 @@ export const ABOUT_FALLBACK_EN = {
   name: "Auronex Remote Access Studio",
   version: "unknown",
   licensePending:
-    "License pending (to be confirmed); third-party licenses are listed in docs/LICENSE_AUDIT.md.",
-  license: "See docs/LICENSE_AUDIT.md for license information.",
+    "Auronex Proprietary License (free proprietary; Copyright (c) 2026 Wylnexus; see LICENSE). Third-party licenses are listed in docs/LICENSE_AUDIT.md.",
+  license: "Auronex Proprietary License (see LICENSE); third-party licenses in docs/LICENSE_AUDIT.md.",
   repoUrl: OFFICIAL_REPO_URL_FALLBACK,
   releasePage: OFFICIAL_RELEASE_PAGE,
 } as const;
@@ -379,7 +379,9 @@ export class HelpPage {
       const licenseRow = el("dd", "about-license");
       licenseRow.append(el("span", undefined, about.license));
       if (about.licensePending) {
-        licenseRow.append(" ", el("span", "status-badge status-pending", "许可证待确认（Q-18）"));
+        licenseRow.append(" ", el("span", "status-badge status-pending", "许可证待确认"));
+      } else {
+        licenseRow.append(" ", el("span", "status-badge status-ok", "免费专有授权"));
       }
       list.append(el("dt", undefined, "许可证"), licenseRow);
 
@@ -849,7 +851,7 @@ export class HelpPage {
         el(
           "p",
           "help-hint",
-          "以下为随应用分发的第三方组件许可证、版权声明与通知全文（与仓库根 THIRD-PARTY-NOTICES.md 同源）。应用自身许可证仍待确认（Q-18）。",
+          "以下为随应用分发的第三方组件许可证、版权声明与通知全文（与仓库根 THIRD-PARTY-NOTICES.md 同源）。应用自身许可证为 Auronex Proprietary License（免费专有授权，Copyright (c) 2026 Wylnexus；见根 LICENSE）。",
         ),
       );
       const pre = el("pre", "notices-text");

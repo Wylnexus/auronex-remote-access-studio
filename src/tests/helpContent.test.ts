@@ -423,11 +423,12 @@ describe("SHORTCUTS 与 terminalPage / findBar 实际实现一致（RT-12-10）"
 });
 
 describe("LICENSE_NOTE 与 HELP_OFFLINE_NOTE（RT-12-12、RT-12-10、Q-18）", () => {
-  it("LICENSE_NOTE 标注应用自身许可证待确认（Q-18）、第三方审计与发布通知", () => {
-    expect(LICENSE_NOTE).toContain("许可证待确认");
-    expect(LICENSE_NOTE).toContain("许可证");
-    expect(LICENSE_NOTE).toContain("待确认");
-    expect(LICENSE_NOTE).toContain("Q-18");
+  it("LICENSE_NOTE 标注应用自身免费专有授权（Auronex Proprietary License）、第三方审计与发布通知", () => {
+    expect(LICENSE_NOTE).toContain("Auronex Proprietary License");
+    expect(LICENSE_NOTE).toContain("免费专有授权");
+    expect(LICENSE_NOTE).toContain("Copyright (c) 2026 Wylnexus");
+    expect(LICENSE_NOTE).toContain("禁止转售");
+    expect(LICENSE_NOTE).toContain("LICENSE");
     expect(LICENSE_NOTE).toContain("docs/LICENSE_AUDIT.md");
     expect(LICENSE_NOTE).toContain("第三方");
     expect(LICENSE_NOTE).toContain("版权通知");

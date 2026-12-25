@@ -592,7 +592,7 @@ def build_sbom(version: str, timestamp: str, cache: CacheData) -> dict:
         "properties": [
             {
                 "name": "auronex:applicationLicense",
-                "value": "pending-Q-18 (see docs/OPEN_QUESTIONS.md; no root LICENSE yet)",
+                "value": "Auronex-Proprietary-1.0 (free proprietary; see LICENSE; Copyright (c) 2026 Wylnexus)",
             },
             {"name": "auronex:sbomGenerator", "value": "scripts/generate_sbom.py"},
             {

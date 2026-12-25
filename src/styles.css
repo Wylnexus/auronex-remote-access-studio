@@ -982,6 +982,11 @@ input[type="radio"] {
   background: var(--color-warning-bg);
 }
 
+.status-ok {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+}
+
 .db-failure-reason {
   font-weight: 700;
   color: var(--color-error);

@@ -5,6 +5,9 @@ description = "Cross-platform SSH desktop client"
 authors = ["Auronex"]
 edition = "2021"
 rust-version = "1.92"
+# 应用自身以免费专有授权发布（Auronex Proprietary License，见仓库根 LICENSE）。
+# 使用 license-file 避免未知 SPDX 触发许可证审计 unknown。
+license-file = "LICENSE"
 
 [lib]
 name = "auronex_remote_access_studio_lib"

@@ -1,7 +1,7 @@
 # 第三方组件许可证通知（Third-Party Notices）
 
 - 应用：Auronex Remote Access Studio 0.1.0
-- 应用自身许可证与版权声明：**待确认（Q-18，见 `docs/OPEN_QUESTIONS.md`）**。仓库当前没有根 `LICENSE`，本文件仅覆盖第三方开源组件，不包含也不代替应用自身许可证。
+- 应用自身许可证与版权声明：**Auronex Proprietary License（免费专有授权，Copyright (c) 2026 Wylnexus）**，全文见仓库根 `LICENSE`、`CLA.md`、`TRADEMARK.md`。本文件仅覆盖第三方开源组件，不包含也不代替应用自身许可证；第三方组件的许可证独立于应用自身许可证。
 - 生成方式：由 `scripts/generate_notices.py` 从 `src-tauri/Cargo.lock`、`pnpm-lock.yaml` 与 `scripts/data/` 缓存确定性生成（无时间戳）；请勿手工编辑本文件。
 - 重新生成：`python3 scripts/generate_notices.py`（离线，只读缓存）。依赖升级后由维护者联网执行 `python3 scripts/generate_sbom.py --refresh` 刷新缓存，再重新生成本文件与 SBOM/审计。
 - 审计覆盖：Rust 外部包（`src-tauri/Cargo.lock`）536 个；npm 包（`pnpm-lock.yaml`）101 个（runtime 3 个、build 98 个）；合计 **637** 个组件。
@@ -23090,5 +23090,5 @@ SOFTWARE.
 
 - `MPL-2.0`：按文件级弱 copyleft 允许，但保留版权与许可证声明；如修改受 MPL-2.0 覆盖的文件，需按 MPL-2.0 披露对应源码。
 - 强 copyleft（GPL/AGPL/SSPL 等）与未知/缺失许可证在本策略下阻断发布；当前快照无阻断项。该策略为候选政策，待 Q-05/Q-15 法律与负责人确认（见 `docs/ADR/ADR-009-sbom-license-policy.md`）。
-- 当前应用自身许可证待确认（Q-18）；正式发布前必须补齐根 `LICENSE` 与版权声明，并将本通知与 SBOM、许可证审计随版本归档（PRD §15、RELEASE §6/§10）。
+- 应用自身许可证为 Auronex Proprietary License（免费专有授权，见根 `LICENSE`，Copyright (c) 2026 Wylnexus）；本通知与 SBOM、许可证审计随版本归档（PRD §15、RELEASE §6/§10）。
 

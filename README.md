@@ -2,13 +2,16 @@
 
 Auronex SSH 工作台是一款跨平台 SSH 桌面客户端（Rust + Tauri + 系统 WebView），采用三栏桌面开发工具布局：左侧主机导航（分组 → IP 主机 → 命名子标签）、中间 SSH 终端工作区（主机标签 + 会话标签 + 工具栏 + 深色终端）、右侧 SFTP 文件导航（目录树 + 文件列表 + 传输任务）。所有主机配置、日志与备份保存在本机；不包含遥测、不后台上传数据、不自动更新。
 
-> **当前版本状态：0.1.0 内部候选（未签名、未公证、未人工批准）**
+> **当前版本状态：0.1.0 内部候选（未签名、未公证、未人工批准）——应用免费专有授权，核心不开源**
 >
-> - 当前 0.1.0 为**内部候选版本**，尚未在官方发布页发布，**不是稳定正式版**；正式发布被以下事项阻断：macOS 签名+公证与 Windows 签名（Q-16，未配置证书）、应用自身许可证（Q-18，仓库暂无根 `LICENSE`）、三平台安装包级验收与人工批准（Q-20）。
-> - 候选包为 `unsigned-candidate`：`signed=false`、`notarized=false`、`publishReady=false`。macOS 首次打开需右键“打开”或在“系统设置 → 隐私与安全性”中放行；Windows 会提示“未知发布者”。**不要**将候选包当作正式稳定版分发。
-> - **三栏工作台与连接体验为最新重构**（阶段 11–12 / C8–C11）：左侧主机树、中间双层标签与工具栏、右侧 SFTP 面板与拖拽上传；子标签默认“标签1/标签2…”，新建主机默认 `root` 并可在创建时保存密码（系统钥匙串）、创建后自动创建“标签1”并连接 SSH；子标签创建/复制后自动连接；`⌘D`（Windows/Linux `Ctrl+Shift+D`）复制当前子标签为下一个“标签N”。`docs/RELEASE_CANDIDATE_0.1.0.md` 记录的 C4 候选包早于本次重构，本地测试包以 `~/Desktop/AI/auronex-0.1.0-test/` 最新说明（C11 构建）为准；新 UI 的 CI 候选由最新提交的 run 重新构建（见 `docs/BUILD_BASELINE.md` §12–§13）。
-> - 个人开发者如何完成 Q-18 许可证与 Q-16 签名/公证：见 [docs/SOLO_DEVELOPER_GUIDE.md](docs/SOLO_DEVELOPER_GUIDE.md)。
-> - **维护者决定（2026-12-24）**：项目暂时保持**内部未签名候选**状态——不申请签名/公证、不进行正式发布、不对外分发；Q-16/Q-18/Q-20/Q-05/Q-07/Q-15 维持待确认。需要转为正式发布时，按 [SOLO_DEVELOPER_GUIDE.md](docs/SOLO_DEVELOPER_GUIDE.md) 与 [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) 恢复流程。
+> - **许可证（Q-18 已定版）**：应用以 **Auronex Proprietary License（免费专有授权）** 发布，全文见根 [LICENSE](LICENSE)；允许免费使用（含商业环境内部使用）与免费原样转发安装包，禁止转售/收费再分发、反编译做竞品、抽取核心当 SDK 出售；修改版必须改名，Auronex 名称与图标商标保留（见 [TRADEMARK.md](TRADEMARK.md)）；外部贡献须签署 [CLA.md](CLA.md)。核心协议/存储/SDK 为私有专有实现，**不开源**；SDK 预留二进制 + 商用 EULA 授权（见 `docs/SDK_EULA_DRAFT.md`）。第三方开源组件许可证与版权通知见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+> - **零费用分发方案（Q-16 定版）**：不购买 Apple Developer 与 Windows 代码签名证书；Windows 走 **Microsoft Store + MSIX**（Store 签名），macOS 为**未公证 DMG（ad-hoc 签名）** + GitHub Releases + Homebrew tap，Linux 为 DEB/RPM + Flathub；公开仓启用 GitHub Artifact Attestations。
+> - 当前 0.1.0 为**内部候选版本**，尚未在官方发布页发布，**不是稳定正式版**；正式发布仍需三平台安装包级验收与人工批准（Q-20）。候选包为 `unsigned-candidate`：`signed=false`、`notarized=false`、`publishReady=false`。
+>   - **macOS 打开方式**：未公证，首次打开右键“打开”→ 仍要打开；或“系统设置 → 隐私与安全性”放行；备选 `xattr -dr com.apple.quarantine "/Applications/Auronex Remote Access Studio.app"`。
+>   - **Windows 打开方式**：MSIX 通过 Microsoft Store 分发（Store 签名）；GitHub Releases 的 MSI/NSIS 未签名，SmartScreen 提示“未知发布者”时核对 SHA-256 后“更多信息 → 仍要运行”。
+>   - **Linux**：DEB/RPM 通过 SHA-256 校验；Flathub 提交材料见 `docs/DISTRIBUTION.md`。
+> - **三栏工作台与连接体验为最新重构**（阶段 11–12 / C8–C11）：左侧主机树、中间双层标签与工具栏、右侧 SFTP 面板与拖拽上传；子标签默认“标签1/标签2…”，新建主机默认 `root` 并可在创建时保存密码（系统钥匙串）、创建后自动创建“标签1”并连接 SSH；子标签创建/复制后自动连接；`⌘D`（Windows/Linux `Ctrl+Shift+D`）复制当前子标签为下一个“标签N”。
+> - 发布操作与零费用分发步骤见 [docs/SOLO_DEVELOPER_GUIDE.md](docs/SOLO_DEVELOPER_GUIDE.md)、[docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) 与 [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)。
 
 ---
 
@@ -295,7 +298,7 @@ pnpm tauri build
 
 ## 许可证与第三方通知
 
-- **应用自身许可证：待确认（Q-18）**；仓库暂无根 `LICENSE`，关于页/通知如实标注；选择与落地步骤见 [docs/SOLO_DEVELOPER_GUIDE.md](docs/SOLO_DEVELOPER_GUIDE.md) §1。
+- **应用自身许可证：Auronex Proprietary License（免费专有授权，Copyright (c) 2026 Wylnexus）**，全文见根 [LICENSE](LICENSE)；关于页/第三方通知/README 已同步；外部贡献须签署 [CLA.md](CLA.md)，品牌见 [TRADEMARK.md](TRADEMARK.md)；核心/SDK 保留商用授权（`docs/SDK_EULA_DRAFT.md`，待律师复审）。
 - **第三方组件**：设置与帮助 → 关于 → **查看第三方通知** 可阅读全文（与仓库根 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 同源、编译期嵌入）；随候选包提供。审计摘要：Rust 外部 536 + npm 101 = **637** 组件；allowed 582 / review 55 / blocked 0 / unknown 0；唯一许可/版权文本 320 份，覆盖 568/637（89.2%），缺口 69 个如实列清单。详见 [docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md)、[release/0.1.0/sbom.cdx.json](release/0.1.0/sbom.cdx.json)、[release/0.1.0/license-audit.json](release/0.1.0/license-audit.json)。
 - 正式发布前需完成 Q-05/Q-18/Q-15/Q-16/Q-20 与人工验收，见 [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)。
 
