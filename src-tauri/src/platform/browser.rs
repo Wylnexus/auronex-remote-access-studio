@@ -1,6 +1,6 @@
 //! 系统浏览器打开官方链接（PRD §12 / SECURITY §7 / ADR-008 / RT-12-11）。
 //!
-//! 只接受已通过 [`crate::security::url_policy::validate_external_url`] 的
+//! 只接受已通过 [`auronex_core::security::url_policy::validate_external_url`] 的
 //! 官方 HTTPS URL：
 //! - macOS：`open <url>`
 //! - Windows：`rundll32 url.dll,FileProtocolHandler <url>`
@@ -13,7 +13,7 @@
 
 use std::process::{Command, Stdio};
 
-use crate::security::url_policy::validate_external_url;
+use auronex_core::security::url_policy::validate_external_url;
 
 /// 支持的系统浏览器启动平台（仅 macOS / Windows / Linux）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

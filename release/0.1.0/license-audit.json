@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T17:32:26+08:00",
+  "generatedAt": "2026-12-25T17:46:25+08:00",
   "version": "0.1.0",
   "application": "Auronex Remote Access Studio",
   "policy": {
@@ -1010,8 +1010,8 @@
   },
   "inputs": {
     "cargoLock": "src-tauri/Cargo.lock",
-    "cargoLockSha256": "678b237611c25346d3dd52db9432c7e507e6788f19418c4455d1433b2a3eda57",
-    "cargoPackages": 537,
+    "cargoLockSha256": "7735d020031d2f6f77fe28cd9c9f85b76a1487b9f516c9c05932f8d1e74bce81",
+    "cargoPackages": 538,
     "cargoExternalPackages": 536,
     "pnpmLock": "pnpm-lock.yaml",
     "pnpmLockSha256": "deccca2949cd1555401b54616e764496ec4d9e7da0892ae397a514f9280ffbf0",

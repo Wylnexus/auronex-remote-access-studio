@@ -1706,8 +1706,9 @@ class CommittedArtifactTests(unittest.TestCase):
 
     def test_cache_matches_current_lockfiles(self) -> None:
         cache = license_common.load_cache(REPO_ROOT, REPO_ROOT / "scripts" / "data")
+        # 537 -> 538: auronex-core workspace member is a local package (not external).
         self.assertEqual(cache.cargo_external_count, 536)
-        self.assertEqual(cache.cargo_package_count, 537)
+        self.assertEqual(cache.cargo_package_count, 538)
         self.assertEqual(cache.npm_count, 101)
         self.assertEqual(cache.locks["cargo"]["lockSha256"], license_common.sha256_file(REPO_ROOT / "src-tauri" / "Cargo.lock"))
         self.assertEqual(cache.locks["npm"]["lockSha256"], license_common.sha256_file(REPO_ROOT / "pnpm-lock.yaml"))

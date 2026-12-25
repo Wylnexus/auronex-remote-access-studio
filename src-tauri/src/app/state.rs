@@ -12,10 +12,10 @@
 
 use std::sync::Arc;
 
-use crate::adapters::sftp::SftpManager;
-use crate::adapters::ssh::SshManager;
-use crate::app::runtime::AppRuntime;
-use crate::storage::Database;
+use auronex_core::adapters::sftp::SftpManager;
+use auronex_core::adapters::ssh::SshManager;
+use auronex_core::runtime::AppRuntime;
+use auronex_core::storage::Database;
 
 pub struct AppState {
     /// Live database handle. In recovery mode this is an in-memory

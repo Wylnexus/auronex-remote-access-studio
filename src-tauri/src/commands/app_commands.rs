@@ -21,18 +21,18 @@ use tauri::State;
 use crate::app::state::AppState;
 use crate::platform::browser;
 use crate::platform::preflight;
-use crate::security::url_policy::{
+use auronex_core::security::url_policy::{
     validate_external_url, OFFICIAL_RELEASE_PAGE, OFFICIAL_REPO_URL,
 };
-use crate::storage::recovery::{
+use auronex_core::storage::recovery::{
     backup_path, classify_open_error, create_backup, delete_app_data, inspect_database,
     list_backups, restore_backup_from_dir, restore_recovery_database, RecoveryError,
 };
-use crate::telemetry::log_store::LogView;
+use auronex_core::telemetry::log_store::LogView;
 
 pub use crate::platform::preflight::EnvironmentReport;
-pub use crate::storage::recovery::{BackupEntry, DbInspection, RestoreOutcome};
-pub use crate::telemetry::startup::{AbnormalExitInfo, UnfinishedTransfer};
+pub use auronex_core::storage::recovery::{BackupEntry, DbInspection, RestoreOutcome};
+pub use auronex_core::telemetry::startup::{AbnormalExitInfo, UnfinishedTransfer};
 
 /// 应用展示名（关于页标题）。
 pub const APP_NAME: &str = "Auronex Remote Access Studio";
@@ -590,12 +590,12 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
-    use crate::adapters::sftp::SftpManager;
-    use crate::adapters::ssh::{NullEventSink, SshManager};
-    use crate::app::runtime::{AppRuntime, RuntimePaths};
-    use crate::storage::Database;
-    use crate::telemetry::log_store::{LocalLog, LogPolicy};
-    use crate::telemetry::startup::StartupReport;
+    use auronex_core::adapters::sftp::SftpManager;
+    use auronex_core::adapters::ssh::{NullEventSink, SshManager};
+    use auronex_core::runtime::{AppRuntime, RuntimePaths};
+    use auronex_core::storage::Database;
+    use auronex_core::telemetry::log_store::{LocalLog, LogPolicy};
+    use auronex_core::telemetry::startup::StartupReport;
 
     static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 

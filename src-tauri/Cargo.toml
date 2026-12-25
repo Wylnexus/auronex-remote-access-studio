@@ -25,38 +25,43 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
+# Core library: proprietary, not published. During the public shell phase this
+# is a local path dependency; in the private-core distribution it is replaced
+# by a prebuilt binary + commercial EULA (see docs/DISTRIBUTION.md).
+auronex-core = { path = "auronex-core" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+base64 = "0.23.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "fs"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+russh-sftp = "4.0.0"
 # No `devtools` feature: development debugging is disabled in production.
 # No shell / fs / http / updater plugins: minimal IPC surface.
 tauri = { version = "2.13.1", features = [] }
 # Approved (ADR-004 / DEPENDENCY_REVIEW §3.3; owner approval 2026-12-22).
 # v1 feature covers macOS Keychain / Windows Credential Manager / Linux Secret Service.
-keyring = { version = "4.2.0", features = ["v1"] }
 
 # Approved (ADR-005 / DEPENDENCY_REVIEW §6; owner approval 2026-12-22).
 # Exact versions already resolved transitively by tauri in Cargo.lock; the
 # backup export/restore format (stage 2) serializes through them.
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
 
 # Approved (DEPENDENCY_REVIEW §6; owner approval 2026-12-22;
 # ADR-001 covers russh only and does not record these two).
 # Already resolved transitively by tauri; used only to compute the
 # OpenSSH-style SHA-256 host key fingerprint (PRD §6 / RT-06-05).
-sha2 = "0.11.3"
-base64 = "0.23.1"
 # Approved (ADR-005 / DEPENDENCY_REVIEW §3.6; owner approval 2026-12-22).
-rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 # Approved (ADR-001 / DEPENDENCY_REVIEW §3.1; owner approval 2026-12-22).
 # Pure-Rust SSH-2 client; used by the stage 4 transport adapter. Default
 # features include the aws-lc-rs crypto backend (see ADR-001 影响).
-russh = "0.66.2"
 # Approved (ADR-001 / DEPENDENCY_REVIEW §3.2; owner approval 2026-12-22).
 # SFTP v3 client over a russh channel; stage 7 file management.
-russh-sftp = "4.0.0"
 # Async runtime required by russh. Approved (owner approval 2026-12-22).
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
 
 [dev-dependencies]
 # Test-only: generating throwaway Ed25519/RSA keys for transport tests.
 rand = { version = "0.10", features = ["thread_rng"] }
+
+[workspace]
+members = ["auronex-core"]
+resolver = "2"

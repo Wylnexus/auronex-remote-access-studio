@@ -10,9 +10,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 use crate::app::state::AppState;
-use crate::domain::group::{Group, GroupRepository, MAX_GROUP_ID_LEN, MAX_GROUP_NAME_LEN};
-use crate::storage::error::StorageError;
-use crate::storage::Database;
+use auronex_core::domain::group::{Group, GroupRepository, MAX_GROUP_ID_LEN, MAX_GROUP_NAME_LEN};
+use auronex_core::storage::error::StorageError;
+use auronex_core::storage::Database;
 
 fn now_secs() -> i64 {
     SystemTime::now()
@@ -163,7 +163,7 @@ pub fn delete_group(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::repositories::{Host, HostRepository};
+    use auronex_core::storage::repositories::{Host, HostRepository};
 
     fn sample_host(id: &str, group: Option<&str>) -> Host {
         Host {

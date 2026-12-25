@@ -12,11 +12,11 @@ use tauri::State;
 
 use crate::app::state::AppState;
 use crate::commands::credential_commands::{delete_saved_password_for_host_id, keychain_store};
-use crate::domain::host_service::{
+use auronex_core::domain::host_service::{
     filter_hosts, preview_batch, BatchAction, HostQuery, SortField, SortSpec,
 };
-use crate::storage::repositories::host_repository::BatchOperation;
-use crate::storage::{Host, HostRepository, StorageError};
+use auronex_core::storage::repositories::host_repository::BatchOperation;
+use auronex_core::storage::{Host, HostRepository, StorageError};
 
 fn now_secs() -> i64 {
     SystemTime::now()
@@ -232,7 +232,7 @@ pub fn duplicate_host(
         .get(&source_id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| StorageError::Validation("unknown_host".to_string()).to_string())?;
-    let copy = crate::domain::host_service::copy_host(&source, new_id, new_name, now_secs())
+    let copy = auronex_core::domain::host_service::copy_host(&source, new_id, new_name, now_secs())
         .map_err(|e| e.to_string())?;
     repo.insert(&copy).map_err(|e| e.to_string())?;
     Ok(HostView::from(&copy))

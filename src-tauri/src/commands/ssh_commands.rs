@@ -10,12 +10,12 @@ use std::sync::Arc;
 
 use tauri::{Emitter, State};
 
-use crate::adapters::ssh::{
-    ConnectAuth, SessionEventSink, SshError, SshEvent, TerminalCapabilities,
-};
 use crate::app::state::AppState;
 use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth};
-use crate::storage::{Database, Host, HostRepository};
+use auronex_core::adapters::ssh::{
+    ConnectAuth, SessionEventSink, SshError, SshEvent, TerminalCapabilities,
+};
+use auronex_core::storage::{Database, Host, HostRepository};
 
 /// Tauri event name for connection events (output, state, prompts).
 pub const SSH_EVENT: &str = "ssh://event";
@@ -178,7 +178,7 @@ async fn ssh_connect_for_state(
 #[allow(clippy::too_many_arguments)]
 async fn ssh_connect_for_state_with_store(
     state: &AppState,
-    store: Option<&dyn crate::adapters::credential_store::CredentialStore>,
+    store: Option<&dyn auronex_core::adapters::credential_store::CredentialStore>,
     host_id: String,
     auth: ConnectAuth,
     cols: u32,
@@ -356,7 +356,7 @@ fn host_key_forget_for_state(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::ssh::SshError;
+    use auronex_core::adapters::ssh::SshError;
 
     fn host() -> Host {
         Host {
@@ -471,10 +471,10 @@ mod tests {
     #[test]
     fn manager_constructor_accepts_in_memory_db_and_null_sink() {
         // Compile-time/type sanity for the app composition root.
-        let db = Arc::new(crate::storage::Database::open_in_memory().expect("db"));
-        let _manager = crate::adapters::ssh::SshManager::new(
+        let db = Arc::new(auronex_core::storage::Database::open_in_memory().expect("db"));
+        let _manager = auronex_core::adapters::ssh::SshManager::new(
             db,
-            Arc::new(crate::adapters::ssh::NullEventSink),
+            Arc::new(auronex_core::adapters::ssh::NullEventSink),
         );
     }
 
@@ -492,12 +492,12 @@ mod tests {
     }
 
     fn test_state(label: &str, db_available: bool) -> AppState {
-        use crate::adapters::sftp::SftpManager;
-        use crate::adapters::ssh::{NullEventSink, SshManager};
-        use crate::app::runtime::{AppRuntime, RuntimePaths};
-        use crate::storage::Database;
-        use crate::telemetry::log_store::{LocalLog, LogPolicy};
-        use crate::telemetry::startup::StartupReport;
+        use auronex_core::adapters::sftp::SftpManager;
+        use auronex_core::adapters::ssh::{NullEventSink, SshManager};
+        use auronex_core::runtime::{AppRuntime, RuntimePaths};
+        use auronex_core::storage::Database;
+        use auronex_core::telemetry::log_store::{LocalLog, LogPolicy};
+        use auronex_core::telemetry::startup::StartupReport;
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         static COUNTER: AtomicUsize = AtomicUsize::new(0);

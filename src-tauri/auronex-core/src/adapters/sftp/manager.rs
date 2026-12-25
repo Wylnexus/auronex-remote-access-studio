@@ -108,7 +108,7 @@ pub struct SftpConnection {
     pub host_id: String,
     /// 列表状态使用内部可变性（Arc 共享下更新，RT-10-04）。
     pub list: std::sync::Mutex<SftpListState>,
-    pub(crate) sftp: AsyncMutex<SftpSession>,
+    pub sftp: AsyncMutex<SftpSession>,
 }
 
 /// 每主机多会话的 SFTP 管理器 + 全局任务队列。

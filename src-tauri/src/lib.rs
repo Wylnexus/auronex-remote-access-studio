@@ -1,11 +1,10 @@
-pub mod adapters;
 pub mod app;
 pub mod commands;
-pub mod domain;
 pub mod platform;
-pub mod security;
-pub mod storage;
-pub mod telemetry;
+
+// Core modules live in the `auronex-core` workspace member (proprietary).
+// Re-export them so the shell crate keeps a stable module path.
+pub use auronex_core::{adapters, domain, runtime, security, storage, telemetry};
 
 use std::path::PathBuf;
 use std::sync::Arc;

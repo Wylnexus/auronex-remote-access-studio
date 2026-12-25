@@ -6,7 +6,7 @@ Usage:
       [--output PATH] [--version 0.1.0] [--commit SHA] [--pnpm CMD]
 
 Suites (run sequentially from the repository root derived from this script):
-1. rust-unit:      cargo test --manifest-path src-tauri/Cargo.toml --locked (timeout 1800s)
+1. rust-unit:      cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace (timeout 1800s)
 2. frontend-unit:  <pnpm> test                                      (timeout 600s)
 3. scripts-unit:   python3 -m unittest discover -s scripts/tests    (timeout 600s)
 
@@ -89,6 +89,7 @@ DEFAULT_TIMEOUTS: Dict[str, int] = {
 CARGO_TEST_COMMAND: List[str] = [
     "cargo",
     "test",
+    "--workspace",
     "--manifest-path",
     "src-tauri/Cargo.toml",
     "--locked",

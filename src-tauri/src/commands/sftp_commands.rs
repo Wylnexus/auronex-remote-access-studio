@@ -12,10 +12,10 @@ use russh_sftp::protocol::OpenFlags;
 use tauri::{Emitter, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::adapters::sftp::manager::{SftpError, SftpManager};
 use crate::app::state::AppState;
 use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth};
-use crate::storage::HostRepository;
+use auronex_core::adapters::sftp::manager::{SftpError, SftpManager};
+use auronex_core::storage::HostRepository;
 
 /// 命令错误：code + message，无秘密。
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
@@ -60,7 +60,7 @@ fn log_failure(state: &AppState, error: SftpCommandError) -> SftpCommandError {
 }
 
 /// 目录条目（与后端 SftpEntry 同形，camelCase）。
-pub use crate::adapters::sftp::SftpEntry;
+pub use auronex_core::adapters::sftp::SftpEntry;
 
 /// 连接 SFTP（独立于终端的 SSH 连接；首版仅密码认证）。
 #[tauri::command(rename_all = "camelCase")]
@@ -103,7 +103,7 @@ pub async fn sftp_connect(
                 },
             )
         })?;
-        let crate::adapters::ssh::manager::ConnectAuth::Password { password } = auth else {
+        let auronex_core::adapters::ssh::manager::ConnectAuth::Password { password } = auth else {
             return Err(log_failure(
                 &state,
                 SftpCommandError {
@@ -125,7 +125,7 @@ async fn sftp_connect_for_state(
     // 恢复模式下数据库不可用：拒绝连接（不把占位库当作真实主机数据）。
     require_db(state)?;
     let sftp = Arc::clone(&state.sftp);
-    let auth = crate::adapters::ssh::manager::ConnectAuth::Password { password };
+    let auth = auronex_core::adapters::ssh::manager::ConnectAuth::Password { password };
     match sftp.connect(&host_id, &auth).await {
         Ok(session_id) => Ok(session_id),
         Err(error) => Err(log_failure(state, SftpCommandError::from(error))),
@@ -263,7 +263,7 @@ pub async fn sftp_download(
 #[tauri::command(rename_all = "camelCase")]
 pub fn sftp_tasks(
     state: State<'_, AppState>,
-) -> Result<Vec<crate::domain::sftp_queue::SftpTask>, SftpCommandError> {
+) -> Result<Vec<auronex_core::domain::sftp_queue::SftpTask>, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
     Ok(sftp.task_list())
 }
@@ -305,7 +305,7 @@ pub async fn sftp_pump(
 ) -> Result<bool, SftpCommandError> {
     let sftp = Arc::clone(&state.sftp);
     let result =
-        crate::adapters::sftp::transfer::pump_queue(&sftp, &sftp.transfer_tokens, |event| {
+        auronex_core::adapters::sftp::transfer::pump_queue(&sftp, &sftp.transfer_tokens, |event| {
             let _ = app.emit(SFTP_EVENT, event);
         })
         .await;
@@ -458,8 +458,8 @@ fn map_client_error(error: &russh_sftp::client::error::Error) -> SftpCommandErro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::ssh::manager::ConnectAuth;
-    use crate::domain::sftp_queue::SftpTaskStatus;
+    use auronex_core::adapters::ssh::manager::ConnectAuth;
+    use auronex_core::domain::sftp_queue::SftpTaskStatus;
 
     #[test]
     fn sftp_command_error_has_stable_codes() {
@@ -548,12 +548,12 @@ mod tests {
     }
 
     fn test_state(label: &str, db_available: bool) -> AppState {
-        use crate::adapters::sftp::SftpManager;
-        use crate::adapters::ssh::{NullEventSink, SshManager};
-        use crate::app::runtime::{AppRuntime, RuntimePaths};
-        use crate::storage::Database;
-        use crate::telemetry::log_store::{LocalLog, LogPolicy};
-        use crate::telemetry::startup::StartupReport;
+        use auronex_core::adapters::sftp::SftpManager;
+        use auronex_core::adapters::ssh::{NullEventSink, SshManager};
+        use auronex_core::runtime::{AppRuntime, RuntimePaths};
+        use auronex_core::storage::Database;
+        use auronex_core::telemetry::log_store::{LocalLog, LogPolicy};
+        use auronex_core::telemetry::startup::StartupReport;
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         static COUNTER: AtomicUsize = AtomicUsize::new(0);

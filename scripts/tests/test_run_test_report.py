@@ -783,7 +783,7 @@ class LockedCargoAndCiFieldTests(unittest.TestCase):
         )
         self.assertEqual(
             specs[0][1],
-            ["cargo", "test", "--manifest-path", "src-tauri/Cargo.toml", "--locked"],
+            ["cargo", "test", "--workspace", "--manifest-path", "src-tauri/Cargo.toml", "--locked"],
         )
         self.assertIn("--locked", specs[0][1])
         self.assertEqual(specs[0][2], 1800)

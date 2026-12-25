@@ -15,14 +15,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::State;
 
-use crate::adapters::credential_store::{
+use crate::app::state::AppState;
+use crate::commands::host_commands::HostView;
+use auronex_core::adapters::credential_store::{
     CredentialError, CredentialRef, CredentialStore, KeychainCredentialStore, SecretHandle,
     MAX_CREDENTIAL_REF_LEN,
 };
-use crate::adapters::ssh::ConnectAuth;
-use crate::app::state::AppState;
-use crate::commands::host_commands::HostView;
-use crate::storage::{Database, Host, HostRepository};
+use auronex_core::adapters::ssh::ConnectAuth;
+use auronex_core::storage::{Database, Host, HostRepository};
 
 /// 应用在系统钥匙串中的服务名前缀。
 pub const CREDENTIAL_SERVICE_PREFIX: &str = "auronex-remote-access-studio:";
@@ -145,7 +145,7 @@ pub fn save_host_password_with_store(
     if let Err(error) = HostRepository::new(db).update(&updated, existing.updated_at) {
         // 回滚凭据写入（尽力而为；失败也不暴露旧/新秘密）。
         let _ = store.delete(&credential_ref);
-        let code = if matches!(error, crate::storage::StorageError::Conflict) {
+        let code = if matches!(error, auronex_core::storage::StorageError::Conflict) {
             "conflict"
         } else {
             "storage_error"
@@ -186,7 +186,7 @@ pub fn delete_host_password_with_store(
     HostRepository::new(db)
         .update(&updated, existing.updated_at)
         .map_err(|error| {
-            let code = if matches!(error, crate::storage::StorageError::Conflict) {
+            let code = if matches!(error, auronex_core::storage::StorageError::Conflict) {
                 "conflict"
             } else {
                 "storage_error"
@@ -321,7 +321,7 @@ pub fn delete_saved_password_for_host_id(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::credential_store::MockCredentialStore;
+    use auronex_core::adapters::credential_store::MockCredentialStore;
 
     fn db_with_host() -> (Database, Host) {
         let db = Database::open_in_memory().expect("in-memory db");

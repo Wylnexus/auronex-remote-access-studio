@@ -1,9 +1,9 @@
 {
   "cargo": {
     "externalCount": 536,
-    "lockSha256": "678b237611c25346d3dd52db9432c7e507e6788f19418c4455d1433b2a3eda57",
+    "lockSha256": "7735d020031d2f6f77fe28cd9c9f85b76a1487b9f516c9c05932f8d1e74bce81",
     "lockfile": "src-tauri/Cargo.lock",
-    "packageCount": 537
+    "packageCount": 538
   },
   "npm": {
     "buildCount": 98,

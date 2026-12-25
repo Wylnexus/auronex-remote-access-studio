@@ -11,7 +11,6 @@ pub mod host_commands;
 pub mod sftp_commands;
 pub mod ssh_commands;
 
-pub use crate::telemetry::log_store::LogView;
 pub use app_commands::{
     app_info, backup_create, backup_list, backup_restore, clear_logs, data_retention_preview,
     delete_local_data, inspect_logs, open_external_url, recovery_inspect_db, recovery_retry,
@@ -19,6 +18,7 @@ pub use app_commands::{
     DataRetentionPreview, DbInspection, DbStatus, DeleteDataResult, RestoreOutcome, StartupStatus,
     ThirdPartyNotices,
 };
+pub use auronex_core::telemetry::log_store::LogView;
 pub use credential_commands::{delete_host_password, save_host_password, CredentialCommandError};
 pub use group_commands::{create_group, delete_group, list_groups, rename_group, GroupView};
 pub use host_commands::{

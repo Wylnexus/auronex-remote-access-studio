@@ -259,7 +259,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
-name = "auronex-remote-access-studio"
+name = "auronex-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
@@ -271,6 +271,20 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "auronex-remote-access-studio"
+version = "0.1.0"
+dependencies = [
+ "auronex-core",
+ "base64 0.23.1",
+ "rand",
+ "rusqlite",
+ "russh-sftp",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tokio",
