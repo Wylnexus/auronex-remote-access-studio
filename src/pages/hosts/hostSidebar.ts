@@ -155,7 +155,6 @@ export class HostSidebar {
         <header class="side-brand">
           <span class="brand-mark" aria-hidden="true">${icon("logo", 22)}</span>
           <span class="brand-name">Auronex SSH</span>
-          <span class="brand-sub">SSH 工作台</span>
           <button type="button" class="icon-btn" id="left-collapse" title="折叠主机栏" aria-label="折叠主机栏">${icon("chevronsLeft", 16)}</button>
         </header>
         <div class="side-search-row">
@@ -422,14 +421,18 @@ export class HostSidebar {
           </button>
           <span class="host-live status-${aggregate}" title="${statusTitle(aggregate)}" aria-label="${statusTitle(aggregate)}"></span>
           ${host.favorite ? `<span class="host-fav-mark" title="已收藏">${icon("starFilled", 12)}</span>` : ""}
-          <span class="host-actions">
+          ${
+            this.batchMode
+              ? ""
+              : `<span class="host-actions">
             <button type="button" class="icon-btn sm" data-action="host-new-session" data-host-id="${escapeAttr(host.id)}"
                     data-focus-key="new-session:${escapeAttr(host.id)}" title="新建会话" aria-label="为 ${escapeAttr(address)} 新建会话">${icon("plus", 14)}</button>
             <button type="button" class="icon-btn sm" data-action="host-edit" data-host-id="${escapeAttr(host.id)}"
                     data-focus-key="edit:${escapeAttr(host.id)}" title="编辑主机" aria-label="编辑主机 ${escapeAttr(address)}">${icon("edit", 13)}</button>
             <button type="button" class="icon-btn sm" data-action="host-more" data-host-id="${escapeAttr(host.id)}"
                     data-focus-key="more:${escapeAttr(host.id)}" title="更多操作" aria-label="${escapeAttr(address)} 更多操作">${icon("more", 14)}</button>
-          </span>
+          </span>`
+          }
         </div>
         ${sessionsBlock}
       </div>`;
