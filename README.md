@@ -251,7 +251,7 @@ Get-FileHash ".\\Auronex Remote Access Studio_0.1.0_x64_en-US.msi" -Algorithm SH
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm tauri dev                 # 开发模式
+./scripts/dev-run.sh --live    # 本机命令启动（热更新；见 docs/LOCAL_RUN.md）
 pnpm build                     # 仅前端（tsc --noEmit + vite build）
 pnpm test                      # Vitest 前端测试
 
@@ -270,6 +270,8 @@ pnpm tauri build --target x86_64-apple-darwin
 pnpm tauri build
 ```
 
+> 本机推荐用 `./scripts/dev-run.sh`（或 `--live` 热更新 / `--clean` 隔离 HOME）直接命令启动测试，详见 [docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)；`pnpm tauri dev` 在本机因 Node 与 Tauri CLI 原生模块不匹配不可用。
+>
 > 注意：`build.rs` 中 `AppManifest::commands`、`capabilities/minimal.json` 的 `allow-*` 与 `lib.rs` 的 `generate_handler!` 必须保持一致（新增 IPC 命令时三处同步；Rust `every_registered_command_is_acl_allowlisted` 与前端 `security_config` 测试会守护）。否则 Tauri v2 ACL 会在运行时拒绝命令，导致界面“核心启动失败”。
 
 构建/发布/测试记录见 [docs/BUILD_BASELINE.md](docs/BUILD_BASELINE.md)、[docs/RELEASE.md](docs/RELEASE.md)、[docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)。
@@ -305,6 +307,7 @@ pnpm tauri build
 - 许可证审计/通知：[docs/LICENSE_AUDIT.md](docs/LICENSE_AUDIT.md)、[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 - 支持平台：[docs/SUPPORTED_PLATFORMS.md](docs/SUPPORTED_PLATFORMS.md)
 - 产品/架构/安全/测试：[docs/PRD.md](docs/PRD.md)、[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)、[docs/SECURITY.md](docs/SECURITY.md)、[docs/TEST_PLAN.md](docs/TEST_PLAN.md)
+- 本地命令启动：[docs/LOCAL_RUN.md](docs/LOCAL_RUN.md)
 - 构建基线/路线图/待确认/需求追溯/依赖评审：[docs/BUILD_BASELINE.md](docs/BUILD_BASELINE.md)、[docs/ROADMAP.md](docs/ROADMAP.md)、[docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md)、[docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md)、[docs/DEPENDENCY_REVIEW.md](docs/DEPENDENCY_REVIEW.md)
 - 协作规则：[AGENTS.md](AGENTS.md)、[docs/AI_AGENT_RULES.md](docs/AI_AGENT_RULES.md)
 
