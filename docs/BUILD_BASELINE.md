@@ -461,4 +461,5 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `sftpPage.ts`：订阅拖拽；仅当**右栏展开**且指针位于右侧面板时显示放置提示（`.sftp-drop-overlay`，虚线蓝框 “释放以上传到 /当前目录/”）；`drop` 时需已连接 SFTP，否则提示先连接；按计划逐个 `sftpUpload(sessionId, hostId, joinRemote(currentPath,name), path)` 入队并 `pumpTasks`，状态提示“已通过拖拽加入 N 个上传任务 / 跳过失败明细”；同名/文件夹不覆盖、不入队；任务完成/失败/未知走既有事件与任务列表；折叠状态/指针在面板外不触发。
   - 帮助新增 `sftp-upload` 主题说明拖拽规则；README/测试说明/帮助同步。
   - 测试：新增 `sftpDrop.test.ts`（纯逻辑 7 项 + 静态接线/样式/帮助 4 项）；`workspace.test.ts` 更新为“标签N”；共新增/调整测试，前端 396→**407** 通过（17 文件）。
+- 验证结果（C10 工作区）：Rust 427/0/1；前端 **17 文件 / 407 通过**；脚本 256；e2e **1090 passed / 1 ignored / total 1091**；`pnpm build` 通过（JS 545.05 kB / gzip 145.96 kB，CSS 80.10 kB / gzip 15.74 kB）。CI：C8（`82e5196`，run 51708951055）aarch64 runner 取消→失败；**C9（`48c48c0`，run 51710963127）attempt 1 全绿**，产出新 UI 候选 artifact `release-candidate-0.1.0`（36,086,916 bytes，未含 C10 调整）；C10（`4bb479b`，run 51715361899）CI 重建中；本地测试包为 C10 构建（7,071,074 bytes，SHA-256 `67740cc5…`）。
 - 限制：拖拽依赖 Tauri 原生 drag-drop（需在真实桌面窗口验证，探针无法模拟系统级拖拽）；仅支持文件，文件夹暂不支持；拖拽上传不会覆盖同名项（需先删除/重命名远端文件）；`over/enter` 的坐标来自 Tauri 物理像素并按 `devicePixelRatio` 换算，Retina 下已按逻辑坐标判断（本机未做真实拖拽自动化）。

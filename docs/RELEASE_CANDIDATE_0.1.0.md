@@ -9,7 +9,7 @@
 - 人工批准：**未批准**（`approval.status = "pending"`；`releaseBlockers = ["signing-notarization-pending", "human-approval-pending"]`）
 - 维护者决定（2026-12-24）：**暂时保持内部未签名候选**，不申请签名/公证、不对外正式发布/分发；本记录与候选包（CI artifact `release-candidate-0.1.0`，run 51524101291）作为内部候选基线冻结；Q-16/Q-18/Q-20 等仍待确认。转为正式发布前按 `docs/SOLO_DEVELOPER_GUIDE.md`、`docs/RELEASE_CHECKLIST.md` 重新构建、签名/公证、验收与批准。
 
-> **C10 更新（2026-12-25）**：子标签默认命名改为“标签1/标签2…”并新增 SFTP 拖拽上传；内部测试包已更新为 C10 构建（见 `测试说明.md` / 最终汇报）；CI 候选重建后归档。
+> **C10 更新（2026-12-25）**：子标签默认命名改为“标签1/标签2…”并新增 SFTP 拖拽上传；内部测试包已更新为 C10 构建（7,071,074 bytes，SHA-256 `67740cc5…`）。CI：C9（`48c48c0`，run 51710963127 attempt 1）**已全绿**并产出新 UI 候选 artifact `release-candidate-0.1.0`（36,086,916 bytes，含三栏 UI；未含 C10 拖拽/标签命名）；C10（`4bb479b`）CI 重建中，完成后再归档 C10 候选记录。
 
 > **C8 更新（2026-12-25）**：三栏 SSH 工作台 UI 重构后，C4 候选的界面已过时；新 UI 由 C8 的 CI run 重新构建候选包（见 `docs/BUILD_BASELINE.md` §12 与最终汇报）；本文件 C4 产物表仅作历史记录，内部测试请使用最新构建（`~/Desktop/AI/auronex-0.1.0-test/` 或 C8 CI artifact）。
 
