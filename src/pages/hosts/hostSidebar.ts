@@ -38,13 +38,15 @@ import { sanitizeSessionName } from "../../stores/workspace";
 import { nextSessionName } from "../../stores/workspace";
 import type { WorkspaceStore } from "../../stores/workspaceStore";
 import { aggregateHostStatus, type SessionLiveStatus } from "../../stores/sessionStatus";
-import { openHostFormDialog } from "./hostFormDialog";
+import { openHostFormDialog, type HostFormCredentials } from "./hostFormDialog";
 
 export interface HostSidebarCallbacks {
   /** 主机/分组数据变更后由主控制器重新加载并回填 setData。 */
   onDataChanged: () => Promise<void>;
   /** 新建会话后请求打开连接对话框。 */
   onConnectSession: (hostId: string, sessionId: string) => void;
+  /** 新建主机后请求自动创建子标签并连接（带新建时填写的密码/保存选择）。 */
+  onHostCreated: (hostId: string, credentials: HostFormCredentials | null) => void;
   /** 会话被删除（断开活动连接由终端工作区处理）。 */
   onSessionRemoved: (hostId: string, sessionId: string) => void;
   /** 主机被删除（断开/清理工作区由主控制器处理）。 */
@@ -387,10 +389,12 @@ export class HostSidebar {
             <span class="session-dot status-${status}" aria-hidden="true"></span>
             <span class="session-name">${escapeHtml(session.name)}</span>
             <span class="session-actions">
+              <button type="button" class="icon-btn sm" data-action="session-duplicate" data-host-id="${escapeAttr(host.id)}" data-session-id="${escapeAttr(session.id)}"
+                      data-focus-key="duplicate:${escapeAttr(key)}" title="复制子标签" aria-label="复制子标签 ${escapeAttr(session.name)}">${icon("copy", 12)}</button>
               <button type="button" class="icon-btn sm" data-action="session-rename" data-host-id="${escapeAttr(host.id)}" data-session-id="${escapeAttr(session.id)}"
-                      data-focus-key="rename:${escapeAttr(key)}" title="重命名会话" aria-label="重命名会话 ${escapeAttr(session.name)}">${icon("edit", 12)}</button>
+                      data-focus-key="rename:${escapeAttr(key)}" title="重命名子标签" aria-label="重命名子标签 ${escapeAttr(session.name)}">${icon("edit", 12)}</button>
               <button type="button" class="icon-btn sm" data-action="session-delete" data-host-id="${escapeAttr(host.id)}" data-session-id="${escapeAttr(session.id)}"
-                      data-focus-key="delete:${escapeAttr(key)}" title="删除会话" aria-label="删除会话 ${escapeAttr(session.name)}">${icon("close", 12)}</button>
+                      data-focus-key="delete:${escapeAttr(key)}" title="删除子标签" aria-label="删除子标签 ${escapeAttr(session.name)}">${icon("close", 12)}</button>
             </span>
           </div>`;
       })
@@ -399,7 +403,7 @@ export class HostSidebar {
     const sessionsBlock = expanded
       ? sessions.length > 0
         ? `<div class="session-list" role="group" aria-label="${escapeAttr(address)} 的会话">${sessionRows}</div>`
-        : `<div class="session-empty">暂无会话，点击 <strong>+</strong> 创建独立 SSH 会话</div>`
+        : `<div class="session-empty">暂无子标签，点击 <strong>+</strong> 创建独立 SSH 会话</div>`
       : "";
 
     return `
@@ -515,6 +519,9 @@ export class HostSidebar {
         case "session-open":
           this.store.openSession(hostId, sessionId);
           break;
+        case "session-duplicate":
+          this.duplicateSession(hostId, sessionId);
+          break;
         case "session-rename":
           void this.promptRenameSession(hostId, sessionId);
           break;
@@ -592,11 +599,14 @@ export class HostSidebar {
       groups: this.groups,
       initialGroupId,
       createGroup: (name) => this.createGroupFlow(name),
-      onSaved: async (saved, created) => {
+      onSaved: async (saved, created, credentials) => {
         await this.callbacks.onDataChanged();
         if (created) {
           this.store.openHost(saved.id);
-          this.notify(`已创建主机“${displayHostAddress(saved.address)}”`);
+          this.callbacks.onHostCreated(saved.id, credentials ?? null);
+          this.notify(
+            `已创建主机“${displayHostAddress(saved.address)}”${credentials ? "，正在连接 SSH…" : ""}`,
+          );
         } else {
           this.notify(`已保存主机“${displayHostAddress(saved.address)}”`);
         }
@@ -689,6 +699,17 @@ export class HostSidebar {
     if (name === null) return;
     const session = this.store.addSession(hostId, name);
     this.callbacks.onConnectSession(hostId, session.id);
+  }
+
+  /** 复制指定子标签为下一个默认名称（标签N），并请求连接。 */
+  private duplicateSession(hostId: string, sessionId: string): void {
+    const sessions = this.store.get().sessionsByHost[hostId] ?? [];
+    const source = sessions.find((entry) => entry.id === sessionId);
+    if (!source) return;
+    const name = nextSessionName(sessions);
+    const created = this.store.addSession(hostId, name);
+    this.notify(`已复制子标签“${source.name}”为“${name}”`);
+    this.callbacks.onConnectSession(hostId, created.id);
   }
 
   private async promptRenameSession(hostId: string, sessionId: string): Promise<void> {

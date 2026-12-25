@@ -14,6 +14,7 @@ use crate::adapters::ssh::{
     ConnectAuth, SessionEventSink, SshError, SshEvent, TerminalCapabilities,
 };
 use crate::app::state::AppState;
+use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth};
 use crate::storage::{Database, Host, HostRepository};
 
 /// Tauri event name for connection events (output, state, prompts).
@@ -136,11 +137,32 @@ pub async fn ssh_connect(
     cols: u32,
     rows: u32,
     colors_256: Option<bool>,
+    use_saved_password: Option<bool>,
 ) -> Result<String, SshCommandError> {
-    ssh_connect_for_state(&state, host_id, auth, cols, rows, colors_256).await
+    let store = keychain_store().map_err(|error| {
+        let mapped = SshCommandError {
+            code: error.code,
+            message: error.message,
+            host_key: None,
+        };
+        state.runtime.record("ssh", "failed", &mapped.code);
+        mapped
+    })?;
+    ssh_connect_for_state_with_store(
+        &state,
+        Some(&store),
+        host_id,
+        auth,
+        cols,
+        rows,
+        colors_256,
+        use_saved_password.unwrap_or(false),
+    )
+    .await
 }
 
 /// `ssh_connect` 的可测试实现：数据库守卫 + 连接 + 仅错误码日志。
+#[cfg(test)]
 async fn ssh_connect_for_state(
     state: &AppState,
     host_id: String,
@@ -149,10 +171,58 @@ async fn ssh_connect_for_state(
     rows: u32,
     colors_256: Option<bool>,
 ) -> Result<String, SshCommandError> {
+    ssh_connect_for_state_with_store(state, None, host_id, auth, cols, rows, colors_256, false)
+        .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn ssh_connect_for_state_with_store(
+    state: &AppState,
+    store: Option<&dyn crate::adapters::credential_store::CredentialStore>,
+    host_id: String,
+    auth: ConnectAuth,
+    cols: u32,
+    rows: u32,
+    colors_256: Option<bool>,
+    use_saved_password: bool,
+) -> Result<String, SshCommandError> {
     let ssh = Arc::clone(&state.ssh);
     // 恢复模式下数据库不可用：拒绝连接，避免把占位库当作真实主机数据。
     let db = require_db(state)?;
     let host = HostRepository::new(&db).get(&host_id).ok().flatten();
+    // 使用系统钥匙串中保存的密码（仅当 callers 明确请求时）；未保存或读取
+    // 失败返回稳定错误码，不记录密码、不回退明文。
+    let auth = if use_saved_password {
+        match host.as_ref() {
+            Some(host_ref) => {
+                let Some(store) = store else {
+                    let mapped = SshCommandError {
+                        code: "credential_unavailable".to_string(),
+                        message: "系统凭据库不可用，请重新输入密码后连接".to_string(),
+                        host_key: None,
+                    };
+                    state.runtime.record("ssh", "failed", &mapped.code);
+                    return Err(mapped);
+                };
+                match resolve_saved_connect_auth(store, host_ref) {
+                    Ok(resolved) => resolved,
+                    Err(error) => {
+                        let mapped = SshCommandError {
+                            code: error.code,
+                            message: error.message,
+                            host_key: None,
+                        };
+                        state.runtime.record("ssh", "failed", &mapped.code);
+                        return Err(mapped);
+                    }
+                }
+            }
+            // 主机不存在时交由 SshManager 返回 host_not_found（不访问钥匙串）。
+            None => auth,
+        }
+    } else {
+        auth
+    };
     let capabilities = TerminalCapabilities {
         colors_256: colors_256.unwrap_or(true),
     };

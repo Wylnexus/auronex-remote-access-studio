@@ -156,7 +156,7 @@ describe("主机管理主题（新建/编辑/复制/删除）", () => {
     expect(text).toContain("新建 SSH 主机");
     expect(text).toContain("独立");
     expect(text).toContain("并发冲突");
-    expect(text).toContain("不继承已保存的凭据引用与连接历史");
+    expect(text).toContain("不继承已保存的密码/凭据引用与连接历史");
     expect(text).toContain("只移除本地配置");
     expect(text).toContain("已打开的会话将断开");
     expect(text).toContain("显式勾选");

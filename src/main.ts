@@ -217,6 +217,9 @@ async function initWorkspace(): Promise<void> {
     onConnectSession: (hostId, sessionId) => {
       terminal?.connectSession(hostId, sessionId);
     },
+    onHostCreated: (hostId, credentials) => {
+      terminal?.autoConnectHost(hostId, credentials);
+    },
     onSessionRemoved: (hostId, sessionId) => {
       terminal?.closeSession(hostId, sessionId);
     },
@@ -249,6 +252,9 @@ async function initWorkspace(): Promise<void> {
       sidebar?.openNewHostForm(null);
     },
     onOpenSettings: openSettings,
+    onHostsChanged: () => {
+      void loadData();
+    },
   });
   await terminal.init();
   await terminal.setHosts(hosts);

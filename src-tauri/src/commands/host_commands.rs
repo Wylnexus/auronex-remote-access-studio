@@ -11,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 use crate::app::state::AppState;
+use crate::commands::credential_commands::{delete_saved_password_for_host_id, keychain_store};
 use crate::domain::host_service::{
     filter_hosts, preview_batch, BatchAction, HostQuery, SortField, SortSpec,
 };
@@ -35,6 +36,8 @@ pub struct HostView {
     pub port: u16,
     pub username: String,
     pub tags_json: String,
+    /// 是否已在系统钥匙串保存密码（非秘密；仅用于 UI 提示/自动连接）。
+    pub has_saved_password: bool,
     pub favorite: bool,
     pub last_connected_at: Option<i64>,
     pub updated_at: i64,
@@ -50,6 +53,7 @@ impl From<&Host> for HostView {
             port: host.port,
             username: host.username.clone(),
             tags_json: host.tags_json.clone(),
+            has_saved_password: host.credential_ref.is_some(),
             favorite: host.favorite,
             last_connected_at: host.last_connected_at,
             updated_at: host.updated_at,
@@ -245,9 +249,40 @@ pub fn delete_hosts(
     if targets.is_empty() {
         return Err(StorageError::Validation("selection".to_string()).to_string());
     }
-    HostRepository::new(&db)
+    let repo = HostRepository::new(&db);
+    // 记录将删除且保存过密码的主机，删除成功后尽力清理系统钥匙串条目。
+    let target_ids: std::collections::HashSet<&str> =
+        targets.iter().map(|(id, _)| id.as_str()).collect();
+    let saved_host_ids: Vec<String> = repo
+        .list()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|host| host.credential_ref.is_some() && target_ids.contains(host.id.as_str()))
+        .map(|host| host.id)
+        .collect();
+    let deleted = repo
         .apply_batch(&targets, BatchOperation::Delete, now_secs())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if !saved_host_ids.is_empty() {
+        match keychain_store() {
+            Ok(store) => {
+                for host_id in saved_host_ids {
+                    if delete_saved_password_for_host_id(&store, &host_id).is_err() {
+                        // 仅记录稳定事件；不影响已删除主机的返回，也不记录秘密。
+                        state
+                            .runtime
+                            .record("credential", "cleanup", "delete_failed");
+                    }
+                }
+            }
+            Err(_) => {
+                state
+                    .runtime
+                    .record("credential", "cleanup", "store_unavailable");
+            }
+        }
+    }
+    Ok(deleted)
 }
 
 /// Previews a batch operation before the user confirms it. Shows exactly

@@ -57,6 +57,16 @@ impl fmt::Display for CredentialError {
 
 impl StdError for CredentialError {}
 
+impl CredentialError {
+    /// Whether this error means the credential entry does not exist
+    /// (as opposed to the store being unavailable or access denied).
+    /// Used for idempotent delete/cleanup paths; callers must still treat
+    /// other errors as failures and never fall back to plaintext.
+    pub fn is_not_found(&self) -> bool {
+        matches!(self, Self::StorageFailure(reason) if reason == "credential not found")
+    }
+}
+
 /// Map a [`keyring::Error`] onto the crate-level error categories.
 ///
 /// Mapping over the actual `keyring-core 1.1.0` variants (the brief's
@@ -218,7 +228,7 @@ impl fmt::Debug for SecretHandle {
 /// Operations on the OS secure credential store, keyed by
 /// [`CredentialRef`]. Every failure returns an error — implementers
 /// must never fall back to plaintext storage (RT-06-04).
-pub trait CredentialStore {
+pub trait CredentialStore: Send + Sync {
     /// Save (or overwrite) the secret for the given reference.
     fn save(&self, credential_ref: &CredentialRef, secret: &str) -> Result<(), CredentialError>;
 

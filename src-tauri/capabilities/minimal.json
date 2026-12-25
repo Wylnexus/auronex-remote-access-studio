@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "minimal",
-  "description": "Minimal capability for the main window: core event listen/unlisten (ssh://event, sftp://event) plus the explicit allowlist of the 46 app commands. No shell, filesystem, HTTP, dialog, opener or updater permissions.",
-  "windows": ["main"],
+  "description": "Minimal capability for the main window: core event listen/unlisten (ssh://event, sftp://event) plus the explicit allowlist of the 48 app commands. No shell, filesystem, HTTP, dialog, opener or updater permissions.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:event:default",
     "allow-app-version",
@@ -31,6 +33,8 @@
     "allow-duplicate-host",
     "allow-delete-hosts",
     "allow-batch-hosts",
+    "allow-save-host-password",
+    "allow-delete-host-password",
     "allow-ssh-connect",
     "allow-ssh-send-input",
     "allow-ssh-resize",

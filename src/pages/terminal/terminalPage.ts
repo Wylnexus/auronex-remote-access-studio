@@ -10,7 +10,11 @@
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import type { HostView } from "../../services/tauri_api/hosts";
+import {
+  deleteHostPassword,
+  saveHostPassword,
+  type HostView,
+} from "../../services/tauri_api/hosts";
 import { FindBarController } from "./findBar";
 import {
   OutputThrottle,
@@ -49,6 +53,10 @@ import {
   statusLabel,
   type SessionLiveStatus,
 } from "../../stores/sessionStatus";
+import {
+  duplicateSessionShortcutLabel,
+  isDuplicateSessionShortcut,
+} from "../../stores/sessionShortcuts";
 
 export interface TerminalWorkspaceCallbacks {
   /** 实时状态变化（含新增/删除会话时的默认 idle），供左侧树渲染状态点。 */
@@ -59,6 +67,16 @@ export interface TerminalWorkspaceCallbacks {
   onRequestNewHost: () => void;
   /** 打开“设置与帮助”浮层。 */
   onOpenSettings: () => void;
+  /** 已保存密码状态变化（保存/清除）后请求主控制器刷新主机数据。 */
+  onHostsChanged: () => void;
+}
+
+interface ConnectAttempt {
+  auth: ConnectAuth;
+  /** 从系统钥匙串读取已保存密码（此时 auth 为占位密码）。 */
+  useSavedPassword: boolean;
+  /** 密码认证成功后是否保存到系统钥匙串（仅用户明确勾选）。 */
+  savePassword: boolean;
 }
 
 interface TerminalRuntime {
@@ -78,7 +96,7 @@ interface LiveSession {
   reason: string;
   runtime: TerminalRuntime | null;
   remoteTitle: string;
-  pendingAuth: ConnectAuth | null;
+  pendingAuth: ConnectAttempt | null;
 }
 
 const TERMINAL_SUPPORTS_256_COLOR = true;
@@ -125,6 +143,11 @@ export class TerminalPage {
   private mountedKey: string | null = null;
   private lastActiveKey: string | null = null;
   private dialogKey: string | null = null;
+  private keydownHandler: ((event: KeyboardEvent) => void) | null = null;
+  /** 正在等待 `ssh_connect` 返回的会话 key（用于关联连接早期事件）。 */
+  private inflightKeys: string[] = [];
+  /** 无法立即关联会话的事件暂存（连接返回后重放）。 */
+  private readonly pendingEvents = new Map<string, SshEvent[]>();
   private disposed = false;
 
   constructor(
@@ -151,6 +174,22 @@ export class TerminalPage {
     this.resizeObserver = new ResizeObserver(() => this.fitActive());
     const viewport = this.root.querySelector<HTMLElement>("#terminal-viewport");
     if (viewport) this.resizeObserver.observe(viewport);
+    this.keydownHandler = (event) => {
+      if (!isDuplicateSessionShortcut(event)) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.closest("dialog") ||
+          target.closest("#overlay-root") ||
+          target.closest(".xterm") ||
+          target.closest("input, textarea, select, [contenteditable='true']"))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      void this.duplicateActiveSession();
+    };
+    document.addEventListener("keydown", this.keydownHandler);
     this.emitStatuses();
     this.renderChrome();
     this.renderActiveViewport();
@@ -164,12 +203,18 @@ export class TerminalPage {
     this.unsubscribe = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    if (this.keydownHandler) {
+      document.removeEventListener("keydown", this.keydownHandler);
+      this.keydownHandler = null;
+    }
     for (const key of [...this.runtimes.keys()]) this.disposeRuntime(key);
     for (const live of this.live.values()) {
       if (live.sessionId) void sshDisconnect(live.sessionId).catch(() => {});
     }
     this.live.clear();
     this.sessionIdToKey.clear();
+    this.inflightKeys = [];
+    this.pendingEvents.clear();
   }
 
   setHosts(hosts: HostView[]): void {
@@ -179,10 +224,44 @@ export class TerminalPage {
     this.renderActiveViewport();
   }
 
-  /** 新建会话后由主控制器调用：定位会话并打开连接对话框。 */
+  /** 新建/复制子标签后由主控制器调用：已保存密码则自动连接，否则打开连接对话框。 */
   connectSession(hostId: string, sessionId: string): void {
     this.store.openSession(hostId, sessionId);
-    this.openConnectDialog(hostId, sessionId);
+    const host = this.getHost(hostId);
+    if (host?.hasSavedPassword) this.beginSavedPasswordConnect(hostId, sessionId);
+    else this.openConnectDialog(hostId, sessionId);
+  }
+
+  /**
+   * 新建主机后自动连接：确保存在子标签（默认“标签1”），按“创建时填写的密码 →
+   * 已保存密码 → 连接对话框”的顺序建立 SSH 连接。
+   */
+  autoConnectHost(
+    hostId: string,
+    initial?: { password: string; savePassword: boolean } | null,
+  ): void {
+    const host = this.getHost(hostId);
+    if (!host) return;
+    this.store.openHost(hostId);
+    const sessions = this.store.get().sessionsByHost[hostId] ?? [];
+    const session = sessions[0] ?? this.store.addSession(hostId, nextSessionName(sessions));
+    this.store.openSession(hostId, session.id);
+    if (initial && initial.password) {
+      void this.beginConnect(
+        hostId,
+        session.id,
+        {
+          auth: { method: "password", password: initial.password },
+          useSavedPassword: false,
+          savePassword: initial.savePassword,
+        },
+        null,
+      );
+    } else if (host.hasSavedPassword) {
+      this.beginSavedPasswordConnect(hostId, session.id);
+    } else {
+      this.openConnectDialog(hostId, session.id);
+    }
   }
 
   /** 左侧树删除会话时由主控制器调用：断开并清理运行时（不修改 store）。 */
@@ -301,6 +380,7 @@ export class TerminalPage {
         </div>
         <div class="session-tabbar" id="session-tabbar">
           <div class="session-tabs" id="session-tabs" role="tablist" aria-label="会话标签"></div>
+          <button type="button" class="tab-add" id="session-duplicate" title="复制当前子标签为下一个“标签N”（${duplicateSessionShortcutLabel()}）" aria-label="复制当前子标签">${icon("copy", 14)}</button>
           <button type="button" class="tab-add" id="session-tab-add" title="新建会话" aria-label="新建会话">${icon("plus", 14)}</button>
         </div>
         <div class="terminal-toolbar" id="terminal-toolbar" role="toolbar" aria-label="终端工具栏"></div>
@@ -315,6 +395,9 @@ export class TerminalPage {
     });
     this.root.querySelector<HTMLButtonElement>("#session-tab-add")?.addEventListener("click", () => {
       void this.promptNewSession();
+    });
+    this.root.querySelector<HTMLButtonElement>("#session-duplicate")?.addEventListener("click", () => {
+      void this.duplicateActiveSession();
     });
 
     const hostTabs = this.root.querySelector<HTMLElement>("#host-tabs")!;
@@ -363,7 +446,11 @@ export class TerminalPage {
       else if (action === "new-session") void this.promptNewSession();
       else if (action === "connect") {
         const { hostId, sessionId } = this.activeContext();
-        if (hostId && sessionId) this.openConnectDialog(hostId, sessionId);
+        if (hostId && sessionId) {
+          const host = this.getHost(hostId);
+          if (host?.hasSavedPassword) this.beginSavedPasswordConnect(hostId, sessionId);
+          else this.openConnectDialog(hostId, sessionId);
+        }
       }
     });
   }
@@ -426,10 +513,14 @@ export class TerminalPage {
     if (!hostId) {
       bar.hidden = true;
       tabs.innerHTML = "";
+      const duplicateButton = this.root.querySelector<HTMLButtonElement>("#session-duplicate");
+      if (duplicateButton) duplicateButton.disabled = true;
       return;
     }
     bar.hidden = false;
     const sessions = this.store.get().sessionsByHost[hostId] ?? [];
+    const duplicateButton = this.root.querySelector<HTMLButtonElement>("#session-duplicate");
+    if (duplicateButton) duplicateButton.disabled = sessions.length === 0;
     tabs.innerHTML = sessions
       .map((session) => {
         const key = sessionKey(hostId, session.id);
@@ -735,6 +826,10 @@ server
     terminal.attachCustomKeyEventHandler((event) => {
       const meta = event.metaKey || event.ctrlKey;
       if (runtime.findBar?.handleTerminalKey(event)) return false;
+      if (event.type === "keydown" && isDuplicateSessionShortcut(event)) {
+        void this.duplicateActiveSession();
+        return false;
+      }
       if (event.type === "keydown" && meta && event.key.toLowerCase() === "v") {
         void this.pasteInto(runtime);
         return false;
@@ -798,6 +893,21 @@ server
   }
 
   private handleEvent(event: SshEvent): void {
+    if (event.type !== "hostKeyUnknown" && event.type !== "hostKeyChanged") {
+      if (!this.sessionIdToKey.has(event.sessionId)) {
+        if (this.inflightKeys.length === 1) {
+          // 单连接期间后端在返回 sessionId 之前就会发出状态/认证提示/输出事件；
+          // 将它们归属到唯一在途连接，避免丢失首屏输出或交互式认证提示。
+          this.sessionIdToKey.set(event.sessionId, this.inflightKeys[0]!);
+        } else {
+          const list = this.pendingEvents.get(event.sessionId) ?? [];
+          list.push(event);
+          if (list.length > 256) list.shift();
+          this.pendingEvents.set(event.sessionId, list);
+          return;
+        }
+      }
+    }
     switch (event.type) {
       case "state": {
         const key = this.sessionIdToKey.get(event.sessionId);
@@ -908,7 +1018,26 @@ server
     });
     if (name === null) return;
     const session = this.store.addSession(hostId, name);
-    this.openConnectDialog(hostId, session.id);
+    this.connectSession(hostId, session.id);
+  }
+
+  /** 复制当前子标签为下一个默认名称（标签N），并自动连接（有保存密码则无需再输入）。 */
+  private async duplicateActiveSession(): Promise<void> {
+    const { hostId, sessionId } = this.activeContext();
+    if (!hostId || !sessionId) {
+      this.reportStatus("请先选择要复制的子标签");
+      return;
+    }
+    const host = this.getHost(hostId);
+    const sessions = this.store.get().sessionsByHost[hostId] ?? [];
+    const source = sessions.find((entry) => entry.id === sessionId);
+    if (!source) return;
+    const name = nextSessionName(sessions);
+    const created = this.store.addSession(hostId, name);
+    this.connectSession(hostId, created.id);
+    if (host?.hasSavedPassword) {
+      this.reportStatus(`已复制为“${name}”，正在使用已保存密码连接…`);
+    }
   }
 
   private dialog(): HTMLDialogElement {
@@ -938,7 +1067,7 @@ server
     dialog.innerHTML = `
       <form method="dialog" id="connect-form" class="connect-form">
         <h3>连接 ${escapeHtml(displayHostAddress(host.address))} · ${escapeHtml(sessionName)}</h3>
-        <p class="dialog-sub">${escapeHtml(host.username)}@${escapeHtml(displayHostAddress(host.address))}:${host.port} · 凭据仅用于本次会话，不保存、不写日志</p>
+        <p class="dialog-sub">${escapeHtml(host.username)}@${escapeHtml(displayHostAddress(host.address))}:${host.port} · ${host.hasSavedPassword ? "已保存密码存于系统钥匙串；不写日志" : "凭据仅用于本次连接；勾选保存后存入系统钥匙串，不写日志"}</p>
         <label>认证方式
           <select id="auth-method">
             <option value="password">密码</option>
@@ -947,7 +1076,7 @@ server
             <option value="keyboard_interactive">交互式 / MFA</option>
           </select>
         </label>
-        <div id="auth-fields">${authFieldsHtml("password")}</div>
+        <div id="auth-fields">${authFieldsHtml("password", host)}</div>
         <p id="connect-error" class="connect-error" role="alert"></p>
         <menu>
           <button id="connect-cancel" type="button" value="cancel">取消</button>
@@ -956,8 +1085,11 @@ server
       </form>`;
     const method = dialog.querySelector<HTMLSelectElement>("#auth-method")!;
     const fields = dialog.querySelector<HTMLElement>("#auth-fields")!;
+    const wireFields = (): void => wireAuthFields(dialog);
+    wireFields();
     method.addEventListener("change", () => {
-      fields.innerHTML = authFieldsHtml(method.value);
+      fields.innerHTML = authFieldsHtml(method.value, host);
+      wireFields();
     });
     dialog.querySelector<HTMLButtonElement>("#connect-cancel")!.addEventListener("click", () => {
       dialog.close();
@@ -965,24 +1097,62 @@ server
     });
     dialog.querySelector<HTMLFormElement>("#connect-form")!.addEventListener("submit", (submit) => {
       submit.preventDefault();
-      const auth = readAuthForm(dialog);
-      if (!auth) {
+      const attempt = readConnectAttempt(dialog, host);
+      if (!attempt) {
         const error = dialog.querySelector<HTMLElement>("#connect-error");
         if (error) error.textContent = "请填写所选认证方式所需的凭据";
         return;
       }
-      void this.startConnect(key, host, runtime, dialog, auth);
+      void this.beginConnect(hostId, sessionId, attempt, dialog);
     });
     dialog.showModal();
     dialog.querySelector<HTMLElement>("#auth-fields input")?.focus();
+  }
+
+  /** 打开运行时并开始一次连接尝试（对话框可为空，用于已保存密码/创建后自动连接）。 */
+  private async beginConnect(
+    hostId: string,
+    sessionId: string,
+    attempt: ConnectAttempt,
+    dialog: HTMLDialogElement | null,
+  ): Promise<void> {
+    const host = this.getHost(hostId);
+    if (!host) return;
+    const key = sessionKey(hostId, sessionId);
+    this.store.openSession(hostId, sessionId);
+    if (!this.runtimes.get(key)) this.createRuntime(key);
+    const runtime = this.runtimes.get(key)!;
+    if (this.activeContext().key === key) this.fitActive();
+    if (dialog) this.dialogKey = key;
+    await this.startConnect(key, host, runtime, dialog, attempt);
+  }
+
+  /** 使用系统钥匙串中已保存的密码直接连接；无保存密码时退回连接对话框。 */
+  private beginSavedPasswordConnect(hostId: string, sessionId: string): void {
+    const host = this.getHost(hostId);
+    if (!host) return;
+    if (!host.hasSavedPassword) {
+      this.openConnectDialog(hostId, sessionId);
+      return;
+    }
+    void this.beginConnect(
+      hostId,
+      sessionId,
+      {
+        auth: { method: "password", password: "" },
+        useSavedPassword: true,
+        savePassword: false,
+      },
+      null,
+    );
   }
 
   private async startConnect(
     key: string,
     host: HostView,
     runtime: TerminalRuntime,
-    dialog: HTMLDialogElement,
-    auth: ConnectAuth,
+    dialog: HTMLDialogElement | null,
+    attempt: ConnectAttempt,
   ): Promise<void> {
     this.clearStatus();
     this.setStatus(key, {
@@ -993,17 +1163,21 @@ server
     });
     this.renderChrome();
     if (this.activeContext().key === key) this.renderActiveViewport();
-    const errorBox = dialog.querySelector<HTMLElement>("#connect-error");
+    const errorBox = dialog?.querySelector<HTMLElement>("#connect-error") ?? null;
     if (errorBox) errorBox.textContent = "连接中…";
-    const submit = dialog.querySelector<HTMLButtonElement>("#connect-submit");
+    const submit = dialog?.querySelector<HTMLButtonElement>("#connect-submit") ?? null;
     if (submit) submit.disabled = true;
+    this.inflightKeys.push(key);
     try {
       const sessionId = await sshConnect({
         hostId: host.id,
-        auth,
+        auth: attempt.useSavedPassword
+          ? { method: "password", password: "" }
+          : attempt.auth,
         cols: runtime.terminal.cols || 80,
         rows: runtime.terminal.rows || 24,
         colors256: TERMINAL_SUPPORTS_256_COLOR,
+        useSavedPassword: attempt.useSavedPassword,
       });
       this.sessionIdToKey.set(sessionId, key);
       const live = this.ensureLive(key);
@@ -1012,8 +1186,8 @@ server
       live.message = "";
       live.reason = "";
       live.pendingAuth = null;
-      if (dialog.open) dialog.close();
-      this.dialogKey = null;
+      if (dialog?.open) dialog.close();
+      if (dialog) this.dialogKey = null;
       this.emitStatuses();
       this.renderChrome();
       if (this.activeContext().key === key) {
@@ -1021,27 +1195,87 @@ server
         this.fitActive();
         runtime.terminal.focus();
       }
+      // 重放连接返回前暂存的事件（如首屏输出/状态/认证提示）。
+      const buffered = this.pendingEvents.get(sessionId);
+      if (buffered) {
+        this.pendingEvents.delete(sessionId);
+        for (const bufferedEvent of buffered) this.handleEvent(bufferedEvent);
+      }
+      // 连接成功后再决定保存/清除密码：只保存用户明确勾选的密码；若用户输入了
+      // 新密码但未勾选保存，则清除旧的已保存密码，避免下次继续使用过期密码。
+      if (
+        !attempt.useSavedPassword &&
+        attempt.auth.method === "password" &&
+        attempt.auth.password
+      ) {
+        try {
+          if (attempt.savePassword) {
+            await saveHostPassword(host.id, attempt.auth.password);
+            host.hasSavedPassword = true;
+            this.callbacks.onHostsChanged();
+            this.statusNote = "连接成功；密码已保存到系统钥匙串（下次自动连接）";
+            this.statusKind = "info";
+          } else if (host.hasSavedPassword) {
+            await deleteHostPassword(host.id);
+            host.hasSavedPassword = false;
+            this.callbacks.onHostsChanged();
+            this.statusNote = "连接成功；原已保存密码已清除";
+            this.statusKind = "info";
+          }
+        } catch (saveError) {
+          this.statusNote = `连接成功，但保存/清除密码失败：${describeConnectError(normalizeError(saveError))}`;
+          this.statusKind = "error";
+        }
+      }
+      this.renderChrome();
     } catch (value) {
       const error = normalizeError(value);
+      // 连接失败：清除本次连接早期事件建立的 sessionId 映射（尚未成功返回）。
+      if (!this.live.get(key)?.sessionId) {
+        for (const [mappedSession, mappedKey] of [...this.sessionIdToKey]) {
+          if (mappedKey === key) this.sessionIdToKey.delete(mappedSession);
+        }
+      }
       if (error.code === "host_key_unknown" && error.hostKey) {
-        this.ensureLive(key).pendingAuth = auth;
+        this.ensureLive(key).pendingAuth = attempt;
         this.showHostKeyDialog(key, host, error, "unknown");
         return;
       }
       if (error.code === "host_key_changed" && error.hostKey) {
-        this.ensureLive(key).pendingAuth = auth;
+        this.ensureLive(key).pendingAuth = attempt;
         this.showHostKeyDialog(key, host, error, "changed");
         return;
       }
       this.setStatus(key, { status: "failed", message: error.message });
       this.renderChrome();
-      const box = dialog.querySelector<HTMLElement>("#connect-error");
-      if (box) {
+      if (errorBox) {
         const message = document.createElement("span");
         message.textContent = describeConnectError(error);
-        box.replaceChildren(message, createLogLinkButton());
+        errorBox.replaceChildren(message, createLogLinkButton());
+        if (submit) submit.disabled = false;
+      } else {
+        if (dialog?.open) dialog.close();
+        if (dialog) this.dialogKey = null;
+        this.reportError(describeConnectError(error));
       }
-      if (submit) submit.disabled = false;
+      // 已保存密码不可用：不自动循环重试，打开发起连接对话框让用户输入新密码。
+      if (
+        attempt.useSavedPassword &&
+        (error.code === "no_saved_password" || error.code === "credential_unavailable")
+      ) {
+        if (error.code === "no_saved_password") host.hasSavedPassword = false;
+        const sessionId = key.split(":")[1] ?? "";
+        this.openConnectDialog(host.id, sessionId);
+        const box = this.dialog().querySelector<HTMLElement>("#connect-error");
+        if (box) {
+          const message = document.createElement("span");
+          message.textContent = `${describeConnectError(error)}（可取消勾选“使用已保存的密码”后输入）`;
+          box.replaceChildren(message, createLogLinkButton());
+        }
+      }
+    } finally {
+      this.inflightKeys = this.inflightKeys.filter((entry) => entry !== key);
+      if (this.inflightKeys.length === 0) this.pendingEvents.clear();
     }
   }
 
@@ -1274,6 +1508,12 @@ server
         onSelect: () => void this.disconnectActive(),
       },
       {
+        label: `复制当前子标签（${duplicateSessionShortcutLabel()}）`,
+        icon: "copy",
+        disabled: !sessionId,
+        onSelect: () => void this.duplicateActiveSession(),
+      },
+      {
         label: "关闭当前会话",
         icon: "close",
         disabled: !sessionId,
@@ -1309,7 +1549,8 @@ server
       if (!confirmed) return;
     }
     this.resetSessionRuntime(key);
-    this.openConnectDialog(hostId, sessionId);
+    if (this.getHost(hostId)?.hasSavedPassword) this.beginSavedPasswordConnect(hostId, sessionId);
+    else this.openConnectDialog(hostId, sessionId);
   }
 
   private resetSessionRuntime(key: string): void {
@@ -1484,10 +1725,19 @@ function cleanRemoteTitle(raw: string, maxLen = 64): string {
   return text.length > maxLen ? text.slice(0, maxLen) : text;
 }
 
-function authFieldsHtml(method: string): string {
+function authFieldsHtml(method: string, host: HostView): string {
   switch (method) {
     case "password":
-      return `<label>密码 <input id="auth-password" type="password" autocomplete="off" placeholder="仅用于本次连接" /></label>`;
+      return `
+        ${
+          host.hasSavedPassword
+            ? `<label class="checkbox-row"><input id="auth-use-saved" type="checkbox" checked /><span>使用已保存的密码（系统钥匙串）</span></label>`
+            : ""
+        }
+        <label>密码 <input id="auth-password" type="password" autocomplete="off" placeholder="${
+          host.hasSavedPassword ? "已保存的密码（取消勾选可输入新密码）" : "仅用于本次连接或保存到系统钥匙串"
+        }" ${host.hasSavedPassword ? "disabled" : ""} /></label>
+        <label class="checkbox-row"><input id="auth-save-password" type="checkbox" checked /><span>保存密码到系统钥匙串（下次自动连接；仅本机）</span></label>`;
     case "key_reference":
       return `
         <label>私钥路径 <input id="auth-key-path" type="text" autocomplete="off"
@@ -1502,25 +1752,62 @@ function authFieldsHtml(method: string): string {
   }
 }
 
-function readAuthForm(dialog: HTMLDialogElement): ConnectAuth | null {
+/** 切换“使用已保存的密码”时启用/禁用密码输入框。 */
+function wireAuthFields(dialog: HTMLDialogElement): void {
+  const useSaved = dialog.querySelector<HTMLInputElement>("#auth-use-saved");
+  const password = dialog.querySelector<HTMLInputElement>("#auth-password");
+  if (!useSaved || !password) return;
+  const sync = (): void => {
+    password.disabled = useSaved.checked;
+    if (useSaved.checked) password.value = "";
+    else password.focus();
+  };
+  useSaved.addEventListener("change", sync);
+  sync();
+}
+
+function readConnectAttempt(dialog: HTMLDialogElement, host: HostView): ConnectAttempt | null {
   const method = dialog.querySelector<HTMLSelectElement>("#auth-method")!.value;
   switch (method) {
     case "password": {
+      const useSaved =
+        host.hasSavedPassword &&
+        (dialog.querySelector<HTMLInputElement>("#auth-use-saved")?.checked ?? false);
+      if (useSaved) {
+        return {
+          auth: { method: "password", password: "" },
+          useSavedPassword: true,
+          savePassword: false,
+        };
+      }
       const password = dialog.querySelector<HTMLInputElement>("#auth-password")?.value ?? "";
       if (!password) return null;
-      return { method: "password", password };
+      return {
+        auth: { method: "password", password },
+        useSavedPassword: false,
+        savePassword:
+          dialog.querySelector<HTMLInputElement>("#auth-save-password")?.checked ?? false,
+      };
     }
     case "key_reference": {
       const keyPath = dialog.querySelector<HTMLInputElement>("#auth-key-path")?.value ?? "";
       if (!keyPath) return null;
       const passphrase =
         dialog.querySelector<HTMLInputElement>("#auth-passphrase")?.value || undefined;
-      return { method: "key_reference", keyPath, passphrase };
+      return {
+        auth: { method: "key_reference", keyPath, passphrase },
+        useSavedPassword: false,
+        savePassword: false,
+      };
     }
     case "agent":
-      return { method: "agent" };
+      return { auth: { method: "agent" }, useSavedPassword: false, savePassword: false };
     case "keyboard_interactive":
-      return { method: "keyboard_interactive" };
+      return {
+        auth: { method: "keyboard_interactive" },
+        useSavedPassword: false,
+        savePassword: false,
+      };
     default:
       return null;
   }

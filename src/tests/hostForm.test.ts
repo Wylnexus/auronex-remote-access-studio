@@ -40,6 +40,7 @@ function existingHost(overrides: Partial<HostView> = {}): HostView {
     port: 2222,
     username: "ops",
     tagsJson: '["prod"]',
+    hasSavedPassword: false,
     favorite: true,
     lastConnectedAt: 100,
     updatedAt: 500,
@@ -167,11 +168,13 @@ describe("标签回填与复制名称（RT-05-04/06）", () => {
       name: "",
       address: "",
       port: "22",
-      username: "",
+      username: "root",
       groupId: null,
       tags: "",
       favorite: false,
     });
+    // 新建主机默认使用 root 用户。
+    expect(valuesFromHost(null).username).toBe("root");
   });
 
   it("复制默认名称追加“副本”，超长时截断原名称部分", () => {

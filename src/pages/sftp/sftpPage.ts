@@ -178,7 +178,7 @@ export class SftpSidebar {
     return state;
   }
 
-  /** 请求为指定主机连接 SFTP：展开右栏；已连接则刷新；否则弹出密码框。 */
+  /** 请求为指定主机连接 SFTP：展开右栏；已连接则刷新；有已保存密码先自动连接。 */
   async requestConnectForHost(hostId: string): Promise<void> {
     this.store.setRightCollapsed(false);
     const state = this.stateFor(hostId);
@@ -189,16 +189,47 @@ export class SftpSidebar {
     if (state.connecting) return;
     const host = this.host(hostId);
     if (!host) return;
+    let savedError = "";
+    if (host.hasSavedPassword) {
+      state.connecting = true;
+      state.statusKind = "info";
+      state.statusText = "正在使用已保存的密码连接 SFTP…";
+      this.renderPanel();
+      try {
+        const sessionId = await sftpConnect(hostId, "", true);
+        state.sessionId = sessionId;
+        state.connecting = false;
+        state.statusText = "SFTP 已连接";
+        state.statusKind = "info";
+        await this.initialLoad(hostId, host);
+        void this.loadTasks();
+        void this.pumpTasks();
+        return;
+      } catch (error) {
+        state.connecting = false;
+        state.statusKind = "info";
+        state.statusText = "已保存密码连接失败，请重新输入主机密码";
+        savedError = describeError(error);
+        this.renderPanel();
+      }
+    }
     const password = await promptText({
       title: "连接 SFTP",
       label: `主机密码（${host.username}@${displayHostAddress(host.address)}）`,
       password: true,
       placeholder: "输入主机密码",
       confirmLabel: "连接 SFTP",
-      hint: "SFTP 当前仅支持主机密码认证；密码仅用于本次连接，不保存、不写日志。",
+      hint: `${savedError ? `已保存密码连接失败（${savedError}）。` : ""}SFTP 当前仅支持主机密码认证；密码仅用于本次连接，不保存、不写日志${host.hasSavedPassword ? "；“保存密码”请在 SSH 连接对话框中勾选" : ""}。`,
       validate: (value) => (value.length === 0 ? "请输入主机密码" : null),
     });
-    if (password === null) return;
+    if (password === null) {
+      if (savedError) {
+        state.statusKind = "error";
+        state.statusText = `SFTP 连接失败：${savedError}`;
+        this.renderPanel();
+      }
+      return;
+    }
     state.connecting = true;
     state.statusKind = "info";
     state.statusText = "正在连接 SFTP…";

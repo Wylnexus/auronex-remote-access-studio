@@ -14,6 +14,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::adapters::sftp::manager::{SftpError, SftpManager};
 use crate::app::state::AppState;
+use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth};
+use crate::storage::HostRepository;
 
 /// 命令错误：code + message，无秘密。
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
@@ -66,7 +68,52 @@ pub async fn sftp_connect(
     state: State<'_, AppState>,
     host_id: String,
     password: String,
+    use_saved_password: Option<bool>,
 ) -> Result<String, SftpCommandError> {
+    if use_saved_password.unwrap_or(false) {
+        let db = state.require_db().map_err(|code| {
+            state.runtime.record("sftp", "failed", code);
+            database_unavailable_error()
+        })?;
+        let host = HostRepository::new(&db).get(&host_id).ok().flatten();
+        let Some(host) = host else {
+            return Err(log_failure(
+                &state,
+                SftpCommandError {
+                    code: "host_not_found".to_string(),
+                    message: "主机不存在".to_string(),
+                },
+            ));
+        };
+        let store = keychain_store().map_err(|error| {
+            log_failure(
+                &state,
+                SftpCommandError {
+                    code: error.code,
+                    message: error.message,
+                },
+            )
+        })?;
+        let auth = resolve_saved_connect_auth(&store, &host).map_err(|error| {
+            log_failure(
+                &state,
+                SftpCommandError {
+                    code: error.code,
+                    message: error.message,
+                },
+            )
+        })?;
+        let crate::adapters::ssh::manager::ConnectAuth::Password { password } = auth else {
+            return Err(log_failure(
+                &state,
+                SftpCommandError {
+                    code: "authentication_failed".to_string(),
+                    message: "已保存密码不可用".to_string(),
+                },
+            ));
+        };
+        return sftp_connect_for_state(&state, host_id, password).await;
+    }
     sftp_connect_for_state(&state, host_id, password).await
 }
 

@@ -18,6 +18,7 @@ function host(overrides: Partial<HostView> & { id: string }): HostView {
     port: 22,
     username: "root",
     tagsJson: "[]",
+    hasSavedPassword: false,
     favorite: false,
     lastConnectedAt: null,
     updatedAt: 100,
@@ -105,6 +106,7 @@ describe("左侧主机树：搜索与排序（RT-05-03/04）", () => {
       port: 22,
       username: "root",
       tagsJson: '["db"]',
+      hasSavedPassword: false,
       lastConnectedAt: 300,
     }),
     host({
@@ -114,6 +116,7 @@ describe("左侧主机树：搜索与排序（RT-05-03/04）", () => {
       port: 22,
       username: "ops",
       tagsJson: "not-json",
+      hasSavedPassword: false,
       lastConnectedAt: null,
     }),
   ];

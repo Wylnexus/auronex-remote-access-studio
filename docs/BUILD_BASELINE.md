@@ -463,3 +463,53 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - 测试：新增 `sftpDrop.test.ts`（纯逻辑 7 项 + 静态接线/样式/帮助 4 项）；`workspace.test.ts` 更新为“标签N”；共新增/调整测试，前端 396→**407** 通过（17 文件）。
 - 验证结果（C10 工作区）：Rust 427/0/1；前端 **17 文件 / 407 通过**；脚本 256；e2e **1090 passed / 1 ignored / total 1091**；`pnpm build` 通过（JS 545.05 kB / gzip 145.96 kB，CSS 80.10 kB / gzip 15.74 kB）。CI：C8（`82e5196`，run 51708951055）aarch64 runner 取消→失败；**C9（`48c48c0`，run 51710963127）attempt 1 全绿**，产出新 UI 候选 artifact `release-candidate-0.1.0`（36,086,916 bytes，未含 C10 调整）；C10（`4bb479b`，run 51715361899）CI 重建中；本地测试包为 C10 构建（7,071,074 bytes，SHA-256 `67740cc5…`）。
 - 限制：拖拽依赖 Tauri 原生 drag-drop（需在真实桌面窗口验证，探针无法模拟系统级拖拽）；仅支持文件，文件夹暂不支持；拖拽上传不会覆盖同名项（需先删除/重命名远端文件）；`over/enter` 的坐标来自 Tauri 物理像素并按 `devicePixelRatio` 换算，Retina 下已按逻辑坐标判断（本机未做真实拖拽自动化）。
+
+## 13. 阶段 12：连接体验（C11，2026-12-25）——默认 root / 保存密码 / 创建即 SSH 连接 / 复制子标签
+
+> 用户反馈：① 创建/点击后没有直接建立 SSH 通道（要看到真实 SSH 会话）；② 新建主机默认用户应是 root；③ 要能保存密码；④ 创建后默认就 SSH 连接上；⑤ 能用快捷方式直接把“标签1”复制成“标签2”。范围：连接体验与凭据保存，不改变既有无明文回退、指纹门禁、不自动重连等安全约束。
+
+### 13.1 实现
+
+- **默认 root**：新建主机表单默认 `username = "root"`（`stores/hostForm.ts`），占位/帮助/README 同步；已有主机用户名不受影响。
+- **保存密码（OS 系统钥匙串）**：
+  - 后端新增 `commands/credential_commands.rs`：`save_host_password` / `delete_host_password` 两个 IPC 命令（ACL/build.rs/lib.rs 同步为 **48** 命令）；复用 `adapters/credential_store::KeychainCredentialStore`（macOS Keychain / Windows Credential Manager / Linux Secret Service），前缀 `auronex-remote-access-studio:`，引用 `host/<host_id>`（用户名槽位固定 `password`）；数据库 `hosts.credential_ref` 只存非秘密引用；`HostView` 新增非秘密布尔 `has_saved_password`；无明文回退；错误仅类别文案。
+  - `ssh_connect` 新增 `use_saved_password` 可选参数，`sftp_connect` 新增 `use_saved_password` 可选参数：由后端从钥匙串读取密码（不经过前端、不写日志/事件）；未保存/读取失败返回 `no_saved_password`/`credential_unavailable`，前端退回连接对话框并提示；不自动循环重试。
+  - 保存时机：用户明确勾选“保存密码到系统钥匙串”（新建主机表单/连接对话框默认展示该选项；仅在连接成功后写入）；未勾选但输入新密码时清除旧的已保存密码；编辑主机可勾选“清除已保存的密码”；删除主机时 `delete_hosts` 清理钥匙串条目；复制主机不继承密码（`copy_host` 保持 `credential_ref=None`）。
+  - 密码不写数据库/日志/localStorage；`credential_ref` 非秘密；`CredentialError::is_not_found` 用于幂等清理。
+- **创建即 SSH 连接 / 新建子标签自动连接**：
+  - 新建主机 `onSaved` → 主控制器 `terminal.autoConnectHost(hostId, credentials)`：确保“标签1”存在并激活，优先使用创建时填写的密码直接连接（并可按勾选保存），否则若 `hasSavedPassword` 用系统钥匙串自动连接，否则打开连接对话框。
+  - 新建子标签（左侧 `+`/工具栏/会话 `+`）`connectSession`、点击未连接占位“连接会话”、`重新连接`：有已保存密码则自动连接，否则弹出连接对话框；**断连后不自动重连**（仅用户主动连接/创建/复制时）。
+  - 修复连接早期事件丢失：`ssh_connect` 返回 sessionId 之前后端已发出状态/输出/认证提示事件；单连接在途时前端将早期事件归属到唯一在途 key，多连接时暂存并在成功后重放（`inflightKeys`/`pendingEvents`），避免首屏输出/交互式认证提示丢失。
+- **复制子标签（标签1 → 标签2）**：
+  - `stores/sessionShortcuts.ts` 纯逻辑：macOS `⌘D`（Meta+D），Windows/Linux `Ctrl+Shift+D`；不拦截 `Ctrl+D`（终端 EOF）。
+  - 入口：子标签栏复制按钮（`#session-duplicate`）、左侧子标签行复制图标（`data-action="session-duplicate"`）、工具栏“更多”菜单“复制当前子标签”、全局快捷键（终端内由 xterm 自定义键处理，非终端元素由 document 监听，输入框/对话框/浮层内不触发）。
+  - 复制逻辑：取当前主机会话列表下一个默认名称（`nextSessionName`，如 标签1 → 标签2），新增独立子标签并自动连接（有已保存密码直接连接，否则连接对话框）。
+- **SFTP 使用已保存密码**：`requestConnectForHost` 优先 `sftpConnect(hostId, "", true)` 自动连接；失败/无保存密码时提示并弹出密码框重新输入，不循环重试。
+- **帮助/README/测试说明**：帮助 `hosts` 主题补充 root 默认、保存密码、自动连接、复制快捷键（⌘D/Ctrl+Shift+D）；`sftp-upload` 主题补充 SFTP 自动使用钥匙串密码；README/测试说明更新；`savedPasswordUi.test.ts`、`sessionShortcuts.test.ts` 新增。
+- **未新增依赖/表/迁移**；命令数 46→48。
+
+### 13.2 实测
+
+| 命令 | 结果 |
+| --- | --- |
+| `cargo test --locked` | **435 passed / 0 failed / 1 ignored**（+8：credential_commands 保存/读取/删除/引用清理/错误码；ACL 48 命令清单） |
+| `cargo fmt --check` / `cargo clippy --all-targets -D warnings` | 通过 |
+| `pnpm test` | **19 文件 / 420 passed**（+13：sessionShortcuts 4、savedPasswordUi 9；fixtures 更新 hasSavedPassword/默认 root） |
+| `pnpm build` | 通过；JS 555.16 kB（gzip 148.53 kB）、CSS 80.10 kB（gzip 15.74 kB） |
+| `scripts/run_test_report.py` | **1111 passed / 0 failed / 1 ignored / total 1112**，`allPassed=true` |
+| `scripts` 256 项 / SBOM/许可/通知 `--check` | 通过（无新增依赖） |
+
+**真实运行时验证（临时探针/临时 russh 服务端，已移除）**：
+- 真实钥匙串适配器（`KeychainCredentialStore` + 本机 macOS Keychain，非 GUI 进程）：`save/load/delete` 保存、读取（长度一致）、删除均成功；在隔离 `HOME`（无 `Library/Keychains`）下保存失败返回 `KeychainUnavailable`，无明文回退。
+- 临时 russh 测试 SSH 服务端（仅测试用 example，非提交内容）：
+  - 可见窗口探针（隔离 HOME，未挂 Keychains）：新建主机默认用户 **root**、密码字段/保存勾选存在 → 提交后自动创建 **标签1** → 主机指纹确认对话框 → 信任后 **已连接**（状态 pill、树节点、host/子标签标签均正确；日志仅有 `host_key_unknown` 失败记录，之后无失败）；因隔离 HOME 缺少系统钥匙串，保存密码失败被如实提示“连接成功，但保存/清除密码失败：无法写入系统凭据库，密码未保存”。
+  - 隐藏窗口探针（隔离 HOME + 挂载真实 Keychains 目录）：创建主机后写入 `credential_ref = host/<id>`（非秘密引用）与 `hasSavedPassword`、主机密钥已固定（`known_hosts` 有记录），日志出现 `host_key_unknown` 后无后续连接失败；`保存密码`成功（隔离数据库中 credential_ref 非空）。但隐藏窗口下 WKWebView 后台定时器被系统节流/暂停，探针未能在超时内完成“复制按钮/快捷键 → 标签2/标签3 自动连接”的完整 UI 断言；该路径由纯逻辑/静态/后端解析测试覆盖，需人工按测试说明验证。
+- 用户真实数据未被修改：探针均在隔离 `HOME` 下运行；真实钥匙串测试条目已删除（探针遗留的测试主机钥匙串条目尝试用 `security delete-generic-password` 清理）；用户真实应用数据目录未触碰。
+
+### 13.3 限制/未验证（如实）
+- **Windows Credential Manager / Linux Secret Service 的真实保存/读取未执行**（仅架构层 + 单测/编译；macOS Keychain 已验证）。
+- 未签名 app 每次重新构建后代码签名可能变化，macOS 可能再次要求允许访问钥匙串；跨重启读取未做自动化验证（同进程保存/读取已验证；如被拒绝会显示明确错误并退回手动输入，无明文回退）。
+- 真实 SSH 端到端在 C11 已用临时 russh 服务端验证“创建主机 → root → 指纹确认 → 自动连接”；**密码保存后跨连接/复制子标签自动读取密码**的完整 UI 流程（及用户真实服务器 `10.151.5.52` 的实际登录）未在本机自动化中完整验证。
+- 连接对话框“使用已保存的密码”取消勾选/覆盖保存/清除、SFTP 自动钥匙串连接、编辑主机清除密码、删除主机清理钥匙串等路径以单测/静态测试为主；未做完整 GUI 人工回归。
+- 保存密码仅支持密码认证；私钥口令不保存；SFTP 仍仅密码认证；删除/清理失败仅记录稳定事件码并提示，不影响其他功能。
+- 候选影响：C10 CI（`4bb479b`，run 51715361899）已全绿；C11 需重新构建候选（见候选记录/最终汇报）。

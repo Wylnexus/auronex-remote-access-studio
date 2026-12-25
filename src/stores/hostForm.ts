@@ -89,7 +89,7 @@ export function valuesFromHost(host: HostView | null): HostFormValues {
       name: "",
       address: "",
       port: "22",
-      username: "",
+      username: "root",
       groupId: null,
       tags: "",
       favorite: false,

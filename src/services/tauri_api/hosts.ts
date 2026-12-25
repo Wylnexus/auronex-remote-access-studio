@@ -12,6 +12,8 @@ export interface HostView {
   port: number;
   username: string;
   tagsJson: string;
+  /** 是否已在系统钥匙串保存密码（非秘密，仅用于 UI 提示与自动连接）。 */
+  hasSavedPassword: boolean;
   favorite: boolean;
   lastConnectedAt: number | null;
   updatedAt: number;
@@ -59,6 +61,8 @@ export const HOST_COMMANDS = [
   "duplicate_host",
   "delete_hosts",
   "batch_hosts",
+  "save_host_password",
+  "delete_host_password",
 ] as const;
 
 export const GROUP_COMMANDS = [
@@ -115,6 +119,16 @@ export function deleteHosts(targets: Array<[string, number]>): Promise<number> {
 
 export function batchHosts(ids: string[], action: string): Promise<string> {
   return invoke<string>("batch_hosts", { ids, action });
+}
+
+/** 保存主机密码到系统钥匙串（仅用户明确勾选时调用）；返回 hasSavedPassword=true 的主机。 */
+export function saveHostPassword(hostId: string, password: string): Promise<HostView> {
+  return invoke<HostView>("save_host_password", { hostId, password });
+}
+
+/** 清除主机在系统钥匙串中保存的密码；返回 hasSavedPassword=false 的主机。 */
+export function deleteHostPassword(hostId: string): Promise<HostView> {
+  return invoke<HostView>("delete_host_password", { hostId });
 }
 
 export function listGroups(): Promise<GroupView[]> {

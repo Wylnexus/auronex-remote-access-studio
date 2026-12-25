@@ -17,6 +17,7 @@ function host(id: string, updatedAt: number): HostView {
     port: 22,
     username: "u",
     tagsJson: "[]",
+    hasSavedPassword: false,
     favorite: false,
     lastConnectedAt: null,
     updatedAt,
