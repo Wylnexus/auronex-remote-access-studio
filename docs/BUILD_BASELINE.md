@@ -579,3 +579,19 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 | `pnpm build` | 通过 |
 | `python3 scripts/run_test_report.py` | **1130 passed / 0 failed / 1 ignored / total 1131**，`allPassed=true` |
 | SBOM/审计/通知 `--check` | 全绿 |
+
+## 16. C14：SSH 终端输出 base64 未解码导致乱码（2026-12-26）
+
+### 16.1 现象与根因
+- **用户实测反馈**：「输入密码、信任密码之后，没有进入 SSH 对话框，跳出来的是一窜乱码」——实际是已连上 SSH，但终端显示 base64 字符串而非真实 Shell 输出。
+- **根因**：后端 `SshManager::emit_output` 发送 `BASE64.encode(PTY bytes)`（`dataBase64`），前端 `terminalPage.ts` 原本用 `terminal.write(decodeOutput(event.dataBase64))`；但在 `e0917c1`（输出节流改造）中被误改为 `runtime.throttle.push(event.dataBase64)`，直接把 base64 文本写入 xterm。此后所有 C8–C13 版本都带此缺陷。
+- **教训**：属性/单元测试此前只测了 `decodeOutput` 独立函数，未测「事件 → 节流器 → xterm」链路；真实 SSH 服务端验证（§13.2）只断言了状态 pill 与标签 title，未断言终端文本。
+
+### 16.2 修复
+- `src/pages/terminal/terminalPage.ts`：output 事件先 `decodeOutput(event.dataBase64)` 得到原始 PTY 字节，再经每个运行时独立的 `TextDecoder("utf-8", { stream: true })` 流式解码后进入 `OutputThrottle`；保留 OSC 52/危险序列剥离、超长行截断、节流与内存压力保护；末尾 `decoder.decode()` 冲刷残留字节。
+- 新增回归测试 `src/tests/terminalOutputDecode.test.ts`（3 项）：① 复现旧条件（base64 直接入节流器产出乱码、不含真实 Shell 文本）；② 修复后按块 base64 解码 + 流式 UTF-8 还原含中文的真实 Shell 输出（含汉字跨块拆分）；③ 源码契约断言 `decodeOutput(event.dataBase64)` 且不再 `throttle.push(event.dataBase64)`。
+
+### 16.3 验证
+- 修复前：`vitest run src/tests/terminalOutputDecode.test.ts` **1 failed / 2 passed**（源码契约失败，复现旧问题）。
+- 修复后：`pnpm test` **21 文件 / 435 passed**；`pnpm build` 通过；**真实 russh 测试 SSH 服务端探针**（临时 example 与探针已移除，未入库）：创建主机 → 默认 root → 密码 `testpass` → 指纹确认 → `connected=true`、终端文本 `Welcome to Linux\n[root@server ~]# `、`hasRealShell=true`、`isBase64Garbage=false`、状态栏“密码已保存到系统钥匙串”。
+- 后续门禁与测试包更新见最终提交记录。

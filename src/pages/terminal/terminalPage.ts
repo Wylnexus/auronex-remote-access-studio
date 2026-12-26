@@ -36,6 +36,7 @@ import {
 } from "../../services/tauri_api/ssh";
 import {
   classifyPaste,
+  decodeOutput,
   describeConnectError,
   describeInputError,
   pasteConfirmMessage,
@@ -87,6 +88,8 @@ interface TerminalRuntime {
   rows: number;
   findBar?: FindBarController;
   throttle: OutputThrottle;
+  /** 跨 base64 分块保持多字节 UTF-8 字符完整（RT-07-12/19）。 */
+  decoder: TextDecoder;
 }
 
 interface LiveSession {
@@ -805,6 +808,7 @@ server
       rows: 24,
       findBar,
       throttle: new OutputThrottle(),
+      decoder: new TextDecoder("utf-8", { fatal: false }),
     };
     this.runtimes.set(key, runtime);
     this.wireTerminal(key, runtime);
@@ -930,7 +934,11 @@ server
         if (!key) return;
         const runtime = this.runtimes.get(key);
         if (!runtime) return;
-        runtime.throttle.push(event.dataBase64);
+        // 后端 emit_output 发送 base64 编码的 PTY 原始字节；必须先解码，
+        // 再经流式 UTF-8 解码进入节流器，绝不可把 base64 文本直接写入 xterm。
+        const decoded = decodeOutput(event.dataBase64);
+        if (decoded.length === 0) return;
+        runtime.throttle.push(runtime.decoder.decode(decoded, { stream: true }));
         let batch: string | null;
         let written = false;
         while ((batch = runtime.throttle.takeBatch(Date.now())) !== null) {
