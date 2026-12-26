@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write  # GitHub Artifact Attestations (free for public repos)
 
 env:
   # Unit convention must be fixed before the first official release (Q-07).
@@ -204,3 +205,20 @@ jobs:
           name: release-candidate-0.1.0
           path: candidate/**
           if-no-files-found: error
+
+  attest:
+    name: Attest release candidate provenance
+    needs: release-candidate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-candidate-0.1.0
+          path: candidate
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: candidate/**

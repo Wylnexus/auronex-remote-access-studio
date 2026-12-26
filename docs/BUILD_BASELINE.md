@@ -513,3 +513,30 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - 连接对话框“使用已保存的密码”取消勾选/覆盖保存/清除、SFTP 自动钥匙串连接、编辑主机清除密码、删除主机清理钥匙串等路径以单测/静态测试为主；未做完整 GUI 人工回归。
 - 保存密码仅支持密码认证；私钥口令不保存；SFTP 仍仅密码认证；删除/清理失败仅记录稳定事件码并提示，不影响其他功能。
 - 候选影响：C10 CI（`4bb479b`，run 51715361899）已全绿；C11 需重新构建候选（见候选记录/最终汇报）。
+
+
+## 14. 阶段 12：双层授权 + 完全免费方案（C12，2026-12-25/26）
+
+### 14.1 阶段 0 止血（提交 `a1fa784`）
+- 新增 `LICENSE`（Auronex Proprietary License，免费专有授权，Copyright (c) 2026 Wylnexus）、`CLA.md`（永久/全球/免版税/可再许可，DCO 不足）、`TRADEMARK.md`（名称与图标商标保留、修改版必须改名）。
+- `src-tauri/Cargo.toml` 用 `license-file = "LICENSE"`、`package.json` 用 `SEE LICENSE IN LICENSE`；应用关于页、第三方通知、SBOM/README 去掉“待确认 Q-18”；SBOM/审计/通知重新生成并 `--check` 全绿。
+- Q-01~Q-20 全部定版（`docs/OPEN_QUESTIONS.md` v2.0）。
+
+### 14.2 阶段 1 核心拆分（提交 `bce8896`、`96e4290`）
+- 新增 workspace member `src-tauri/auronex-core`（`auronex-core` crate，无 Tauri/WebView/UI 依赖、无全局单例）：移入 `adapters/{ssh,sftp,credential_store}`、`domain/`、`security/`、`storage/`、`telemetry/` 与 `runtime.rs`；外壳 `src-tauri/src/commands` 改为调用核心 API 的适配层，`lib.rs` 重新导出核心模块。
+- 核心 API v1 冻结草案与 C ABI 头文件骨架见 `docs/CORE_API_V1.md`、`docs/SDK_C_ABI.h`；语言绑定示例选 UniFFI（理由见 CORE_API_V1 §3）。
+- **私有核心仓**：`Wylnexus/auronex-core`（private=true），用 `git filter-repo` 从公开仓历史提取核心路径（2 个提交，无 shell/pages/commands 文件），打 tag `core-v0.1.0` 并上传 `libauronex_core_aarch64-apple-darwin.a`（43,263,432 B，SHA-256 `349e5ac2…`）、`libauronex_core_x86_64-apple-darwin.a`（44,803,360 B，SHA-256 `2a26254a…`）与 `SHA256SUMS` 到私有 Release `497415651`。
+- **未执行**：Windows x86_64、Linux x86_64 预编译核心库（本机 macOS 无 Windows/Linux C 交叉工具链，`aws-lc-sys` 交叉编译失败）；外壳 CI 尚未改用私有仓只读 token 拉取预编译库（Actions Secrets 中无 token，见 §14.5）。
+
+### 14.3 阶段 2 文档与候选重建
+- `docs/SOLO_DEVELOPER_GUIDE.md` 重写为零费用路线（付费签名路线已放弃）；`docs/DISTRIBUTION.md`、`docs/PRIVACY.md`、`docs/STORE_SUBMISSION.md`、`docs/SDK_EULA_DRAFT.md`、`docs/SDK_LICENSE_OPS.md`、`scripts/sdk_license_verify.py` 已落盘。
+- 候选包：`release-candidate-0.1.0` 的 CI run 见 `docs/RELEASE_CANDIDATE_0.1.0.md`；C12 提交后 CI 候选需由最新 main 重新构建/归档（见 §14.5）。
+
+### 14.4 阶段 3 零费用分发准备
+- `scripts/package_msix.sh` + `scripts/data/AppxManifest.xml`（Store 签名），`scripts/package_macos.sh`（ad-hoc 未公证 DMG），`scripts/package_linux.sh`（DEB/RPM 校验），`scripts/data/{auronex.json,auronex.rb,studio.auronex.remote-access.yml}`（Scoop/Homebrew cask/Flathub 清单），`.github/workflows/ci.yml` 增加 `attest` job（Artifact Attestations，免费）。
+- 可自动化验证：`bash -n` 三个脚本通过；`hdiutil verify` C11 DMG 有效；`scripts/package_msix.sh` 的 `makeappx` 打包与 Store 提交、`package_macos.sh` 的 universal DMG、`package_linux.sh` 的 DEB/RPM 元数据需在对应平台产物就绪后执行（**未执行**）。
+
+### 14.5 门禁与未执行项（如实）
+- `cargo test --locked --workspace`：**435 passed / 0 failed / 1 ignored**（core 344 + shell 91）；`cargo fmt --check` / `cargo clippy --all-targets -D warnings` 通过；`pnpm test` **19 文件 / 420 passed**；`pnpm build` 通过；`python3 -m unittest discover -s scripts/tests` **256 passed**；`scripts/run_test_report.py` **1111 passed / 1 ignored / total 1112**；SBOM/审计/通知 `--check` 全绿。
+- **构建/依赖门禁**：SBOM 637 组件（cargo 536 外部 + npm 101），allowed 582 / review 55 / blocked 0 / unknown 0；Cargo.lock 538 包（537+ auronex-core 本地成员）；通知 1,233,838 B。
+- **未执行**：Windows/Linux 核心预编译库打包与上传；外壳 CI 私有仓 token 配置与三平台构建；C12 CI 候选归档与 `verify_release.py` 复验；Microsoft Store / Flathub / Homebrew tap 发布（账号动作）；三平台真机人工验收；macOS universal DMG 与 ad-hoc 签名实际打包；Q-02 性能基准实测；SDK 商用 EULA 律师复审；私钥生成与离线签发演练（文档 SOP 已就绪，私钥不进任何仓库）。

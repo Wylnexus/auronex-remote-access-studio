@@ -1,0 +1,25 @@
+{
+  "version": "0.1.0",
+  "description": "Cross-platform SSH desktop client (Rust + Tauri)",
+  "homepage": "https://github.com/Wylnexus/auronex-remote-access-studio",
+  "license": "SEE LICENSE IN LICENSE",
+  "url": "https://github.com/Wylnexus/auronex-remote-access-studio/releases/download/v0.1.0/Auronex_Remote_Access_Studio_0.1.0_x64_en-US.msi",
+  "hash": "REPLACE_WITH_SHA256_FROM_RELEASE",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/Wylnexus/auronex-remote-access-studio/releases/download/v0.1.0/Auronex_Remote_Access_Studio_0.1.0_x64_en-US.msi",
+      "hash": "REPLACE_WITH_SHA256_FROM_RELEASE"
+    }
+  },
+  "bin": "auronex-remote-access-studio.exe",
+  "checkver": {
+    "github": "https://github.com/Wylnexus/auronex-remote-access-studio"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/Wylnexus/auronex-remote-access-studio/releases/download/v$version/Auronex_Remote_Access_Studio_$version_x64_en-US.msi"
+      }
+    }
+  }
+}

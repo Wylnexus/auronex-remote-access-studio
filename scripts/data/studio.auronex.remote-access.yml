@@ -1,0 +1,32 @@
+id: studio.auronex.remote-access
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: auronex-remote-access-studio
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --filesystem=home
+  - --device=all
+modules:
+  - name: auronex-remote-access-studio
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 auronex-remote-access-studio /app/bin/auronex-remote-access-studio
+      - install -Dm644 LICENSE /app/share/licenses/studio.auronex.remote-access/LICENSE
+      - install -Dm644 THIRD-PARTY-NOTICES.md /app/share/licenses/studio.auronex.remote-access/THIRD-PARTY-NOTICES.md
+      - install -Dm644 studio.auronex.remote-access.desktop /app/share/applications/studio.auronex.remote-access.desktop
+      - install -Dm644 icons/128x128.png /app/share/icons/hicolor/128x128/apps/studio.auronex.remote-access.png
+    sources:
+      - type: file
+        path: auronex-remote-access-studio
+      - type: file
+        path: LICENSE
+      - type: file
+        path: THIRD-PARTY-NOTICES.md
+      - type: file
+        path: studio.auronex.remote-access.desktop
+      - type: file
+        path: icons/128x128.png
