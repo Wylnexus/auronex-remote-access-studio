@@ -4,9 +4,9 @@
 - 应用自身许可证与版权声明：**Auronex Proprietary License（免费专有授权，Copyright (c) 2026 Wylnexus）**，全文见仓库根 `LICENSE`、`CLA.md`、`TRADEMARK.md`。本文件仅覆盖第三方开源组件，不包含也不代替应用自身许可证；第三方组件的许可证独立于应用自身许可证。
 - 生成方式：由 `scripts/generate_notices.py` 从 `src-tauri/Cargo.lock`、`pnpm-lock.yaml` 与 `scripts/data/` 缓存确定性生成（无时间戳）；请勿手工编辑本文件。
 - 重新生成：`python3 scripts/generate_notices.py`（离线，只读缓存）。依赖升级后由维护者联网执行 `python3 scripts/generate_sbom.py --refresh` 刷新缓存，再重新生成本文件与 SBOM/审计。
-- 审计覆盖：Rust 外部包（`src-tauri/Cargo.lock`）536 个；npm 包（`pnpm-lock.yaml`）101 个（runtime 3 个、build 98 个）；合计 **637** 个组件。
-- 文本覆盖：唯一许可证/通知文本 **320** 份；已收录上游许可证/版权文本的组件 **568/637** 个；文本缺口 **69** 个（见 §4，均如实列出，未编造文本）。
-- 许可证策略状态（与 `release/0.1.0/license-audit.json` 一致）：允许 582 个；复核 55 个（不阻断，见 §5）；阻断 0 个；未知 0 个。
+- 审计覆盖：Rust 外部包（`src-tauri/Cargo.lock`）545 个；npm 包（`pnpm-lock.yaml`）101 个（runtime 3 个、build 98 个）；合计 **646** 个组件。
+- 文本覆盖：唯一许可证/通知文本 **326** 份；已收录上游许可证/版权文本的组件 **577/646** 个；文本缺口 **69** 个（见 §4，均如实列出，未编造文本）。
+- 许可证策略状态（与 `release/0.1.0/license-audit.json` 一致）：允许 591 个；复核 55 个（不阻断，见 §5）；阻断 0 个；未知 0 个。
 - 范围说明：Rust 依赖均标注 `runtime`，但 `Cargo.lock` 不区分 dev/build scope，因此 **Rust 集合包含编译期依赖**；npm 的 `build` 组件（构建工具链等）不随应用分发，为供应链完整一并列出并在索引中标注。
 - 来源口径：上游未提供源码仓库 URL 时，使用 crates.io / npm 包页 URL 作为来源；许可证文本按上游发布包（本地 registry / node_modules / .crate / .tgz）中的 LICENSE/COPYING/NOTICE 原文去重收录，版权行保持原样。
 
@@ -14,7 +14,7 @@
 
 “文本”列指向 §2 的许可证/通知文本编号（`T-<hash>`）；`缺口` 表示未取得上游文本，见 §4。
 
-### 1.1 Rust / crates.io 外部包（536 个；含编译期依赖，`Cargo.lock` 不区分 scope）
+### 1.1 Rust / crates.io 外部包（545 个；含编译期依赖，`Cargo.lock` 不区分 scope）
 
 | 组件 | 许可证 | 来源 URL | 文本 |
 | --- | --- | --- | --- |
@@ -58,6 +58,8 @@
 | `block2` 0.6.2 | MIT | https://github.com/madsmtm/objc2 | 缺口 |
 | `blocking` 1.7.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/blocking | T-a60eea8175145316, T-23f18e03dc49df91 |
 | `blowfish` 0.10.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/block-ciphers | T-a9040321c3712d8f, T-4ff7fc936cdf8752 |
+| `borsh` 1.9.0 | MIT OR Apache-2.0 | https://github.com/near/borsh-rs | T-7b724c8fa4a82af7, T-23f18e03dc49df91 |
+| `borsh-derive` 1.9.0 | Apache-2.0 | https://github.com/near/borsh-rs | T-7b724c8fa4a82af7, T-23f18e03dc49df91 |
 | `brotli` 9.1.6 | BSD-3-Clause AND MIT | https://github.com/dropbox/rust-brotli | T-c0c56f26d9c051ca, T-3d180008e36922a4 |
 | `brotli-decompressor` 6.4.2 | BSD-3-Clause/MIT | https://github.com/dropbox/rust-brotli-decompressor | T-c0c56f26d9c051ca |
 | `bumpalo` 3.20.4 | MIT OR Apache-2.0 | https://github.com/fitzgen/bumpalo | T-a60eea8175145316, T-65f94e99ddaf4f5d |
@@ -88,6 +90,7 @@
 | `core-foundation-sys` 0.8.7 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs | T-a60eea8175145316, T-62065228e42caebc |
 | `core-graphics` 0.25.0 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs | T-ec82b96487e9e778, T-a60eea8175145316, T-62065228e42caebc |
 | `core-graphics-types` 0.2.0 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs | T-a60eea8175145316, T-62065228e42caebc |
+| `core_detect` 1.0.0 | MIT/Apache-2.0 | https://github.com/thomcc/core_detect | T-a60eea8175145316, T-8569ebf6bf52937b |
 | `cpubits` 0.1.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils | T-a9040321c3712d8f, T-003736bc98408b53 |
 | `cpufeatures` 0.3.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils | T-a9040321c3712d8f, T-73b9dc2e79c73089 |
 | `crc32fast` 1.5.6 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast | T-b40930bbcf80744c, T-61d383b05b87d78f |
@@ -340,12 +343,15 @@
 | `primeorder` 0.14.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/elliptic-curves | T-a9040321c3712d8f, T-233b95ccbf90dc67 |
 | `proc-macro-crate` 3.5.0 | MIT OR Apache-2.0 | https://github.com/bkchr/proc-macro-crate | T-8ada45cd9f843acf, T-23f18e03dc49df91 |
 | `proc-macro2` 1.0.107 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro2 | T-62c7a1e35f564068, T-23f18e03dc49df91 |
+| `proptest` 1.12.0 | MIT OR Apache-2.0 | https://github.com/proptest-rs/proptest | T-a60eea8175145316, T-d8e0806926ce9f0a |
+| `quick-error` 1.2.3 | MIT/Apache-2.0 | http://github.com/tailhook/quick-error | T-b40930bbcf80744c, T-058f01fe181608d0 |
 | `quick-xml` 0.42.0 | MIT | https://github.com/tafia/quick-xml | T-f0cf9b1c62bbe3bd |
 | `quote` 1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote | T-62c7a1e35f564068, T-23f18e03dc49df91 |
 | `r-efi` 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | https://github.com/r-efi/r-efi | 缺口 |
 | `r-efi` 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | https://github.com/r-efi/r-efi | 缺口 |
 | `rand` 0.10.5 | MIT OR Apache-2.0 | https://github.com/rust-random/rand | T-b45e2cf53cd85e1c, T-35242e7a83f69875, T-209fbbe0ad52d923 |
 | `rand_core` 0.10.1 | MIT OR Apache-2.0 | https://github.com/rust-random/rand_core | T-92b81db30f7ab6d6, T-6df43f6f4b5d4587, T-8b6e9feec03e7c9a |
+| `rand_xorshift` 0.5.0 | MIT OR Apache-2.0 | https://github.com/rust-random/rngs | T-90eb64f0279b0d94, T-35242e7a83f69875, T-209fbbe0ad52d923 |
 | `raw-window-handle` 0.6.2 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/raw-window-handle | T-a6cba85bc92e0cff, T-9c5a80639a57c1c9, T-ae895c8576e682f3 |
 | `redox_syscall` 0.5.18 | MIT | https://gitlab.redox-os.org/redox-os/syscall | T-efcfee7981ff7243 |
 | `redox_users` 0.5.3 | MIT | https://gitlab.redox-os.org/redox-os/users | T-e4374ca982ab0914 |
@@ -365,6 +371,7 @@
 | `rustc_version` 0.4.1 | MIT OR Apache-2.0 | https://github.com/djc/rustc-version-rs | T-a60eea8175145316, T-c9a75f18b9ab2927 |
 | `rustix` 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://github.com/bytecodealliance/rustix | T-377c2e7c53250cc5, T-a60eea8175145316, T-3b26cd02b9d9bf32, T-23f18e03dc49df91 |
 | `rustversion` 1.0.23 | MIT OR Apache-2.0 | https://github.com/dtolnay/rustversion | T-62c7a1e35f564068, T-23f18e03dc49df91 |
+| `rusty-fork` 0.3.1 | MIT/Apache-2.0 | https://github.com/altsysrq/rusty-fork | T-a60eea8175145316, T-d8e0806926ce9f0a |
 | `salsa20` 0.11.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/stream-ciphers | T-a9040321c3712d8f, T-6bfc9e0412997fc0 |
 | `same-file` 1.0.6 | Unlicense/MIT | https://github.com/BurntSushi/same-file | T-01c266bced4a434d, T-cb3c929a05e6cbc9, T-7e12e5df4bae12cb |
 | `schemars` 0.8.22 | MIT | https://github.com/GREsau/schemars | T-1954992a2b32e8a2 |
@@ -467,6 +474,7 @@
 | `typeid` 1.0.3 | MIT OR Apache-2.0 | https://github.com/dtolnay/typeid | T-62c7a1e35f564068, T-23f18e03dc49df91 |
 | `typenum` 1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum | T-36bb253818ac1376, T-3c97f5b6ad4e73ad, T-a825bd853ab71619 |
 | `uds_windows` 1.2.1 | MIT | https://github.com/haraldh/rust_uds_windows | T-27ebda9d51f0a56b |
+| `unarray` 0.1.4 | MIT OR Apache-2.0 | https://github.com/cameron1024/unarray | T-c71d239df91726fc, T-002c2696d92b5c8c |
 | `unicode-ident` 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident | T-62c7a1e35f564068, T-23f18e03dc49df91, T-f7db81051789b729 |
 | `unicode-segmentation` 1.14.0 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation | T-23860c2a7b5d96b2, T-a60eea8175145316, T-7b63ecd5f1902af1 |
 | `universal-hash` 0.6.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits | T-a9040321c3712d8f, T-efa52eb70a774b62 |
@@ -480,6 +488,7 @@
 | `version_check` 0.9.5 | MIT/Apache-2.0 | https://github.com/SergioBenitez/version_check | T-a60eea8175145316, T-b7e650f3fce5c532 |
 | `vswhom` 0.1.0 | MIT | https://github.com/nabijaczleweli/vswhom.rs | T-e339134e53732f09 |
 | `vswhom-sys` 0.1.3 | MIT | https://github.com/nabijaczleweli/vswhom-sys.rs | T-e339134e53732f09 |
+| `wait-timeout` 0.2.1 | MIT/Apache-2.0 | https://github.com/alexcrichton/wait-timeout | T-a60eea8175145316, T-378f5840b258e277 |
 | `walkdir` 2.5.1 | Unlicense/MIT | https://github.com/BurntSushi/walkdir | T-01c266bced4a434d, T-0f96a83840e146e4, T-7e12e5df4bae12cb |
 | `want` 0.3.2 | MIT | https://github.com/seanmonstar/want | T-96d741569b18c610 |
 | `wasi` 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://github.com/bytecodealliance/wasi | T-a60eea8175145316, T-3b26cd02b9d9bf32, T-23f18e03dc49df91 |
@@ -665,7 +674,7 @@
 
 以下文本按上游发布包中的 LICENSE/COPYING/NOTICE（及其它许可证文件）原文去重收录；仅统一换行、行尾空白与首尾空行，不改动措辞或版权行。每个文本编号（`T-<hash>`）对应 §1 组件索引“文本”列中的引用。
 
-### 2.1 许可证文本（318 份）
+### 2.1 许可证文本（324 份）
 
 ### T-861399f8c21c042b（源文件：`LICENSE-0BSD`；适用于 1 个组件）
 
@@ -894,9 +903,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### T-23f18e03dc49df91（源文件：`LICENSE-MIT`；适用于 76 个组件）
+### T-23f18e03dc49df91（源文件：`LICENSE-MIT`；适用于 78 个组件）
 
-适用组件：见 §1 组件索引“文本”列包含 `T-23f18e03dc49df91` 的 76 个组件（按 Rust / npm 分组并按名称排序）。
+适用组件：见 §1 组件索引“文本”列包含 `T-23f18e03dc49df91` 的 78 个组件（按 Rust / npm 分组并按名称排序）。
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -1998,9 +2007,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### T-a60eea8175145316（源文件：`LICENSE-APACHE`；适用于 122 个组件）
+### T-a60eea8175145316（源文件：`LICENSE-APACHE`；适用于 126 个组件）
 
-适用组件：见 §1 组件索引“文本”列包含 `T-a60eea8175145316` 的 122 个组件（按 Rust / npm 分组并按名称排序）。
+适用组件：见 §1 组件索引“文本”列包含 `T-a60eea8175145316` 的 126 个组件（按 Rust / npm 分组并按名称排序）。
 
 ```text
                               Apache License
@@ -2227,7 +2236,7 @@ LGPL or other licenses. For more information check the license of each GNOME
 library.
 ```
 
-### T-f9c4c77baa382800（源文件：`LICENSE-MIT`；适用于 23 个组件）
+### T-f9c4c77baa382800（源文件：`LICENSE`；适用于 23 个组件）
 
 适用组件：`atk` 0.19.0、`atk-sys` 0.19.0、`cairo-rs` 0.22.11、`cairo-sys-rs` 0.22.9、`gdk` 0.19.0、`gdk-pixbuf` 0.22.11、`gdk-pixbuf-sys` 0.22.9、`gdk-sys` 0.19.0、`gdkwayland-sys` 0.19.0、`gdkx11` 0.19.0、`gdkx11-sys` 0.19.0、`gio` 0.22.11、`gio-sys` 0.22.11、`glib` 0.22.11、`glib-macros` 0.22.11、`glib-sys` 0.22.11、`gobject-sys` 0.22.9、`gtk` 0.19.0、`gtk-sys` 0.19.0、`gtk3-macros` 0.19.0、`pango` 0.22.9、`pango-sys` 0.22.11、`siphasher` 1.0.5
 
@@ -3421,6 +3430,214 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+### T-7b724c8fa4a82af7（源文件：`LICENSE-APACHE`；适用于 2 个组件）
+
+适用组件：`borsh` 1.9.0、`borsh-derive` 1.9.0
+
+```text
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright 2019 Near
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+```
+
 ### T-3d180008e36922a4（源文件：`LICENSE.MIT`；适用于 1 个组件）
 
 适用组件：`brotli` 9.1.6
@@ -3753,9 +3970,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### T-378f5840b258e277（源文件：`LICENSE-MIT`；适用于 14 个组件）
+### T-378f5840b258e277（源文件：`LICENSE-MIT`；适用于 15 个组件）
 
-适用组件：`cc` 1.14.0、`cfg-if` 1.0.5、`cmake` 0.1.58、`find-msvc-tools` 0.1.18、`jobserver` 0.1.36、`js-sys` 0.3.107、`pkg-config` 0.3.34、`socket2` 0.6.7、`wasm-bindgen` 0.2.130、`wasm-bindgen-futures` 0.4.80、`wasm-bindgen-macro` 0.2.130、`wasm-bindgen-macro-support` 0.2.130、`wasm-bindgen-shared` 0.2.130、`web-sys` 0.3.107
+适用组件：`cc` 1.14.0、`cfg-if` 1.0.5、`cmake` 0.1.58、`find-msvc-tools` 0.1.18、`jobserver` 0.1.36、`js-sys` 0.3.107、`pkg-config` 0.3.34、`socket2` 0.6.7、`wait-timeout` 0.2.1、`wasm-bindgen` 0.2.130、`wasm-bindgen-futures` 0.4.80、`wasm-bindgen-macro` 0.2.130、`wasm-bindgen-macro-support` 0.2.130、`wasm-bindgen-shared` 0.2.130、`web-sys` 0.3.107
 
 ```text
 Copyright (c) 2014 Alex Crichton
@@ -4322,9 +4539,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### T-c71d239df91726fc（源文件：`LICENSE-APACHE`；适用于 12 个组件）
+### T-c71d239df91726fc（源文件：`LICENSE-APACHE`；适用于 13 个组件）
 
-适用组件：`cmov` 0.5.4、`crypto-primes` 0.7.2、`ctutils` 0.4.9、`embed_plist` 1.2.2、`russh-sftp` 4.0.0、`serdect` 0.4.3、`serialize-to-javascript` 0.1.2、`serialize-to-javascript-impl` 0.1.2、`siphasher` 1.0.5、`utf8_iter` 1.1.0、`utf_types` 1.0.0、`zeroize` 1.9.2
+适用组件：`cmov` 0.5.4、`crypto-primes` 0.7.2、`ctutils` 0.4.9、`embed_plist` 1.2.2、`russh-sftp` 4.0.0、`serdect` 0.4.3、`serialize-to-javascript` 0.1.2、`serialize-to-javascript-impl` 0.1.2、`siphasher` 1.0.5、`unarray` 0.1.4、`utf8_iter` 1.1.0、`utf_types` 1.0.0、`zeroize` 1.9.2
 
 ```text
                                  Apache License
@@ -4908,6 +5125,38 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 ```
 
+### T-8569ebf6bf52937b（源文件：`LICENSE-MIT`；适用于 1 个组件）
+
+适用组件：`core_detect` 1.0.0
+
+```text
+Copyright (c) 2017-2020 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 ### T-003736bc98408b53（源文件：`LICENSE-MIT`；适用于 2 个组件）
 
 适用组件：`cpubits` 0.1.1、`ssh-cipher` 0.4.0
@@ -4940,9 +5189,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### T-b40930bbcf80744c（源文件：`LICENSE-APACHE`；适用于 12 个组件）
+### T-b40930bbcf80744c（源文件：`LICENSE-APACHE`；适用于 13 个组件）
 
-适用组件：`crc32fast` 1.5.6、`fallible-iterator` 0.3.0、`fallible-streaming-iterator` 0.1.9、`foreign-types` 0.5.0、`foreign-types-macros` 0.2.4、`foreign-types-shared` 0.3.1、`hex` 0.4.3、`jni-sys` 0.3.1、`jni-sys` 0.4.1、`json-patch` 5.0.0、`winapi` 0.3.9、`detect-libc` 2.1.2
+适用组件：`crc32fast` 1.5.6、`fallible-iterator` 0.3.0、`fallible-streaming-iterator` 0.1.9、`foreign-types` 0.5.0、`foreign-types-macros` 0.2.4、`foreign-types-shared` 0.3.1、`hex` 0.4.3、`jni-sys` 0.3.1、`jni-sys` 0.4.1、`json-patch` 5.0.0、`quick-error` 1.2.3、`winapi` 0.3.9、`detect-libc` 2.1.2
 
 ```text
                                  Apache License
@@ -13669,6 +13918,64 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+### T-d8e0806926ce9f0a（源文件：`LICENSE-MIT`；适用于 2 个组件）
+
+适用组件：`proptest` 1.12.0、`rusty-fork` 0.3.1
+
+```text
+Copyright (c) 2016 FullContact, Inc
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+### T-058f01fe181608d0（源文件：`LICENSE-MIT`；适用于 1 个组件）
+
+适用组件：`quick-error` 1.2.3
+
+```text
+Copyright (c) 2015 The quick-error Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### T-f0cf9b1c62bbe3bd（源文件：`LICENSE-MIT.md`；适用于 1 个组件）
 
 适用组件：`quick-xml` 0.42.0
@@ -13718,9 +14025,9 @@ The Rand project includes code from the Rust project
 published under these same licenses.
 ```
 
-### T-35242e7a83f69875（源文件：`LICENSE-APACHE`；适用于 1 个组件）
+### T-35242e7a83f69875（源文件：`LICENSE-APACHE`；适用于 2 个组件）
 
-适用组件：`rand` 0.10.5
+适用组件：`rand` 0.10.5、`rand_xorshift` 0.5.0
 
 ```text
                               Apache License
@@ -13901,9 +14208,9 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ```
 
-### T-209fbbe0ad52d923（源文件：`LICENSE-MIT`；适用于 1 个组件）
+### T-209fbbe0ad52d923（源文件：`LICENSE-MIT`；适用于 2 个组件）
 
-适用组件：`rand` 0.10.5
+适用组件：`rand` 0.10.5、`rand_xorshift` 0.5.0
 
 ```text
 Copyright 2018 Developers of the Rand project
@@ -14174,6 +14481,25 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+### T-90eb64f0279b0d94（源文件：`COPYRIGHT`；适用于 1 个组件）
+
+适用组件：`rand_xorshift` 0.5.0
+
+```text
+Copyrights in the Rand project are retained by their contributors. No
+copyright assignment is required to contribute to the Rand project.
+
+For full authorship information, see the version control history.
+
+Except as otherwise noted (below and/or in individual files), Rand is
+licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
+<http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+<LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
+
+The Rand project includes code from the Rust project
+published under these same licenses.
 ```
 
 ### T-9c5a80639a57c1c9（源文件：`LICENSE-MIT.md`；适用于 1 个组件）
@@ -16564,6 +16890,34 @@ SOFTWARE.
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+```
+
+### T-002c2696d92b5c8c（源文件：`LICENSE-MIT`；适用于 1 个组件）
+
+适用组件：`unarray` 0.1.4
+
+```text
+MIT License
+
+Copyright (c) [year] [fullname]
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### T-f7db81051789b729（源文件：`LICENSE-UNICODE`；适用于 1 个组件）
@@ -22945,7 +23299,7 @@ SOFTWARE.
 
 ## 3. 文本覆盖与去重说明
 
-- 本次快照共收录上游许可证/通知文本 **320** 份（按规范化原文的 SHA-256 去重）；**568/637** 个组件已收录至少一份上游文本，**69** 个组件未取得文本（见 §4）。
+- 本次快照共收录上游许可证/通知文本 **326** 份（按规范化原文的 SHA-256 去重）；**577/646** 个组件已收录至少一份上游文本，**69** 个组件未取得文本（见 §4）。
 - 同一文本被多个组件使用时只收录一次，并在 §1 组件索引的“文本”列以相同 `T-<hash>` 引用；原始版权行、许可证措辞与 NOTICE 内容保持上游原样（仅统一换行与行尾空白）。
 - 双许可/多许可组件（如 `MIT OR Apache-2.0`、`Apache-2.0 WITH LLVM-exception` 等）会同时引用随包分发的多份文本；消费侧按 §5 建议选择宽松分支或满足全部必选许可义务。
 - 缺口不等于无许可证：这些组件在 Cargo.toml / package.json / registry 元数据中声明了许可证，但上游发布包未随附 LICENSE/COPYING/NOTICE 文件；本文件不编造或替代原文，仅列出声明许可与来源 URL。

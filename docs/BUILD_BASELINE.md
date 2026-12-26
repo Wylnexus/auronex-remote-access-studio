@@ -540,3 +540,42 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - `cargo test --locked --workspace`：**435 passed / 0 failed / 1 ignored**（core 344 + shell 91）；`cargo fmt --check` / `cargo clippy --all-targets -D warnings` 通过；`pnpm test` **19 文件 / 420 passed**；`pnpm build` 通过；`python3 -m unittest discover -s scripts/tests` **256 passed**；`scripts/run_test_report.py` **1111 passed / 1 ignored / total 1112**；SBOM/审计/通知 `--check` 全绿。
 - **构建/依赖门禁**：SBOM 637 组件（cargo 536 外部 + npm 101），allowed 582 / review 55 / blocked 0 / unknown 0；Cargo.lock 538 包（537+ auronex-core 本地成员）；通知 1,233,838 B。
 - **未执行**：Windows/Linux 核心预编译库打包与上传；外壳 CI 私有仓 token 配置与三平台构建；C12 CI 候选归档与 `verify_release.py` 复验；Microsoft Store / Flathub / Homebrew tap 发布（账号动作）；三平台真机人工验收；macOS universal DMG 与 ad-hoc 签名实际打包；Q-02 性能基准实测；SDK 商用 EULA 律师复审；私钥生成与离线签发演练（文档 SOP 已就绪，私钥不进任何仓库）。
+
+## 15. C13：历史 Bug 条件 → 性质提取与属性/回归测试（2026-12-26）
+
+> 目标：从 §8.5/§8.6/§11 与 verifier5 复验记录中提取“导致问题的条件与应始终成立的性质”；能用属性测试表达的用属性测试（Rust `proptest` 1.x + 前端确定性伪随机），不能合理表达的保留/补充回归测试；先复现旧条件、再验证修复后的实现。
+
+### 15.1 性质提取对照
+
+| 历史缺陷 | 触发条件 | 应始终成立的性质 | 测试形式 |
+| --- | --- | --- | --- |
+| C7 / §11 ACL 全拒 | `build.rs` 声明清单但 `minimal.json` 权限为空/缺 `allow-*` 或 `core:event:default` | 注册表 ↔ AppManifest ↔ capability 三清单一致；无高权限插件 | **回归测试**（跨文件清单，非随机属性）：`lib.rs::every_registered_command_is_acl_allowlisted`、`security_config.test.ts`、`propertyRegressions.test.ts` ACL 回归 |
+| verifier5 M1 / §8.5 指纹验收 | 只比对 SHA-256 不比对算法；`trust_new` 覆盖不同键；`replace_trusted` 无 CAS | 仅算法+指纹完全一致才 `Trusted`；`Changed` 永不 `may_connect`；`trust_new` 拒绝覆盖；替换需精确 `expected_old` | **Rust 属性测试**（`proptest` 64 例/性质）`host_key_gate_never_silently_accepts_changed_key`、`replace_trusted_requires_exact_expected_old_fingerprint` |
+| verifier5 认证退避 | 失败计数未按 `Instant` 检查退避窗口 | 窗口内失败必被 `WaitNotElapsed` 拒绝；满窗口后允许 | **Rust 属性测试** `auth_backoff_rejects_failures_before_window` |
+| verifier5 keepalive | 发送后未满间隔即计未应答 | `mark_missed` 在满一个间隔前恒返回 false、`missed()==0` | **Rust 属性测试** `keepalive_does_not_count_missed_before_full_interval` |
+| RT-05-06/09 复制主机 | 复制继承 `credential_ref`/连接历史 | 复制新 ID 且 `credential_ref=None`、`last_connected_at=None` | **Rust 属性测试** `copied_host_never_inherits_credentials_or_history` |
+| RT-07-21/22 输入队列 | 队列无界增长 | 容量常量恒定有界（>0 且 ≤4096） | **Rust 属性测试** `input_queue_capacity_is_bounded_and_positive` |
+| L7 / §8.5 空白选区保护 | 有选区但读取为空时误消费按键发 `^C`；复制时 trim/合并空白 | 空/null/undefined 返回 `none`；非空选区原样返回；超阈值才确认；界面 `hasSelection()` 提示不误发 `^C` | **前端属性测试**（250 组随机字符串）+ **回归测试** `propertyRegressions.test.ts` |
+| RT-09 粘贴确认 | 多行/超长按阈值未确认直接粘贴 | 分类与行数/字符阈值严格一致 | **前端属性测试**（250 组） |
+| RT-08-03/17 查找 | 无匹配越界/旧世代覆盖/不环绕 | 环绕导航在 `[0,count)` 内且 `count` 步回到原点；无匹配恒 -1 | **前端属性测试**（200 组） |
+| RT-07-12/13/19 输出安全 | OSC 52 读请求/危险序列/超长行 | 读剪贴板请求必阻断且不写入终端；DCS/APC 剥离；超长行截断保前 4096 字符 | **前端属性测试**（200 组） |
+| RT-10-01/23/C10 拖拽上传 | 同名覆盖/同批重复/文件夹上传 | 已存在目标或同批同名不入 accepted；accepted+skipped 总数守恒；目录跳过 | **前端属性测试**（200 组） |
+| RT-05-01/02/08 收藏与批量 | 收藏在原分组重复、搜索扩大选择 | 收藏置顶且不重复；所有分组主机 id 集合等于原集合；批量只作用于显式勾选 | **前端属性测试**（100 组）+ 回归 |
+| R1/L2/L6/C9/C11 其余 | 页面切换丢提示、资源未释放、批量模式暴露行内操作、连接早期事件丢失 | toast 挂 body、dispose/ResizeObserver 断开、批量隐藏行内操作、inflightKeys/pendingEvents 归属与重放 | **回归测试**（源码契约，`propertyRegressions.test.ts`） |
+
+### 15.2 修复前后验证（先复现旧条件）
+
+- 旧条件复现脚本（`/tmp/verify_old_bug.py`，不入库）验证：旧 ACL 条件 `permissions == []` 现已为 **49 项（48 allow-* + core:event:default）**；`verify()` 同时比对算法与指纹；`classifyCopy` 不含 `.trim()`；`copy_host` 清空 `credential_ref`；`ALL_OLD_CONDITIONS_REPRODUCED_AND_FIX_VERIFIED`。
+- 新增依赖：`proptest = "1"`（dev-dependencies，仅测试；SBOM/审计/通知已 `--refresh` 重生成：外部 crates **545** + npm 101 = **646** 组件；allowed 591 / review 55 / blocked 0 / unknown 0；文本覆盖 577/646，缺口 69 如实保留）。
+- 新增文件：`src-tauri/auronex-core/tests/property_regressions.rs`（7 项：6 属性 + 1 ACL 回归守卫）、`src/tests/propertyRegressions.test.ts`（6 属性 + 6 回归 = 12 项）。
+
+### 15.3 门禁（2026-12-26 实测）
+
+| 命令 | 结果 |
+| --- | --- |
+| `cargo test --locked --workspace --manifest-path src-tauri/Cargo.toml` | **442 passed / 0 failed / 1 ignored**（core 344 + property 7 + shell 91） |
+| `cargo fmt --all -- --check` / `cargo clippy --all-targets --locked --workspace -- -D warnings` | 通过 |
+| `pnpm test` | **20 文件 / 432 passed**（+12） |
+| `pnpm build` | 通过 |
+| `python3 scripts/run_test_report.py` | **1130 passed / 0 failed / 1 ignored / total 1131**，`allPassed=true` |
+| SBOM/审计/通知 `--check` | 全绿 |

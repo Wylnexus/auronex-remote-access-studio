@@ -1706,9 +1706,9 @@ class CommittedArtifactTests(unittest.TestCase):
 
     def test_cache_matches_current_lockfiles(self) -> None:
         cache = license_common.load_cache(REPO_ROOT, REPO_ROOT / "scripts" / "data")
-        # 537 -> 538: auronex-core workspace member is a local package (not external).
-        self.assertEqual(cache.cargo_external_count, 536)
-        self.assertEqual(cache.cargo_package_count, 538)
+        # 545 external crates + 2 local workspace members (auronex-core, shell).
+        self.assertEqual(cache.cargo_external_count, 545)
+        self.assertEqual(cache.cargo_package_count, 547)
         self.assertEqual(cache.npm_count, 101)
         self.assertEqual(cache.locks["cargo"]["lockSha256"], license_common.sha256_file(REPO_ROOT / "src-tauri" / "Cargo.lock"))
         self.assertEqual(cache.locks["npm"]["lockSha256"], license_common.sha256_file(REPO_ROOT / "pnpm-lock.yaml"))
@@ -1722,13 +1722,13 @@ class CommittedArtifactTests(unittest.TestCase):
         self.assertEqual(sbom["bomFormat"], "CycloneDX")
         self.assertEqual(sbom["specVersion"], "1.5")
         components = sbom["components"]
-        self.assertEqual(len(components), 637)
+        self.assertEqual(len(components), 646)
         cargo = [c for c in components if any(p["name"] == "auronex:ecosystem" and p["value"] == "cargo" for p in c["properties"])]
         npm = [c for c in components if any(p["name"] == "auronex:ecosystem" and p["value"] == "npm" for p in c["properties"])]
-        self.assertEqual(len(cargo), 536)
+        self.assertEqual(len(cargo), 545)
         self.assertEqual(len(npm), 101)
-        self.assertEqual(len({c["bom-ref"] for c in components}), 637)
-        self.assertEqual(len({c["purl"] for c in components}), 637)
+        self.assertEqual(len({c["bom-ref"] for c in components}), 646)
+        self.assertEqual(len({c["purl"] for c in components}), 646)
         for component in components:
             self.assertEqual(component["type"], "library")
             self.assertTrue(component["hashes"])
@@ -1741,7 +1741,7 @@ class CommittedArtifactTests(unittest.TestCase):
                     self.fail(f"unexpected hash algorithm: {hashed['alg']}")
         self.assertEqual(
             audit["summary"],
-            {"total": 637, "cargo": 536, "npm": 101, "allowed": 582, "review": 55, "blocked": 0, "unknown": 0},
+            {"total": 646, "cargo": 545, "npm": 101, "allowed": 591, "review": 55, "blocked": 0, "unknown": 0},
         )
         self.assertEqual(audit["blocked"], [])
         self.assertEqual(len(audit["review"]), 55)
@@ -1768,7 +1768,7 @@ class CommittedArtifactTests(unittest.TestCase):
             if "license" in c["licenses"][0]
             and c["licenses"][0]["license"].get("name") == "MIT/Apache-2.0"
         ]
-        self.assertEqual(len(legacy_components), 16)
+        self.assertEqual(len(legacy_components), 20)
         r_efi = [c for c in components if c["name"] == "r-efi"]
         self.assertEqual(len(r_efi), 2)
         for component in r_efi:
@@ -1784,9 +1784,9 @@ class CommittedArtifactTests(unittest.TestCase):
         size = path.stat().st_size
         self.assertGreater(size, 100_000)
         self.assertLessEqual(size, 2_000_000, "THIRD-PARTY-NOTICES.md 超过 2 MB 目标")
-        self.assertIn("Rust 外部包（`src-tauri/Cargo.lock`）536 个", content)
+        self.assertIn("Rust 外部包（`src-tauri/Cargo.lock`）545 个", content)
         self.assertIn("npm 包（`pnpm-lock.yaml`）101 个", content)
-        self.assertIn("合计 **637** 个组件", content)
+        self.assertIn("合计 **646** 个组件", content)
         self.assertNotIn(str(REPO_ROOT), content)
         self.assertNotIn("/Users/", content)
         self.assertNotIn("/tmp/", content)
@@ -1795,7 +1795,7 @@ class CommittedArtifactTests(unittest.TestCase):
         texts = license_texts["texts"]
         components = license_texts["components"]
         gaps = license_texts["gaps"]
-        self.assertEqual(len(components), 637)
+        self.assertEqual(len(components), 646)
         # Every unique text is present verbatim in the notices.
         for meta in texts.values():
             body = meta["text"].rstrip("\n")

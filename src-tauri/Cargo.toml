@@ -59,6 +59,7 @@ tauri = { version = "2.13.1", features = [] }
 # Async runtime required by russh. Approved (owner approval 2026-12-22).
 
 [dev-dependencies]
+proptest = "1"
 # Test-only: generating throwaway Ed25519/RSA keys for transport tests.
 rand = { version = "0.10", features = ["thread_rng"] }
 

@@ -139,13 +139,13 @@
       ]
     },
     "cargo:atk-sys@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:atk@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
@@ -274,6 +274,20 @@
         "4ff7fc936cdf875209dace77be5f98df16df51d82df7a2069f4d264d1d61c259"
       ]
     },
+    "cargo:borsh-derive@1.9.0": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "7b724c8fa4a82af733caccabdaa21e2bf8bcb0822fe62d5cf03f99d458438705",
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      ]
+    },
+    "cargo:borsh@1.9.0": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "7b724c8fa4a82af733caccabdaa21e2bf8bcb0822fe62d5cf03f99d458438705",
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      ]
+    },
     "cargo:brotli-decompressor@6.4.2": {
       "source": "cargo-local-registry",
       "texts": [
@@ -309,14 +323,14 @@
       ]
     },
     "cargo:cairo-rs@0.22.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:cairo-sys-rs@0.22.9": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
@@ -362,7 +376,7 @@
       ]
     },
     "cargo:cesu8@1.1.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "5ca77347e58205d3b543c04a9c5bdd11d20a9f3108a7b246640edffa999b5f35"
       ]
@@ -374,7 +388,7 @@
       ]
     },
     "cargo:cfg-expr@0.20.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90",
         "090a294a492ab2f41388252312a65cf2f0e423330b721a68c6665ac64766753b"
@@ -423,7 +437,7 @@
       ]
     },
     "cargo:combine@4.6.10": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "09f1f9643769494262b9cacec3852201242b9c819f7d5316c7530be1c9855f75"
       ]
@@ -476,6 +490,13 @@
         "ec82b96487e9e778ee610c7ab245162464782cfa1f555c2299333f8dbe5c036a",
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3"
+      ]
+    },
+    "cargo:core_detect@1.0.0": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "8569ebf6bf52937b961d9c9c934d8400a2bb6b09651a9afacbb3fc18fe5c09b1"
       ]
     },
     "cargo:cpubits@0.1.1": {
@@ -612,7 +633,7 @@
       ]
     },
     "cargo:dbus@0.9.12": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "3f75361c9252bd71c38fcfb52af3d085add92fb11a4bb92d3237bb87e091e9cc",
         "444bdf624b51f207d7bd3676b9c875e8f290b5a9c42a13f4cafb4e1db980c984"
@@ -871,7 +892,7 @@
       ]
     },
     "cargo:fiat-crypto@0.3.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "6c935d087a2992d0f092665400a2fa99c98db58d96fbe29368f8f48182bed9aa",
         "9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f",
@@ -880,7 +901,7 @@
       ]
     },
     "cargo:field-offset@0.3.6": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
         "9dd44491b4cf95dcfa2963943b3ae91bff9a78d13049a9e0b53e0d0b0a9c8f4e"
@@ -1013,45 +1034,45 @@
       ]
     },
     "cargo:gdk-pixbuf-sys@0.22.9": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gdk-pixbuf@0.22.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gdk-sys@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gdk@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gdkwayland-sys@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gdkx11-sys@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gdkx11@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
@@ -1079,33 +1100,33 @@
       ]
     },
     "cargo:gio-sys@0.22.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gio@0.22.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:glib-macros@0.22.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:glib-sys@0.22.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:glib@0.22.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
@@ -1123,7 +1144,7 @@
       "texts": []
     },
     "cargo:gobject-sys@0.22.9": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
@@ -1137,20 +1158,20 @@
       ]
     },
     "cargo:gtk-sys@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gtk3-macros@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:gtk@0.19.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
@@ -1227,13 +1248,13 @@
       ]
     },
     "cargo:http-body-util@0.1.5": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "248378d0a3383c173fb925f17141b88e71580b3ba17ddc6ac3d2a344683232ab"
       ]
     },
     "cargo:http-body@1.1.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "248378d0a3383c173fb925f17141b88e71580b3ba17ddc6ac3d2a344683232ab"
       ]
@@ -1246,7 +1267,7 @@
       ]
     },
     "cargo:httparse@1.10.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "1626f2c950cee975b5809748e288468141d09aa420314c7c9b35e6e62b772b2d"
@@ -1260,13 +1281,13 @@
       ]
     },
     "cargo:hyper-util@0.1.22": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "9e0a97848ea543aef745c98e84fde696a9a3e0735538f6daefdd3cb1942effc1"
       ]
     },
     "cargo:hyper@1.13.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "2d01890414494742ba4a509fcec8efa40f6d8be22cbd72be7cff08d6fda4ec89"
       ]
@@ -1360,7 +1381,7 @@
       ]
     },
     "cargo:ipnet@2.12.3": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "87d9feb9238c6bd8e0024fc4733b06cff036f89f36d93b7df1c8a0549bbb7a5b",
         "47dc9ff29128ddfb4d6a0435383c9f89120bc374dbcc1dd00b933a0b28aa7865"
@@ -1374,13 +1395,13 @@
       ]
     },
     "cargo:javascriptcore-rs-sys@2.1.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "bb8c4e3a2aaef4662f2fc0f8286fe96fd76c5e57cb2856aff6edc9603dc89b11"
       ]
     },
     "cargo:javascriptcore-rs@2.1.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a0acdc9f96ac4efb6d14a2b1296aaa3e4e69397082e383369fe1bf819f20c709"
       ]
@@ -1394,7 +1415,7 @@
       ]
     },
     "cargo:jiff-static@1.1.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
         "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
@@ -1414,21 +1435,21 @@
       "texts": []
     },
     "cargo:jni-sys@0.3.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
         "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1"
       ]
     },
     "cargo:jni-sys@0.4.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
         "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1"
       ]
     },
     "cargo:jni@0.21.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "fea1d5bf3dd71605ce5d7d2ff695c1837e914c77195e523a86b5391716477960"
@@ -1502,7 +1523,7 @@
       "texts": []
     },
     "cargo:libappindicator@0.10.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b"
@@ -1516,7 +1537,7 @@
       ]
     },
     "cargo:libdbus-sys@0.2.7": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "3f75361c9252bd71c38fcfb52af3d085add92fb11a4bb92d3237bb87e091e9cc",
         "444bdf624b51f207d7bd3676b9c875e8f290b5a9c42a13f4cafb4e1db980c984",
@@ -1524,13 +1545,13 @@
       ]
     },
     "cargo:libloading@0.9.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f"
       ]
     },
     "cargo:libredox@0.1.25": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "8d073a6a80d1ef2d2fc2bc6c809aa221161bf1906c76d4aeef55fd2b999d9413"
       ]
@@ -1542,7 +1563,7 @@
       ]
     },
     "cargo:link-section@0.19.5": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
         "fd80a26fbb3f644af1fa994134446702932968519797227e07a1368dea80f0bc"
@@ -1752,7 +1773,7 @@
       ]
     },
     "cargo:num_enum@0.7.6": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
         "0be96d891d00e0ae0df75d7f3289b12871c000a1f5ac744f3b570768d4bb277c",
@@ -1760,7 +1781,7 @@
       ]
     },
     "cargo:num_enum_derive@0.7.6": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
         "0be96d891d00e0ae0df75d7f3289b12871c000a1f5ac744f3b570768d4bb277c",
@@ -1881,13 +1902,13 @@
       "texts": []
     },
     "cargo:pango-sys@0.22.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
       ]
     },
     "cargo:pango@0.22.9": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "dae402989de65164815b7e2b6bc2b9576285434c3785934c8b6ece0fa055960d",
         "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
@@ -2057,14 +2078,14 @@
       ]
     },
     "cargo:portable-atomic-util@0.2.8": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
       ]
     },
     "cargo:portable-atomic@1.15.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
@@ -2117,6 +2138,20 @@
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
       ]
     },
+    "cargo:proptest@1.12.0": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "d8e0806926ce9f0a5030c382ecc0ffdf6de6fbea5c69a458435fd443fa7a5b92"
+      ]
+    },
+    "cargo:quick-error@1.2.3": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+        "058f01fe181608d027fcde7e528fc03ea3cf90f30903c407644b0a9bbc54f500"
+      ]
+    },
     "cargo:quick-xml@0.42.0": {
       "source": "cargo-local-registry",
       "texts": [
@@ -2154,6 +2189,14 @@
         "8b6e9feec03e7c9a5facb26855cecd31662bf989b636bcfe79521bdf8ac863f0"
       ]
     },
+    "cargo:rand_xorshift@0.5.0": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5",
+        "35242e7a83f69875e6edeff02291e688c97caafe2f8902e4e19b49d3e78b4cab",
+        "209fbbe0ad52d9235e37badf9cadfe4dbdc87203179c0899e738b39ade42177b"
+      ]
+    },
     "cargo:raw-window-handle@0.6.2": {
       "source": "cargo-local-registry",
       "texts": [
@@ -2163,13 +2206,13 @@
       ]
     },
     "cargo:redox_syscall@0.5.18": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "efcfee7981ff72431fffb06925cad00a23dce079ed4354f61030ad5abdb78829"
       ]
     },
     "cargo:redox_users@0.5.3": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "e4374ca982ab0914b599a16174d0aad4a8bb2efb3956ea2f51431536c7c1d22a"
       ]
@@ -2196,7 +2239,7 @@
       ]
     },
     "cargo:reqwest@0.13.5": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "751963a8b88c0e3a9f27e98933079fbcf09b9998b2c13ac49c2e4d58444520d6",
         "917c0fe02296eec634820b2758519e39278716bb0104f055cfee771bd7a4c534"
@@ -2272,6 +2315,13 @@
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      ]
+    },
+    "cargo:rusty-fork@0.3.1": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "d8e0806926ce9f0a5030c382ecc0ffdf6de6fbea5c69a458435fd443fa7a5b92"
       ]
     },
     "cargo:salsa20@0.11.0": {
@@ -2543,13 +2593,13 @@
       ]
     },
     "cargo:soup3-sys@0.9.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "bb8c4e3a2aaef4662f2fc0f8286fe96fd76c5e57cb2856aff6edc9603dc89b11"
       ]
     },
     "cargo:soup3@0.9.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "bb8c4e3a2aaef4662f2fc0f8286fe96fd76c5e57cb2856aff6edc9603dc89b11"
       ]
@@ -2569,7 +2619,7 @@
       ]
     },
     "cargo:sqlite-wasm-rs@0.7.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "e1c1975c3474cce31722836f101a40ffaf1cc784e4d2f38ce3e77b9712934e78"
       ]
@@ -2666,7 +2716,7 @@
       ]
     },
     "cargo:sync_wrapper@1.0.3": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
       ]
@@ -2678,21 +2728,21 @@
       ]
     },
     "cargo:system-deps@7.0.8": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
       ]
     },
     "cargo:system-deps@9.0.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
       ]
     },
     "cargo:tao-macros@0.1.4": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "ca52f53b2ee0b6a96d77d8ae0cb1b4624080dd0274c97f1cece24efaf4e145f2",
@@ -2707,7 +2757,7 @@
       ]
     },
     "cargo:target-lexicon@0.13.5": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "3b26cd02b9d9bf324bce59edd88c02cb93fa9a908528b805264db8cde53295e6"
       ]
@@ -2782,7 +2832,7 @@
       ]
     },
     "cargo:thiserror-impl@1.0.69": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
@@ -2796,7 +2846,7 @@
       ]
     },
     "cargo:thiserror@1.0.69": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
@@ -2890,25 +2940,25 @@
       ]
     },
     "cargo:tower-http@0.6.11": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "5049cf464977eff4b4fcfa7988d84e74116956a3eb9d5f1d451b3f828f945233"
       ]
     },
     "cargo:tower-layer@0.3.3": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "4249c8e6c5ebb85f97c77e6457c6fafc1066406eb8f1ef61e796fbdc5ff18482"
       ]
     },
     "cargo:tower-service@0.3.3": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "4249c8e6c5ebb85f97c77e6457c6fafc1066406eb8f1ef61e796fbdc5ff18482"
       ]
     },
     "cargo:tower@0.5.3": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "4249c8e6c5ebb85f97c77e6457c6fafc1066406eb8f1ef61e796fbdc5ff18482"
       ]
@@ -2940,7 +2990,7 @@
       ]
     },
     "cargo:try-lock@0.2.5": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "8b62775bacdfa5ae8390519b7cdf7ab7d6c53f008981f1b9abd6135ef745b67e"
       ]
@@ -2964,6 +3014,13 @@
       "source": "cargo-local-registry",
       "texts": [
         "27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0"
+      ]
+    },
+    "cargo:unarray@0.1.4": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "002c2696d92b5c8cf956c11072baa58eaf9f6ade995c031ea635c6a1ee342ad1"
       ]
     },
     "cargo:unicode-ident@1.0.27": {
@@ -3033,7 +3090,7 @@
       ]
     },
     "cargo:version-compare@0.2.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "0c844b018e99f1b1bcbe44ecb03fd82d406e116f141774b92890adfa23f11925"
       ]
@@ -3057,6 +3114,13 @@
         "e339134e53732f093f68ef00bcec3687ebf964ef8c6c812f31e74099c07d3f49"
       ]
     },
+    "cargo:wait-timeout@0.2.1": {
+      "source": "cargo-local-registry",
+      "texts": [
+        "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      ]
+    },
     "cargo:walkdir@2.5.1": {
       "source": "cargo-local-registry",
       "texts": [
@@ -3066,13 +3130,13 @@
       ]
     },
     "cargo:want@0.3.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "96d741569b18c61043e5ad2b8505b5e4891a27994b732b1da9f86f46be67f59a"
       ]
     },
     "cargo:wasi@0.11.1+wasi-snapshot-preview1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "3b26cd02b9d9bf324bce59edd88c02cb93fa9a908528b805264db8cde53295e6",
@@ -3080,7 +3144,7 @@
       ]
     },
     "cargo:wasip2@1.0.4+wasi-0.2.12": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "3b26cd02b9d9bf324bce59edd88c02cb93fa9a908528b805264db8cde53295e6",
@@ -3088,7 +3152,7 @@
       ]
     },
     "cargo:wasm-bindgen-futures@0.4.80": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
@@ -3123,14 +3187,14 @@
       ]
     },
     "cargo:wasm-streams@0.5.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
       ]
     },
     "cargo:web-sys@0.3.107": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
@@ -3151,13 +3215,13 @@
       ]
     },
     "cargo:webkit2gtk-sys@3.1.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "281b72cb008466810da31680e72005b9899c7e9d7705b909c86098260e12aa7d"
       ]
     },
     "cargo:webkit2gtk@3.1.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "3f39c032be4639be635da96d77c4d0f4393c3595a164450ffd86f3d17701ec10"
       ]
@@ -3191,7 +3255,7 @@
       "texts": []
     },
     "cargo:winapi@0.3.9": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
         "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b"
@@ -3290,7 +3354,7 @@
       ]
     },
     "cargo:windows-sys@0.45.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
@@ -3304,7 +3368,7 @@
       ]
     },
     "cargo:windows-targets@0.42.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
@@ -3332,49 +3396,49 @@
       ]
     },
     "cargo:windows_aarch64_gnullvm@0.42.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       ]
     },
     "cargo:windows_aarch64_msvc@0.42.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       ]
     },
     "cargo:windows_i686_gnu@0.42.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       ]
     },
     "cargo:windows_i686_msvc@0.42.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       ]
     },
     "cargo:windows_x86_64_gnu@0.42.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       ]
     },
     "cargo:windows_x86_64_gnullvm@0.42.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
       ]
     },
     "cargo:windows_x86_64_msvc@0.42.2": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b",
         "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
@@ -3393,7 +3457,7 @@
       ]
     },
     "cargo:wit-bindgen@0.57.1": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
         "3b26cd02b9d9bf324bce59edd88c02cb93fa9a908528b805264db8cde53295e6",
@@ -3422,13 +3486,13 @@
       ]
     },
     "cargo:x11-dl@2.21.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
       ]
     },
     "cargo:x11@2.21.0": {
-      "source": "crate-tarball",
+      "source": "cargo-local-registry",
       "texts": [
         "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
       ]
@@ -4137,35 +4201,35 @@
       "reason": "no-upstream-license-file"
     },
     "cargo:dlopen2@0.8.2": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:dlopen2_derive@0.4.3": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:gloo-timers@0.4.1": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:jni-sys-macros@0.4.1": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:libappindicator-sys@0.10.0": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:ndk-context@0.1.1": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:ndk-sys@0.6.0+11769913": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:ndk@0.9.0": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-app-kit@0.3.2": {
@@ -4173,11 +4237,11 @@
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-cloud-kit@0.3.2": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-core-data@0.3.2": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-core-foundation@0.3.2": {
@@ -4189,15 +4253,15 @@
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-core-image@0.3.2": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-core-location@0.3.2": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-core-text@0.3.2": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-encode@4.1.0": {
@@ -4221,11 +4285,11 @@
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-ui-kit@0.3.2": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-user-notifications@0.3.2": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:objc2-web-kit@0.3.2": {
@@ -4241,7 +4305,7 @@
       "reason": "no-upstream-license-file"
     },
     "cargo:r-efi@5.3.0": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:r-efi@7.2.0": {
@@ -4281,11 +4345,11 @@
       "reason": "no-upstream-license-file"
     },
     "cargo:winapi-i686-pc-windows-gnu@0.4.0": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "cargo:winapi-x86_64-pc-windows-gnu@0.4.0": {
-      "detail": "crate tarball contains no LICENSE/COPYING/NOTICE file",
+      "detail": "crate package has no LICENSE/COPYING/NOTICE file (local registry contents equal the published .crate)",
       "reason": "no-upstream-license-file"
     },
     "npm:@rolldown/binding-android-arm-eabi@1.5.0": {
@@ -4399,6 +4463,11 @@
   },
   "schemaVersion": 1,
   "texts": {
+    "002c2696d92b5c8cf956c11072baa58eaf9f6ade995c031ea635c6a1ee342ad1": {
+      "kind": "license",
+      "sourceFile": "LICENSE-MIT",
+      "text": "MIT License\n\nCopyright (c) [year] [fullname]\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+    },
     "0034712d5e97a4f5b900a160a5c19d582b740d8e0638b4e44fd07e7b492dcd13": {
       "kind": "license",
       "sourceFile": "LICENSE-MIT",
@@ -4438,6 +4507,11 @@
       "kind": "license",
       "sourceFile": "LICENSE-MIT",
       "text": "Copyright (c) 2018-2025 The RustCrypto Project Developers\nCopyright (c) 2018 Artyom Pavlov\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.\n"
+    },
+    "058f01fe181608d027fcde7e528fc03ea3cf90f30903c407644b0a9bbc54f500": {
+      "kind": "license",
+      "sourceFile": "LICENSE-MIT",
+      "text": "Copyright (c) 2015 The quick-error Developers\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
     },
     "05c58f1374a0ba16711c4f60552df215d72078d374bbd245ad438388c87c3573": {
       "kind": "license",
@@ -5219,6 +5293,11 @@
       "sourceFile": "LICENSE",
       "text": "Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are\nmet:\n\n1. Redistributions of source code must retain the above copyright\nnotice, this list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright\nnotice, this list of conditions and the following disclaimer in the\ndocumentation and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\ncontributors may be used to endorse or promote products derived from\nthis software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS\nIS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED\nTO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A\nPARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT\nHOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\nSPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED\nTO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR\nPROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF\nLIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING\nNEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS\nSOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
     },
+    "7b724c8fa4a82af733caccabdaa21e2bf8bcb0822fe62d5cf03f99d458438705": {
+      "kind": "license",
+      "sourceFile": "LICENSE-APACHE",
+      "text": "                                 Apache License\n                           Version 2.0, January 2004\n                        http://www.apache.org/licenses/\n\n   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n   1. Definitions.\n\n      \"License\" shall mean the terms and conditions for use, reproduction,\n      and distribution as defined by Sections 1 through 9 of this document.\n\n      \"Licensor\" shall mean the copyright owner or entity authorized by\n      the copyright owner that is granting the License.\n\n      \"Legal Entity\" shall mean the union of the acting entity and all\n      other entities that control, are controlled by, or are under common\n      control with that entity. For the purposes of this definition,\n      \"control\" means (i) the power, direct or indirect, to cause the\n      direction or management of such entity, whether by contract or\n      otherwise, or (ii) ownership of fifty percent (50%) or more of the\n      outstanding shares, or (iii) beneficial ownership of such entity.\n\n      \"You\" (or \"Your\") shall mean an individual or Legal Entity\n      exercising permissions granted by this License.\n\n      \"Source\" form shall mean the preferred form for making modifications,\n      including but not limited to software source code, documentation\n      source, and configuration files.\n\n      \"Object\" form shall mean any form resulting from mechanical\n      transformation or translation of a Source form, including but\n      not limited to compiled object code, generated documentation,\n      and conversions to other media types.\n\n      \"Work\" shall mean the work of authorship, whether in Source or\n      Object form, made available under the License, as indicated by a\n      copyright notice that is included in or attached to the work\n      (an example is provided in the Appendix below).\n\n      \"Derivative Works\" shall mean any work, whether in Source or Object\n      form, that is based on (or derived from) the Work and for which the\n      editorial revisions, annotations, elaborations, or other modifications\n      represent, as a whole, an original work of authorship. For the purposes\n      of this License, Derivative Works shall not include works that remain\n      separable from, or merely link (or bind by name) to the interfaces of,\n      the Work and Derivative Works thereof.\n\n      \"Contribution\" shall mean any work of authorship, including\n      the original version of the Work and any modifications or additions\n      to that Work or Derivative Works thereof, that is intentionally\n      submitted to Licensor for inclusion in the Work by the copyright owner\n      or by an individual or Legal Entity authorized to submit on behalf of\n      the copyright owner. For the purposes of this definition, \"submitted\"\n      means any form of electronic, verbal, or written communication sent\n      to the Licensor or its representatives, including but not limited to\n      communication on electronic mailing lists, source code control systems,\n      and issue tracking systems that are managed by, or on behalf of, the\n      Licensor for the purpose of discussing and improving the Work, but\n      excluding communication that is conspicuously marked or otherwise\n      designated in writing by the copyright owner as \"Not a Contribution.\"\n\n      \"Contributor\" shall mean Licensor and any individual or Legal Entity\n      on behalf of whom a Contribution has been received by Licensor and\n      subsequently incorporated within the Work.\n\n   2. Grant of Copyright License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      copyright license to reproduce, prepare Derivative Works of,\n      publicly display, publicly perform, sublicense, and distribute the\n      Work and such Derivative Works in Source or Object form.\n\n   3. Grant of Patent License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      (except as stated in this section) patent license to make, have made,\n      use, offer to sell, sell, import, and otherwise transfer the Work,\n      where such license applies only to those patent claims licensable\n      by such Contributor that are necessarily infringed by their\n      Contribution(s) alone or by combination of their Contribution(s)\n      with the Work to which such Contribution(s) was submitted. If You\n      institute patent litigation against any entity (including a\n      cross-claim or counterclaim in a lawsuit) alleging that the Work\n      or a Contribution incorporated within the Work constitutes direct\n      or contributory patent infringement, then any patent licenses\n      granted to You under this License for that Work shall terminate\n      as of the date such litigation is filed.\n\n   4. Redistribution. You may reproduce and distribute copies of the\n      Work or Derivative Works thereof in any medium, with or without\n      modifications, and in Source or Object form, provided that You\n      meet the following conditions:\n\n      (a) You must give any other recipients of the Work or\n          Derivative Works a copy of this License; and\n\n      (b) You must cause any modified files to carry prominent notices\n          stating that You changed the files; and\n\n      (c) You must retain, in the Source form of any Derivative Works\n          that You distribute, all copyright, patent, trademark, and\n          attribution notices from the Source form of the Work,\n          excluding those notices that do not pertain to any part of\n          the Derivative Works; and\n\n      (d) If the Work includes a \"NOTICE\" text file as part of its\n          distribution, then any Derivative Works that You distribute must\n          include a readable copy of the attribution notices contained\n          within such NOTICE file, excluding those notices that do not\n          pertain to any part of the Derivative Works, in at least one\n          of the following places: within a NOTICE text file distributed\n          as part of the Derivative Works; within the Source form or\n          documentation, if provided along with the Derivative Works; or,\n          within a display generated by the Derivative Works, if and\n          wherever such third-party notices normally appear. The contents\n          of the NOTICE file are for informational purposes only and\n          do not modify the License. You may add Your own attribution\n          notices within Derivative Works that You distribute, alongside\n          or as an addendum to the NOTICE text from the Work, provided\n          that such additional attribution notices cannot be construed\n          as modifying the License.\n\n      You may add Your own copyright statement to Your modifications and\n      may provide additional or different license terms and conditions\n      for use, reproduction, or distribution of Your modifications, or\n      for any such Derivative Works as a whole, provided Your use,\n      reproduction, and distribution of the Work otherwise complies with\n      the conditions stated in this License.\n\n   5. Submission of Contributions. Unless You explicitly state otherwise,\n      any Contribution intentionally submitted for inclusion in the Work\n      by You to the Licensor shall be under the terms and conditions of\n      this License, without any additional terms or conditions.\n      Notwithstanding the above, nothing herein shall supersede or modify\n      the terms of any separate license agreement you may have executed\n      with Licensor regarding such Contributions.\n\n   6. Trademarks. This License does not grant permission to use the trade\n      names, trademarks, service marks, or product names of the Licensor,\n      except as required for reasonable and customary use in describing the\n      origin of the Work and reproducing the content of the NOTICE file.\n\n   7. Disclaimer of Warranty. Unless required by applicable law or\n      agreed to in writing, Licensor provides the Work (and each\n      Contributor provides its Contributions) on an \"AS IS\" BASIS,\n      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n      implied, including, without limitation, any warranties or conditions\n      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n      PARTICULAR PURPOSE. You are solely responsible for determining the\n      appropriateness of using or redistributing the Work and assume any\n      risks associated with Your exercise of permissions under this License.\n\n   8. Limitation of Liability. In no event and under no legal theory,\n      whether in tort (including negligence), contract, or otherwise,\n      unless required by applicable law (such as deliberate and grossly\n      negligent acts) or agreed to in writing, shall any Contributor be\n      liable to You for damages, including any direct, indirect, special,\n      incidental, or consequential damages of any character arising as a\n      result of this License or out of the use or inability to use the\n      Work (including but not limited to damages for loss of goodwill,\n      work stoppage, computer failure or malfunction, or any and all\n      other commercial damages or losses), even if such Contributor\n      has been advised of the possibility of such damages.\n\n   9. Accepting Warranty or Additional Liability. While redistributing\n      the Work or Derivative Works thereof, You may choose to offer,\n      and charge a fee for, acceptance of support, warranty, indemnity,\n      or other liability obligations and/or rights consistent with this\n      License. However, in accepting such obligations, You may act only\n      on Your own behalf and on Your sole responsibility, not on behalf\n      of any other Contributor, and only if You agree to indemnify,\n      defend, and hold each Contributor harmless for any liability\n      incurred by, or claims asserted against, such Contributor by reason\n      of your accepting any such warranty or additional liability.\n\n   END OF TERMS AND CONDITIONS\n\n   APPENDIX: How to apply the Apache License to your work.\n\n      To apply the Apache License to your work, attach the following\n      boilerplate notice, with the fields enclosed by brackets \"[]\"\n      replaced with your own identifying information. (Don't include\n      the brackets!)  The text should be enclosed in the appropriate\n      comment syntax for the file format. We also recommend that a\n      file or class name and description of purpose be included on the\n      same \"printed page\" as the copyright notice for easier\n      identification within third-party archives.\n\n   Copyright 2019 Near\n\n   Licensed under the Apache License, Version 2.0 (the \"License\");\n   you may not use this file except in compliance with the License.\n   You may obtain a copy of the License at\n\n       http://www.apache.org/licenses/LICENSE-2.0\n\n   Unless required by applicable law or agreed to in writing, software\n   distributed under the License is distributed on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n   See the License for the specific language governing permissions and\n   limitations under the License.\n"
+    },
     "7c6cc83c84eaa249a85bf12fe3eedd831bb50c696e8890b5248223ae68c7b408": {
       "kind": "license",
       "sourceFile": "LICENSE",
@@ -5248,6 +5327,11 @@
       "kind": "license",
       "sourceFile": "LICENSE-MIT",
       "text": "Copyright (c) 2016-2026 The RustCrypto Project Developers\nCopyright (c) 2016 Artyom Pavlov\nCopyright (c) 2009-2013 Mozilla Foundation\nCopyright (c) 2006-2009 Graydon Hoare\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.\n"
+    },
+    "8569ebf6bf52937b961d9c9c934d8400a2bb6b09651a9afacbb3fc18fe5c09b1": {
+      "kind": "license",
+      "sourceFile": "LICENSE-MIT",
+      "text": "Copyright (c) 2017-2020 The Rust Project Developers\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.\n"
     },
     "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17": {
       "kind": "license",
@@ -5373,6 +5457,11 @@
       "kind": "license",
       "sourceFile": "LICENSE.spdx",
       "text": "SPDXVersion: SPDX-2.1\nDataLicense: CC0-1.0\nPackageName: tao-macros\nDataFormat: SPDXRef-1\nPackageSupplier: Organization: The Tauri Programme in the Commons Conservancy\nPackageHomePage: https://tauri.app\nPackageLicenseDeclared: Apache-2.0\nPackageLicenseDeclared: MIT\nPackageCopyrightText: 2020-2023, The Tauri Programme in the Commons Conservancy\nPackageSummary: <text>tao-macros is part of Tao, the official, rust-based window manager for Wry.\n                </text>\nPackageComment: <text>The package includes the following libraries; see\nRelationship information.\n                </text>\nCreated: 2020-05-20T09:00:00Z\nPackageDownloadLocation: git://github.com/tauri-apps/tao\nPackageDownloadLocation: git+https://github.com/tauri-apps/tao.git\nPackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git\nCreator: Person: Daniel Thompson-Yvetot\n"
+    },
+    "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5": {
+      "kind": "license",
+      "sourceFile": "COPYRIGHT",
+      "text": "Copyrights in the Rand project are retained by their contributors. No\ncopyright assignment is required to contribute to the Rand project.\n\nFor full authorship information, see the version control history.\n\nExcept as otherwise noted (below and/or in individual files), Rand is\nlicensed under the Apache License, Version 2.0 <LICENSE-APACHE> or\n<http://www.apache.org/licenses/LICENSE-2.0> or the MIT license\n<LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.\n\nThe Rand project includes code from the Rust project\npublished under these same licenses.\n"
     },
     "91585c36e4fb9ab4ca0d3dfac5d66d3c0c62cc51f640a0e1196542daf2267eae": {
       "kind": "license",
@@ -5774,6 +5863,11 @@
       "sourceFile": "LICENSE-MIT",
       "text": "Copyright (c) 2020-2026 RustCrypto Developers\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.\n"
     },
+    "d8e0806926ce9f0a5030c382ecc0ffdf6de6fbea5c69a458435fd443fa7a5b92": {
+      "kind": "license",
+      "sourceFile": "LICENSE-MIT",
+      "text": "Copyright (c) 2016 FullContact, Inc\n\nPermission is hereby granted, free of charge, to any\nperson obtaining a copy of this software and associated\ndocumentation files (the \"Software\"), to deal in the\nSoftware without restriction, including without\nlimitation the rights to use, copy, modify, merge,\npublish, distribute, sublicense, and/or sell copies of\nthe Software, and to permit persons to whom the Software\nis furnished to do so, subject to the following\nconditions:\n\nThe above copyright notice and this permission notice\nshall be included in all copies or substantial portions\nof the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF\nANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED\nTO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A\nPARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT\nSHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY\nCLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION\nOF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR\nIN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER\nDEALINGS IN THE SOFTWARE.\n"
+    },
     "d9fa6b0e6fed50d4961b9c931587af6bd127df13e9473418d3e324f427db4f06": {
       "kind": "license",
       "sourceFile": "LICENSE",
@@ -5976,7 +6070,7 @@
     },
     "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d": {
       "kind": "license",
-      "sourceFile": "LICENSE-MIT",
+      "sourceFile": "LICENSE",
       "text": "Permission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
     },
     "fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7": {
