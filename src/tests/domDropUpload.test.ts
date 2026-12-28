@@ -11,14 +11,26 @@ describe("DOM 拖放直传通道（C19：不依赖原生拖拽事件）", () => 
   const api = read("src/services/tauri_api/sftp.ts");
   const cmd = read("src-tauri/src/commands/sftp_commands.rs");
 
-  it("SFTP 侧栏绑定 dragover/dragenter/dragleave/drop 并读取 DataTransfer.files", () => {
+  it("窗口级 DOM 拖放：绑定 dragover/dragenter/dragleave/drop 并读取 DataTransfer.files", () => {
     expect(sftp).toContain('addEventListener("dragover"');
     expect(sftp).toContain('addEventListener("dragenter"');
     expect(sftp).toContain('addEventListener("dragleave"');
     expect(sftp).toContain('addEventListener("drop"');
+    expect(sftp).toContain("bindDocumentDrop");
     expect(sftp).toContain("event.dataTransfer?.files");
     expect(sftp).toContain("handleDomDrop");
     expect(sftp).toContain("fileToBase64");
+  });
+
+  it("拖拽即自动连接 SFTP 并上传（不要求提前连接或展开右栏）", () => {
+    expect(sftp).toContain("handleDroppedFilesAutoConnect(hostId, files)");
+    expect(sftp).toContain("await this.requestConnectForHost(hostId)");
+    expect(sftp).toContain("SFTP 未连接，拖拽上传已取消");
+    expect(sftp).toContain("释放后自动连接 SFTP 并上传到当前目录");
+    expect(sftp).toContain('this.store.get().rightCollapsed) this.store.setRightCollapsed(false)');
+    expect(sftp).toContain("正在上传 ${files.length} 个文件到 ${current.currentPath}/…");
+    expect(sftp).toContain("请先选择一台 SSH 主机，再拖拽文件上传");
+    expect(sftp).toContain('removeEventListener("drop", this.boundDrop)');
   });
 
   it("drop 内容走 sftp_upload_bytes 直传当前目录（不等待本地路径）", () => {

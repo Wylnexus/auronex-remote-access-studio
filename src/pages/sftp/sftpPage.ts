@@ -105,6 +105,8 @@ export class SftpSidebar {
   private dropOverlayVisible = false;
   private dropOverlayPath = "/";
   private dropOverlayConnected = false;
+  private dropOverlayHasHost = false;
+  private documentDropBound = false;
 
   constructor(
     root: HTMLElement,
@@ -123,12 +125,20 @@ export class SftpSidebar {
   async init(): Promise<void> {
     this.unlisten = await listenSftpEvents((event) => this.handleSftpEvent(event));
     this.unlistenDrops = await listenFileDrops((event) => this.handleFileDropEvent(event));
+    this.bindDocumentDrop();
     this.render();
     void this.loadTasks();
   }
 
   dispose(): void {
     this.disposed = true;
+    if (this.documentDropBound) {
+      document.removeEventListener("dragover", this.boundDragOver);
+      document.removeEventListener("dragenter", this.boundDragOver);
+      document.removeEventListener("dragleave", this.boundDragLeave);
+      document.removeEventListener("drop", this.boundDrop);
+      this.documentDropBound = false;
+    }
     this.unlisten?.();
     this.unlisten = null;
     this.unlistenDrops?.();
@@ -638,10 +648,23 @@ export class SftpSidebar {
 
   private dropOverlayInnerHtml(): string {
     const connected = this.dropOverlayConnected;
+    const hasHost = this.dropOverlayHasHost;
     return `
       <span class="sftp-drop-icon">${icon("upload", 22)}</span>
-      <p class="sftp-drop-title">${connected ? `释放以上传到 ${escapeHtml(this.dropOverlayPath)}/` : "请先连接 SFTP 后再拖拽上传"}</p>
-      <span class="sftp-drop-note">${connected ? "仅支持拖拽文件；同名项不会覆盖；文件夹暂不支持" : "点击“连接 SFTP”输入主机密码"}</span>`;
+      <p class="sftp-drop-title">${
+        connected
+          ? `释放以上传到 ${escapeHtml(this.dropOverlayPath)}/`
+          : hasHost
+            ? "释放后自动连接 SFTP 并上传到当前目录"
+            : "请先选择一台 SSH 主机"
+      }</p>
+      <span class="sftp-drop-note">${
+        connected
+          ? "仅支持拖拽文件；同名项不会覆盖；文件夹暂不支持"
+          : hasHost
+            ? "未连接 SFTP 时会自动连接（有已保存密码直接用，否则弹出密码框）"
+            : "从左侧选择主机后重新拖入文件"
+      }</span>`;
   }
 
   private dropOverlayHtml(): string {
@@ -753,20 +776,39 @@ export class SftpSidebar {
     }
   }
 
-  /** 浏览器 DOM 拖放通道（不依赖 Tauri 原生拖拽事件）：读取 File 内容后直传当前目录。 */
+  /**
+   * 浏览器 DOM 拖放通道（不依赖 Tauri 原生拖拽事件）。
+   * 拖入整个窗口即可：若 SFTP 尚未连接，先自动连接（有已保存密码直接用，
+   * 否则弹出主机密码框），再上传到该主机的当前远端目录；不要求右栏已展开。
+   */
+  private readonly boundDragOver = (event: DragEvent): void => this.handleDomDragOver(event);
+  private readonly boundDragLeave = (event: DragEvent): void => this.handleDomDragLeave(event);
+  private readonly boundDrop = (event: DragEvent): void => this.handleDomDrop(event);
+
+  private bindDocumentDrop(): void {
+    if (this.documentDropBound) return;
+    this.documentDropBound = true;
+    document.addEventListener("dragover", this.boundDragOver);
+    document.addEventListener("dragenter", this.boundDragOver);
+    document.addEventListener("dragleave", this.boundDragLeave);
+    document.addEventListener("drop", this.boundDrop);
+  }
+
   private handleDomDragOver(event: DragEvent): void {
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     const { hostId, state } = this.activeHostAndState();
-    const rightOpen = !this.store.get().rightCollapsed;
-    const connected = Boolean(hostId && state?.sessionId && rightOpen);
+    const host = hostId ? this.host(hostId) : undefined;
+    const connected = Boolean(hostId && host && state?.sessionId);
     if (
       !this.dropOverlayVisible ||
       this.dropOverlayConnected !== connected ||
+      this.dropOverlayHasHost !== Boolean(host) ||
       this.dropOverlayPath !== (state?.currentPath ?? "/")
     ) {
       this.dropOverlayVisible = true;
       this.dropOverlayConnected = connected;
+      this.dropOverlayHasHost = Boolean(host);
       this.dropOverlayPath = state?.currentPath ?? "/";
       this.updateDropOverlay();
     }
@@ -774,7 +816,7 @@ export class SftpSidebar {
 
   private handleDomDragLeave(event: DragEvent): void {
     const related = event.relatedTarget as Node | null;
-    if (related && this.root.contains(related)) return;
+    if (related && document.documentElement.contains(related)) return;
     this.dropOverlayVisible = false;
     this.updateDropOverlay();
   }
@@ -784,21 +826,33 @@ export class SftpSidebar {
     event.stopPropagation();
     this.dropOverlayVisible = false;
     this.updateDropOverlay();
-    const { hostId, state } = this.activeHostAndState();
-    const rightOpen = !this.store.get().rightCollapsed;
-    const connected = Boolean(hostId && state?.sessionId && rightOpen);
-    if (!hostId || !state || !connected) {
-      this.reportError(
-        rightOpen ? "请先连接 SFTP 后再拖拽上传文件" : "请先展开右侧 SFTP 文件栏并连接 SFTP",
-      );
-      return;
-    }
     const files = Array.from(event.dataTransfer?.files ?? []);
     if (files.length === 0) {
       this.reportStatus("未检测到可上传的本地文件");
       return;
     }
-    void this.handleDroppedFiles(hostId, state, files);
+    const { hostId } = this.activeHostAndState();
+    if (!hostId || !this.host(hostId)) {
+      this.reportError("请先选择一台 SSH 主机，再拖拽文件上传");
+      return;
+    }
+    void this.handleDroppedFilesAutoConnect(hostId, files);
+  }
+
+  /** 拖拽即上传：未连接先自动连接 SFTP，成功后再交给 handleDroppedFiles。 */
+  private async handleDroppedFilesAutoConnect(hostId: string, files: File[]): Promise<void> {
+    const state = this.stateFor(hostId);
+    if (!state.sessionId) {
+      await this.requestConnectForHost(hostId);
+      if (!this.stateFor(hostId).sessionId) {
+        this.reportError("SFTP 未连接，拖拽上传已取消");
+        return;
+      }
+    }
+    const current = this.stateFor(hostId);
+    if (this.store.get().rightCollapsed) this.store.setRightCollapsed(false);
+    this.reportStatus(`正在上传 ${files.length} 个文件到 ${current.currentPath}/…`);
+    await this.handleDroppedFiles(hostId, current, files);
   }
 
   private async handleDroppedFiles(
@@ -868,11 +922,6 @@ export class SftpSidebar {
   }
 
   private bindEvents(): void {
-    // DOM 拖放通道：不依赖 Tauri 原生拖拽事件（macOS 上 WKWebView 原生事件可能收不到）。
-    this.root.addEventListener("dragover", (event) => this.handleDomDragOver(event));
-    this.root.addEventListener("dragenter", (event) => this.handleDomDragOver(event));
-    this.root.addEventListener("dragleave", (event) => this.handleDomDragLeave(event));
-    this.root.addEventListener("drop", (event) => this.handleDomDrop(event));
     this.root.addEventListener("click", (event) => {
       const target = event.target as HTMLElement;
       const actionEl = target.closest<HTMLElement>("[data-sftp-action]");

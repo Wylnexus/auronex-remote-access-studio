@@ -665,3 +665,10 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - ACL 45→46（`build.rs`/`lib.rs`/`capabilities`/`security_config.test.ts`/`every_registered_command_is_acl_allowlisted` 同步）。
   - 新增 `src/tests/domDropUpload.test.ts`（3 项静态契约）。
 - **验证**：`pnpm build` 通过；`pnpm test` 24 文件/443 通过；`cargo test --locked --workspace` 442+7+91 通过；全量门禁与打包见后续记录。真实“从 Finder 拖入”需人工验证（本机无法自动化 OS 拖放）；DOM 通道不依赖原生事件，只要页面收到 `drop` 即可上传。
+
+
+### 21.1 C19b：拖拽即自动连接 SFTP（2026-12-28）
+
+- **用户要求**：「拖拽的时候不需要 SFTP 连接，拖拽到对话框之后，直接触发 SFTP 的上传」。
+- **实现**：`sftpPage.ts` 将 DOM 拖放监听提升到 `document`（窗口任意位置可接收，`dispose` 移除）；`handleDomDrop` 不再要求已连接/右栏展开：有选中主机时调用 `handleDroppedFilesAutoConnect()`，若未连接先 `await requestConnectForHost(hostId)`（已保存密码直连 → 否则弹密码框 → 取消/失败则提示“SFTP 未连接，拖拽上传已取消”），连接成功后自动展开右栏并直接上传到当前目录；无主机时提示“请先选择一台 SSH 主机，再拖拽文件上传”。放置提示文案改为“释放后自动连接 SFTP 并上传到当前目录”。
+- **测试**：`domDropUpload.test.ts` 更新为 5 项契约；`pnpm test` 24 文件/444 通过。
