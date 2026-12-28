@@ -43,6 +43,8 @@ import { openHostFormDialog, type HostFormCredentials } from "./hostFormDialog";
 export interface HostSidebarCallbacks {
   /** 主机/分组数据变更后由主控制器重新加载并回填 setData。 */
   onDataChanged: () => Promise<void>;
+  /** 双击 IP 节点：请求创建/恢复“标签1”并自动 SSH 连接该 IP。 */
+  onConnectHost: (hostId: string) => void;
   /** 新建主机后请求自动创建子标签并连接（带新建时填写的密码/保存选择）。 */
   onHostCreated: (hostId: string, credentials: HostFormCredentials | null) => void;
   /** 主机被删除（断开/清理工作区由主控制器处理）。 */
@@ -371,7 +373,7 @@ export class HostSidebar {
     return `
       <div class="host-node ${isActiveHost ? "active" : ""}"
            data-host-id="${escapeAttr(host.id)}" data-section="${escapeAttr(section.key)}">
-        <div class="host-row" role="treeitem" aria-selected="${isActiveHost}">
+        <div class="host-row" role="treeitem" aria-selected="${isActiveHost}" data-host-id="${escapeAttr(host.id)}" title="双击自动 SSH 连接 ${escapeAttr(address)}">
           ${this.batchMode
             ? `<input type="checkbox" class="host-check" data-action="batch-check" data-host-id="${escapeAttr(host.id)}" ${checked ? "checked" : ""} aria-label="选择主机 ${escapeAttr(address)}" data-focus-key="check:${escapeAttr(host.id)}" />`
             : ""}
@@ -476,6 +478,16 @@ export class HostSidebar {
       if (input.checked) this.selected.add(hostId);
       else this.selected.delete(hostId);
       this.renderBatchBar();
+    });
+    this.root.addEventListener("dblclick", (event) => {
+      const target = event.target as HTMLElement;
+      if (target.closest(".host-check")) return;
+      const hostId =
+        target.closest<HTMLElement>(".host-row")?.dataset.hostId ??
+        target.closest<HTMLElement>("[data-action='host-open']")?.dataset.hostId;
+      if (!hostId) return;
+      event.preventDefault();
+      this.callbacks.onConnectHost(hostId);
     });
   }
 

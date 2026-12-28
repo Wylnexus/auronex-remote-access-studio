@@ -644,3 +644,11 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 ### 19.4 未执行的更激进删减（如实）
 - 未删除 `src/stores/terminalTabs.ts`（236 行，当前生产代码不再引用，仅 16 项既有测试覆盖）：删除它会导致测试覆盖减少，违反“不得降低测试覆盖范围”，故保留。
 - 未删除 `scripts/` 的发布脚本套件（6,927 行，各有独立测试与 CI 门禁）、未删任何内联单测（Rust 约 10,966 行、前端测试 5,524 行），因此整体行数无法减半。
+
+## 20. C18：双击 IP 自动 SSH 连接 + 删除最后一个子标签后关闭工作区（2026-12-28）
+
+- **用户反馈**：删除 IP 下所有标签后 IP 工作区未关闭；双击导航栏 IP 后未自动 SSH 连接。
+- **实现**：
+  - `hostSidebar.ts` 新增 `dblclick` 委托（命中 `.host-row`、排除批量复选框）→ 回调 `onConnectHost(hostId)`；`.host-row` 增加 `data-host-id` 与“双击自动 SSH 连接 <IP>”提示；`main.ts` 接线到 `terminal.autoConnectHost(hostId)`（自动创建/恢复“标签1”，已保存密码直连，否则弹连接框）。
+  - `terminalPage.ts::requestCloseSession` 在删除会话后若该主机 `sessionsByHost[hostId]` 为空，调用 `store.closeHost(hostId)` 关闭空主机工作区标签。
+- **测试**：新增 `src/tests/doubleClickConnect.test.ts`（3 项，含纯函数行为核对）；`pnpm test` 23 文件/440 通过；`pnpm build` 通过；全量门禁见最终提交记录。

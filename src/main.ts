@@ -215,6 +215,9 @@ async function initWorkspace(): Promise<void> {
     onDataChanged: async () => {
       await loadData();
     },
+    onConnectHost: (hostId) => {
+      terminal?.autoConnectHost(hostId);
+    },
     onHostCreated: (hostId, credentials) => {
       terminal?.autoConnectHost(hostId, credentials);
     },

@@ -1757,6 +1757,10 @@ server
     }
     this.cleanupSession(key);
     this.store.removeSession(hostId, sessionId);
+    // 删除该主机最后一个子标签后关闭主机工作区，避免残留空标签/空窗口。
+    if ((this.store.get().sessionsByHost[hostId] ?? []).length === 0) {
+      this.store.closeHost(hostId);
+    }
     this.emitStatuses();
     this.renderChrome();
     this.renderActiveViewport();
