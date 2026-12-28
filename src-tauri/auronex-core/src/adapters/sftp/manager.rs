@@ -89,7 +89,7 @@ impl std::fmt::Display for SftpError {
 impl std::error::Error for SftpError {}
 
 /// 把 russh-sftp 错误映射为稳定的 SftpError（不含路径等敏感细节）。
-pub(crate) fn map_sftp_error(error: &russh_sftp::client::error::Error) -> SftpError {
+pub fn map_sftp_error(error: &russh_sftp::client::error::Error) -> SftpError {
     use russh_sftp::client::error::Error as E;
     use russh_sftp::protocol::StatusCode;
     match error {

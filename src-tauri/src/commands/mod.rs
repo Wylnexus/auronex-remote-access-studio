@@ -27,7 +27,8 @@ pub use host_commands::{
 };
 pub use sftp_commands::{
     sftp_cancel_task, sftp_connect, sftp_delete, sftp_download, sftp_list_dir, sftp_mkdir,
-    sftp_pump, sftp_rename, sftp_tasks, sftp_upload, SftpCommandError, SftpDirListing, SftpEntry,
+    sftp_pump, sftp_rename, sftp_tasks, sftp_upload, sftp_upload_bytes, SftpCommandError,
+    SftpDirListing, SftpEntry,
 };
 pub use ssh_commands::{
     host_key_forget, host_key_trust, ssh_auth_respond, ssh_connect, ssh_disconnect, ssh_resize,

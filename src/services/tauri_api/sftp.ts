@@ -66,6 +66,22 @@ export function sftpDelete(sessionId: string, name: string, isDir?: boolean): Pr
 export function sftpUpload(sessionId: string, hostId: string, remotePath: string, localPath: string): Promise<string> {
   return invoke<string>("sftp_upload", { sessionId, hostId, remotePath, localPath }).catch(normalizeErrorThrow);
 }
+/** 浏览器 DOM 拖放直传：File 内容 base64 直接写入远端当前目录（不覆盖已有目标）。 */
+export function sftpUploadBytes(
+  sessionId: string,
+  hostId: string,
+  remotePath: string,
+  fileName: string,
+  contentBase64: string,
+): Promise<number> {
+  return invoke<number>("sftp_upload_bytes", {
+    sessionId,
+    hostId,
+    remotePath,
+    fileName,
+    contentBase64,
+  }).catch(normalizeErrorThrow);
+}
 export function sftpDownload(sessionId: string, hostId: string, remotePath: string, localPath: string): Promise<string> {
   return invoke<string>("sftp_download", { sessionId, hostId, remotePath, localPath }).catch(normalizeErrorThrow);
 }

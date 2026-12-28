@@ -8,11 +8,15 @@
 
 use std::sync::Arc;
 
+use base64::Engine as _;
+use russh_sftp::protocol::OpenFlags;
 use tauri::{Emitter, State};
+use tokio::io::AsyncWriteExt;
 
 use crate::app::state::AppState;
 use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth};
 use auronex_core::adapters::sftp::manager::SftpError;
+use auronex_core::domain::transfer::partial_path;
 use auronex_core::storage::HostRepository;
 
 /// 命令错误：code + message，无秘密。
@@ -312,6 +316,156 @@ pub async fn sftp_pump(
         Ok(None) => Ok(false),
         Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
     }
+}
+
+/// 上限：单次拖拽直传内容（base64 解码前 64 MiB），防止 IPC 载荷无界。
+pub const MAX_INLINE_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
+
+/// 浏览器 DOM 拖放直传：`File` 内容以 base64 传给后端，直接写入远端当前目录。
+///
+/// - 不覆盖已有远端目标：目标已存在返回 `sftp_target_changed`（与队列上传语义一致）；
+/// - 先写 `<目标>.auronex-part` 临时文件，写入成功后核对长度再原子改名；
+/// - 校验/写入失败保留临时文件，绝不冒充完整文件；
+/// - 错误只含稳定 code 与类别文案，不记录路径/内容。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn sftp_upload_bytes(
+    state: State<'_, AppState>,
+    session_id: String,
+    host_id: String,
+    remote_path: String,
+    file_name: String,
+    content_base64: String,
+) -> Result<u64, SftpCommandError> {
+    require_db(&state)?;
+    sftp_upload_bytes_for_state(
+        &state,
+        session_id,
+        host_id,
+        remote_path,
+        file_name,
+        content_base64,
+    )
+    .await
+}
+
+async fn sftp_upload_bytes_for_state(
+    state: &AppState,
+    session_id: String,
+    host_id: String,
+    remote_path: String,
+    file_name: String,
+    content_base64: String,
+) -> Result<u64, SftpCommandError> {
+    match upload_bytes_inner(
+        &state.sftp,
+        &session_id,
+        &host_id,
+        &remote_path,
+        &file_name,
+        &content_base64,
+    )
+    .await
+    {
+        Ok(written) => Ok(written),
+        Err(error) => Err(log_failure(state, error)),
+    }
+}
+
+async fn upload_bytes_inner(
+    sftp: &auronex_core::adapters::sftp::SftpManager,
+    session_id: &str,
+    host_id: &str,
+    remote_path: &str,
+    file_name: &str,
+    content_base64: &str,
+) -> Result<u64, SftpCommandError> {
+    if !remote_path.starts_with('/') || remote_path.contains('\0') || file_name.trim().is_empty() {
+        return Err(SftpCommandError {
+            code: "sftp_path_invalid".to_string(),
+            message: "invalid remote path".to_string(),
+        });
+    }
+    let content = base64::engine::general_purpose::STANDARD
+        .decode(content_base64)
+        .map_err(|_| SftpCommandError {
+            code: "sftp_path_invalid".to_string(),
+            message: "invalid base64 content".to_string(),
+        })?;
+    if content.is_empty() || content.len() > MAX_INLINE_UPLOAD_BYTES {
+        return Err(SftpCommandError {
+            code: "sftp_path_invalid".to_string(),
+            message: "content size out of range".to_string(),
+        });
+    }
+    let connection = sftp
+        .connection_for(session_id)
+        .map_err(SftpCommandError::from)?;
+    if connection.host_id != host_id {
+        return Err(SftpCommandError::from(SftpError::HostNotFound));
+    }
+    let sftp_guard = connection.sftp.lock().await;
+    // 不覆盖已有远端目标（RT-10-14/23）。
+    if sftp_guard.try_exists(remote_path).await.unwrap_or(true) {
+        return Err(SftpCommandError::from(SftpError::TargetChanged));
+    }
+    let remote_partial = partial_path(remote_path);
+    if sftp_guard
+        .try_exists(&remote_partial)
+        .await
+        .unwrap_or(false)
+    {
+        let _ = sftp_guard.remove_file(&remote_partial).await;
+    }
+    let mut file = sftp_guard
+        .open_with_flags(
+            remote_partial.as_str(),
+            OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE,
+        )
+        .await
+        .map_err(|error| {
+            SftpCommandError::from(auronex_core::adapters::sftp::manager::map_sftp_error(
+                &error,
+            ))
+        })?;
+    file.write_all(&content)
+        .await
+        .map_err(|_| SftpCommandError {
+            code: "sftp_protocol_error".to_string(),
+            message: "write failed".to_string(),
+        })?;
+    file.flush().await.map_err(|_| SftpCommandError {
+        code: "sftp_protocol_error".to_string(),
+        message: "flush failed".to_string(),
+    })?;
+    file.shutdown().await.map_err(|_| SftpCommandError {
+        code: "sftp_protocol_error".to_string(),
+        message: "close failed".to_string(),
+    })?;
+    // 完整性校验：临时文件大小必须等于写入长度。
+    let partial_size = sftp_guard
+        .metadata(&remote_partial)
+        .await
+        .map_err(|_| SftpCommandError {
+            code: "sftp_protocol_error".to_string(),
+            message: "metadata failed".to_string(),
+        })?
+        .size
+        .unwrap_or(0);
+    if partial_size != content.len() as u64 {
+        return Err(SftpCommandError {
+            code: "sftp_integrity_failed".to_string(),
+            message: "upload size mismatch".to_string(),
+        });
+    }
+    sftp_guard
+        .rename(remote_partial.as_str(), remote_path)
+        .await
+        .map_err(|error| {
+            SftpCommandError::from(auronex_core::adapters::sftp::manager::map_sftp_error(
+                &error,
+            ))
+        })?;
+    Ok(content.len() as u64)
 }
 
 #[cfg(test)]

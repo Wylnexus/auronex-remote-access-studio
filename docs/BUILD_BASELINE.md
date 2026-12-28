@@ -653,3 +653,15 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `terminalPage.ts::requestCloseSession` 在删除会话后若该主机 `sessionsByHost[hostId]` 为空，调用 `store.closeHost(hostId)` 关闭空主机工作区标签。
 - **测试**：新增 `src/tests/doubleClickConnect.test.ts`（3 项，含纯函数行为核对）；`pnpm test` 23 文件/440 通过；`pnpm build` 通过；全量门禁见最终提交记录。
 - **C18b 修复**：用户反馈双击 IP 仍不连接。根因：单击 IP 时 `store.openHost()` 触发 `renderTree()` 重建整个 `#host-tree` DOM，浏览器原生 `dblclick` 因两次点击落在不同 DOM 节点而不会触发。改为组件内自建双击判定：`host-open` 点击时记录 `{hostId, at}`，400ms 内同一 `hostId` 再次点击即调用 `onConnectHost(hostId)`（不受 DOM 重建影响）。
+
+
+## 21. C19：拖拽上传改为 DOM 拖放直传（不依赖原生拖拽事件，2026-12-28）
+
+- **用户反馈**：拖拽文件到窗口后无反应，要求拖拽后直接上传到当前路径。
+- **根因**：macOS 上 WKWebView/Tauri 的原生 `onDragDropEvent`（`tauri://drag-drop`）可能不投递到页面（wry 的 `NSDraggingDestination` 未注册拖拽类型，事件被窗口层截获）；前两轮 C10/C16 只修了坐标命中与提示覆盖，实际收不到 drop 事件。
+- **修复（双通道）**：保留既有原生通道（`listenFileDrops` → `sftp_upload` 本地路径队列），新增**浏览器 DOM 拖放通道**：
+  - `sftpPage.ts`：在 SFTP 侧栏绑定 `dragover`/`dragenter`/`dragleave`/`drop`；`dragover` 强制 `dropEffect=copy` 并显示全窗口放置提示；`drop` 读取 `event.dataTransfer.files`，按当前目录条目名去重（同名跳过不覆盖、同批同名仅第一个），`fileToBase64` 后调用 `sftpUploadBytes` 直传，完成后 `reloadDir` 刷新列表并提示“已通过拖拽上传 N 个文件到 <路径>/：…”。
+  - 新 IPC `sftp_upload_bytes(sessionId, hostId, remotePath, fileName, contentBase64)`（`sftp_commands.rs`）：校验绝对路径/文件名/大小（≤64 MiB），目标已存在返回 `sftp_target_changed` 不覆盖；写入 `<目标>.auronex-part`（CREATE|EXCLUDE|WRITE）→ flush/close → 核对临时文件大小 → `rename` 原子改名；`map_sftp_error` 改为 `pub` 供命令层复用。
+  - ACL 45→46（`build.rs`/`lib.rs`/`capabilities`/`security_config.test.ts`/`every_registered_command_is_acl_allowlisted` 同步）。
+  - 新增 `src/tests/domDropUpload.test.ts`（3 项静态契约）。
+- **验证**：`pnpm build` 通过；`pnpm test` 24 文件/443 通过；`cargo test --locked --workspace` 442+7+91 通过；全量门禁与打包见后续记录。真实“从 Finder 拖入”需人工验证（本机无法自动化 OS 拖放）；DOM 通道不依赖原生事件，只要页面收到 `drop` 即可上传。

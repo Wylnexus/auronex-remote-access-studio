@@ -28,6 +28,7 @@ import {
   sftpRename,
   sftpTasks,
   sftpUpload,
+  sftpUploadBytes,
   type SftpEntry,
   type SftpProgressEvent,
   type SftpTask,
@@ -752,7 +753,126 @@ export class SftpSidebar {
     }
   }
 
+  /** 浏览器 DOM 拖放通道（不依赖 Tauri 原生拖拽事件）：读取 File 内容后直传当前目录。 */
+  private handleDomDragOver(event: DragEvent): void {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    const { hostId, state } = this.activeHostAndState();
+    const rightOpen = !this.store.get().rightCollapsed;
+    const connected = Boolean(hostId && state?.sessionId && rightOpen);
+    if (
+      !this.dropOverlayVisible ||
+      this.dropOverlayConnected !== connected ||
+      this.dropOverlayPath !== (state?.currentPath ?? "/")
+    ) {
+      this.dropOverlayVisible = true;
+      this.dropOverlayConnected = connected;
+      this.dropOverlayPath = state?.currentPath ?? "/";
+      this.updateDropOverlay();
+    }
+  }
+
+  private handleDomDragLeave(event: DragEvent): void {
+    const related = event.relatedTarget as Node | null;
+    if (related && this.root.contains(related)) return;
+    this.dropOverlayVisible = false;
+    this.updateDropOverlay();
+  }
+
+  private handleDomDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.dropOverlayVisible = false;
+    this.updateDropOverlay();
+    const { hostId, state } = this.activeHostAndState();
+    const rightOpen = !this.store.get().rightCollapsed;
+    const connected = Boolean(hostId && state?.sessionId && rightOpen);
+    if (!hostId || !state || !connected) {
+      this.reportError(
+        rightOpen ? "请先连接 SFTP 后再拖拽上传文件" : "请先展开右侧 SFTP 文件栏并连接 SFTP",
+      );
+      return;
+    }
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length === 0) {
+      this.reportStatus("未检测到可上传的本地文件");
+      return;
+    }
+    void this.handleDroppedFiles(hostId, state, files);
+  }
+
+  private async handleDroppedFiles(
+    hostId: string,
+    state: HostSftpState,
+    files: File[],
+  ): Promise<void> {
+    if (!state.sessionId) return;
+    const existing = new Set(state.entries.map((entry) => entry.name));
+    const accepted: File[] = [];
+    const skipped: string[] = [];
+    const taken = new Set(existing);
+    for (const file of files) {
+      const name = file.name;
+      if (!name || name === "." || name === "..") {
+        skipped.push(`${name || "文件"}（无法识别文件名）`);
+        continue;
+      }
+      if (taken.has(name)) {
+        skipped.push(
+          `${name}（${
+            existing.has(name)
+              ? "当前目录已存在同名项（不覆盖已有文件）"
+              : "本次拖拽中有同名文件，仅上传第一个"
+          }）`,
+        );
+        continue;
+      }
+      // 浏览器无法从 File 判断是否为目录（webkitRelativePath 为空）；空文件按 0 字节上传。
+      taken.add(name);
+      accepted.push(file);
+    }
+    const uploaded: string[] = [];
+    const errors: string[] = [];
+    for (const file of accepted) {
+      try {
+        const base64 = await fileToBase64(file);
+        await sftpUploadBytes(
+          state.sessionId,
+          hostId,
+          joinRemote(state.currentPath, file.name),
+          file.name,
+          base64,
+        );
+        uploaded.push(file.name);
+      } catch (error) {
+        errors.push(`${file.name}：${describeError(error)}`);
+      }
+    }
+    if (uploaded.length > 0) {
+      await this.reloadDir(hostId, state.currentPath, true);
+      await this.loadTasks();
+    }
+    const summary =
+      uploaded.length > 0
+        ? `已通过拖拽上传 ${uploaded.length} 个文件到 ${state.currentPath}/：${uploaded.join("、")}`
+        : "";
+    const problems = [...errors, ...skipped];
+    if (problems.length > 0) {
+      if (summary) this.reportError(`${summary}；跳过/失败：${problems.join("；")}`);
+      else this.reportError(`拖拽上传未开始：${problems.join("；")}`);
+    } else if (summary) {
+      this.reportStatus(summary);
+    } else {
+      this.reportStatus("没有可上传的文件");
+    }
+  }
+
   private bindEvents(): void {
+    // DOM 拖放通道：不依赖 Tauri 原生拖拽事件（macOS 上 WKWebView 原生事件可能收不到）。
+    this.root.addEventListener("dragover", (event) => this.handleDomDragOver(event));
+    this.root.addEventListener("dragenter", (event) => this.handleDomDragOver(event));
+    this.root.addEventListener("dragleave", (event) => this.handleDomDragLeave(event));
+    this.root.addEventListener("drop", (event) => this.handleDomDrop(event));
     this.root.addEventListener("click", (event) => {
       const target = event.target as HTMLElement;
       const actionEl = target.closest<HTMLElement>("[data-sftp-action]");
@@ -1258,4 +1378,15 @@ function createLogLinkButton(): HTMLButtonElement {
     void openLogViewer();
   });
   return button;
+}
+
+/** 把拖入的 File 读成 base64（无 `data:` 前缀），供 `sftp_upload_bytes` 直传。 */
+async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
 }
