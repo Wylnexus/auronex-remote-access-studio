@@ -12,9 +12,11 @@ describe("双击 IP 自动 SSH 连接与删除最后一个子标签后关闭工�
   const main = read("src/main.ts");
   const terminal = read("src/pages/terminal/terminalPage.ts");
 
-  it("左侧 IP 节点有 dblclick 委托并触发 onConnectHost", () => {
+  it("左侧 IP 节点用自建双击判定（DOM 重建不丢 dblclick）并触发 onConnectHost", () => {
     expect(sidebar).toContain("onConnectHost: (hostId: string) => void");
-    expect(sidebar).toContain('addEventListener("dblclick"');
+    expect(sidebar).toContain("detectHostDoubleClick(hostId)");
+    expect(sidebar).toContain("now - this.lastHostClick.at <= 400");
+    expect(sidebar).toContain('case "host-open":');
     expect(sidebar).toContain("this.callbacks.onConnectHost(hostId)");
     expect(sidebar).toContain('data-host-id="${escapeAttr(host.id)}" title="双击自动 SSH 连接');
     expect(main).toContain("onConnectHost: (hostId) => {");

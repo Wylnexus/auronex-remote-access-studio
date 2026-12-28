@@ -652,3 +652,4 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `hostSidebar.ts` 新增 `dblclick` 委托（命中 `.host-row`、排除批量复选框）→ 回调 `onConnectHost(hostId)`；`.host-row` 增加 `data-host-id` 与“双击自动 SSH 连接 <IP>”提示；`main.ts` 接线到 `terminal.autoConnectHost(hostId)`（自动创建/恢复“标签1”，已保存密码直连，否则弹连接框）。
   - `terminalPage.ts::requestCloseSession` 在删除会话后若该主机 `sessionsByHost[hostId]` 为空，调用 `store.closeHost(hostId)` 关闭空主机工作区标签。
 - **测试**：新增 `src/tests/doubleClickConnect.test.ts`（3 项，含纯函数行为核对）；`pnpm test` 23 文件/440 通过；`pnpm build` 通过；全量门禁见最终提交记录。
+- **C18b 修复**：用户反馈双击 IP 仍不连接。根因：单击 IP 时 `store.openHost()` 触发 `renderTree()` 重建整个 `#host-tree` DOM，浏览器原生 `dblclick` 因两次点击落在不同 DOM 节点而不会触发。改为组件内自建双击判定：`host-open` 点击时记录 `{hostId, at}`，400ms 内同一 `hostId` 再次点击即调用 `onConnectHost(hostId)`（不受 DOM 重建影响）。

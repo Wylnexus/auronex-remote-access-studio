@@ -76,6 +76,8 @@ export class HostSidebar {
   private statusKind: "info" | "error" = "info";
   private unsubscribe: (() => void) | null = null;
   private lastCollapsed = false;
+  /** 自建双击判定：单击会触发 renderTree 重建 DOM，浏览器原生 dblclick 会失效。 */
+  private lastHostClick: { hostId: string; at: number } | null = null;
 
   constructor(root: HTMLElement, store: WorkspaceStore, callbacks: HostSidebarCallbacks) {
     this.root = root;
@@ -459,6 +461,7 @@ export class HostSidebar {
           break;
         case "host-open":
           this.store.openHost(hostId);
+          this.detectHostDoubleClick(hostId);
           break;
         case "host-edit":
           if (host) this.openHostForm(host, null);
@@ -479,16 +482,21 @@ export class HostSidebar {
       else this.selected.delete(hostId);
       this.renderBatchBar();
     });
-    this.root.addEventListener("dblclick", (event) => {
-      const target = event.target as HTMLElement;
-      if (target.closest(".host-check")) return;
-      const hostId =
-        target.closest<HTMLElement>(".host-row")?.dataset.hostId ??
-        target.closest<HTMLElement>("[data-action='host-open']")?.dataset.hostId;
-      if (!hostId) return;
-      event.preventDefault();
+  }
+
+  /** 400ms 内同一 IP 被连续点击两次即视为双击，触发自动 SSH 连接。 */
+  private detectHostDoubleClick(hostId: string): void {
+    const now = Date.now();
+    if (
+      this.lastHostClick &&
+      this.lastHostClick.hostId === hostId &&
+      now - this.lastHostClick.at <= 400
+    ) {
+      this.lastHostClick = null;
       this.callbacks.onConnectHost(hostId);
-    });
+      return;
+    }
+    this.lastHostClick = { hostId, at: now };
   }
 
   // ---------------------------------------------------------------- 菜单/操作
