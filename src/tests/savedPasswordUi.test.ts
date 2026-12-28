@@ -46,9 +46,8 @@ describe("保存密码与自动连接（静态契约）", () => {
 
   it("主机创建后自动连接（标签1），创建子标签/复制子标签后自动连接或弹连接框", () => {
     expect(sidebar).toContain("onHostCreated");
-    expect(sidebar).toContain('data-action="session-duplicate"');
-    expect(sidebar).toContain("duplicateSession");
-    expect(sidebar).toContain("nextSessionName(sessions)");
+    expect(sidebar).not.toContain('data-action="session-duplicate"');
+    expect(sidebar).not.toContain("class=\"session-row");
     expect(main).toContain("terminal?.autoConnectHost(hostId, credentials)");
     expect(main).toContain("onHostsChanged");
     expect(terminal).toContain("autoConnectHost(");

@@ -1,6 +1,7 @@
 //! 左侧主机导航栏（三栏布局 · 左栏）：
-//! 应用标识 + 搜索 + 新建主机；分组 → IP 主机 → 子会话（独立 SSH 会话）树；
+//! 应用标识 + 搜索 + 新建主机；分组 → IP 主机（只列 IP 地址，不显示也不保存子标签信息）；
 //! 收藏置顶；FP 排序/仅收藏/批量操作；折叠为窄图标栏。
+//! 命名子标签（标签1/标签2…）仅在中间工作区标签栏管理，左侧导航不承载。
 //!
 //! 主机/分组数据经 services/tauri_api/hosts.ts；会话与展开/折叠/当前选中由
 //! WorkspaceStore 管理；本组件只负责渲染、对话框与调用 IPC。
@@ -34,8 +35,6 @@ import {
   describeHostSaveError,
 } from "../../stores/hostForm";
 import { reconcileSelection, selectionTargets } from "../../stores/hostList";
-import { sanitizeSessionName } from "../../stores/workspace";
-import { nextSessionName } from "../../stores/workspace";
 import type { WorkspaceStore } from "../../stores/workspaceStore";
 import { aggregateHostStatus, type SessionLiveStatus } from "../../stores/sessionStatus";
 import { openHostFormDialog, type HostFormCredentials } from "./hostFormDialog";
@@ -43,12 +42,8 @@ import { openHostFormDialog, type HostFormCredentials } from "./hostFormDialog";
 export interface HostSidebarCallbacks {
   /** 主机/分组数据变更后由主控制器重新加载并回填 setData。 */
   onDataChanged: () => Promise<void>;
-  /** 新建会话后请求打开连接对话框。 */
-  onConnectSession: (hostId: string, sessionId: string) => void;
   /** 新建主机后请求自动创建子标签并连接（带新建时填写的密码/保存选择）。 */
   onHostCreated: (hostId: string, credentials: HostFormCredentials | null) => void;
-  /** 会话被删除（断开活动连接由终端工作区处理）。 */
-  onSessionRemoved: (hostId: string, sessionId: string) => void;
   /** 主机被删除（断开/清理工作区由主控制器处理）。 */
   onHostsRemoved: (hostIds: string[]) => void;
   onOpenSettings: () => void;
@@ -363,9 +358,7 @@ export class HostSidebar {
     section: SidebarSection,
   ): string {
     const sessions = ws.sessionsByHost[host.id] ?? [];
-    const expanded = ws.expandedHosts.includes(host.id);
     const isActiveHost = ws.activeHostId === host.id;
-    const activeSession = ws.activeSessionByHost[host.id] ?? null;
     const statuses = sessions.map(
       (session) => this.live.get(`${host.id}:${session.id}`) ?? "idle",
     );
@@ -374,49 +367,13 @@ export class HostSidebar {
     const alias = host.name && host.name !== host.address ? host.name : "";
     const checked = this.selected.has(host.id);
 
-    const sessionRows = sessions
-      .map((session) => {
-        const key = `${host.id}:${session.id}`;
-        const status = this.live.get(key) ?? "idle";
-        const isActive = isActiveHost && activeSession === session.id;
-        const selectedInActive = isActive && status !== "idle";
-        return `
-          <div class="session-row ${isActive ? "active" : ""} ${selectedInActive ? "session-active" : ""}"
-               role="treeitem" aria-selected="${isActive}" tabindex="0"
-               data-action="session-open" data-host-id="${escapeAttr(host.id)}" data-session-id="${escapeAttr(session.id)}"
-               data-focus-key="session:${escapeAttr(key)}" title="${escapeAttr(session.name)} · ${statusTitle(status)}">
-            <span class="session-branch" aria-hidden="true"></span>
-            <span class="session-dot status-${status}" aria-hidden="true"></span>
-            <span class="session-name">${escapeHtml(session.name)}</span>
-            <span class="session-actions">
-              <button type="button" class="icon-btn sm" data-action="session-duplicate" data-host-id="${escapeAttr(host.id)}" data-session-id="${escapeAttr(session.id)}"
-                      data-focus-key="duplicate:${escapeAttr(key)}" title="复制子标签" aria-label="复制子标签 ${escapeAttr(session.name)}">${icon("copy", 12)}</button>
-              <button type="button" class="icon-btn sm" data-action="session-rename" data-host-id="${escapeAttr(host.id)}" data-session-id="${escapeAttr(session.id)}"
-                      data-focus-key="rename:${escapeAttr(key)}" title="重命名子标签" aria-label="重命名子标签 ${escapeAttr(session.name)}">${icon("edit", 12)}</button>
-              <button type="button" class="icon-btn sm" data-action="session-delete" data-host-id="${escapeAttr(host.id)}" data-session-id="${escapeAttr(session.id)}"
-                      data-focus-key="delete:${escapeAttr(key)}" title="删除子标签" aria-label="删除子标签 ${escapeAttr(session.name)}">${icon("close", 12)}</button>
-            </span>
-          </div>`;
-      })
-      .join("");
-
-    const sessionsBlock = expanded
-      ? sessions.length > 0
-        ? `<div class="session-list" role="group" aria-label="${escapeAttr(address)} 的会话">${sessionRows}</div>`
-        : `<div class="session-empty">暂无子标签，点击 <strong>+</strong> 创建独立 SSH 会话</div>`
-      : "";
-
     return `
-      <div class="host-node ${isActiveHost ? "active" : ""} ${expanded ? "expanded" : ""}"
+      <div class="host-node ${isActiveHost ? "active" : ""}"
            data-host-id="${escapeAttr(host.id)}" data-section="${escapeAttr(section.key)}">
-        <div class="host-row" role="treeitem" aria-expanded="${expanded}" aria-selected="${isActiveHost}">
+        <div class="host-row" role="treeitem" aria-selected="${isActiveHost}">
           ${this.batchMode
             ? `<input type="checkbox" class="host-check" data-action="batch-check" data-host-id="${escapeAttr(host.id)}" ${checked ? "checked" : ""} aria-label="选择主机 ${escapeAttr(address)}" data-focus-key="check:${escapeAttr(host.id)}" />`
             : ""}
-          <button type="button" class="tree-toggle" data-action="host-toggle" data-host-id="${escapeAttr(host.id)}"
-                  aria-label="${expanded ? "折叠" : "展开"} ${escapeAttr(address)}" data-focus-key="toggle:${escapeAttr(host.id)}">
-            ${icon(expanded ? "chevronDown" : "chevronRight", 13)}
-          </button>
           <span class="host-icon" aria-hidden="true">${icon("server", 15)}</span>
           <button type="button" class="host-main" data-action="host-open" data-host-id="${escapeAttr(host.id)}" data-focus-key="host:${escapeAttr(host.id)}"
                   title="${escapeAttr(`${address}${alias ? " · " + alias : ""}（${host.username}@${host.address}:${host.port}）`)}">
@@ -429,8 +386,6 @@ export class HostSidebar {
             this.batchMode
               ? ""
               : `<span class="host-actions">
-            <button type="button" class="icon-btn sm" data-action="host-new-session" data-host-id="${escapeAttr(host.id)}"
-                    data-focus-key="new-session:${escapeAttr(host.id)}" title="新建会话" aria-label="为 ${escapeAttr(address)} 新建会话">${icon("plus", 14)}</button>
             <button type="button" class="icon-btn sm" data-action="host-edit" data-host-id="${escapeAttr(host.id)}"
                     data-focus-key="edit:${escapeAttr(host.id)}" title="编辑主机" aria-label="编辑主机 ${escapeAttr(address)}">${icon("edit", 13)}</button>
             <button type="button" class="icon-btn sm" data-action="host-more" data-host-id="${escapeAttr(host.id)}"
@@ -438,7 +393,6 @@ export class HostSidebar {
           </span>`
           }
         </div>
-        ${sessionsBlock}
       </div>`;
   }
 
@@ -485,7 +439,6 @@ export class HostSidebar {
       if (!actionEl || !this.root.contains(actionEl)) return;
       const action = actionEl.dataset.action;
       const hostId = actionEl.dataset.hostId ?? "";
-      const sessionId = actionEl.dataset.sessionId ?? "";
       const host = this.hosts.find((entry) => entry.id === hostId);
       switch (action) {
         case "section-toggle":
@@ -501,32 +454,14 @@ export class HostSidebar {
         case "section-more":
           this.openSectionMenu(actionEl, actionEl.dataset.groupId ?? "");
           break;
-        case "host-toggle":
-          this.store.toggleHostExpanded(hostId);
-          break;
         case "host-open":
           this.store.openHost(hostId);
-          break;
-        case "host-new-session":
-          void this.promptNewSession(hostId);
           break;
         case "host-edit":
           if (host) this.openHostForm(host, null);
           break;
         case "host-more":
           if (host) this.openHostMenu(actionEl, host);
-          break;
-        case "session-open":
-          this.store.openSession(hostId, sessionId);
-          break;
-        case "session-duplicate":
-          this.duplicateSession(hostId, sessionId);
-          break;
-        case "session-rename":
-          void this.promptRenameSession(hostId, sessionId);
-          break;
-        case "session-delete":
-          void this.confirmDeleteSession(hostId, sessionId);
           break;
         default:
           break;
@@ -541,21 +476,12 @@ export class HostSidebar {
       else this.selected.delete(hostId);
       this.renderBatchBar();
     });
-    this.root.addEventListener("keydown", (event) => {
-      const target = event.target as HTMLElement;
-      if (!target.classList.contains("session-row")) return;
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        this.store.openSession(target.dataset.hostId ?? "", target.dataset.sessionId ?? "");
-      }
-    });
   }
 
   // ---------------------------------------------------------------- 菜单/操作
 
   private openHostMenu(anchor: HTMLElement, host: HostView): void {
     openMenu(anchor, [
-      { label: "新建会话", icon: "plus", onSelect: () => void this.promptNewSession(host.id) },
       { label: "编辑主机", icon: "edit", onSelect: () => this.openHostForm(host, null) },
       { label: "复制主机", icon: "copy", onSelect: () => void this.duplicateHostFlow(host) },
       {
@@ -672,86 +598,6 @@ export class HostSidebar {
     } catch (error) {
       this.notify(`删除分组失败：${describeHostSaveError(error)}`, "error");
     }
-  }
-
-  private async promptNewSession(hostId: string): Promise<void> {
-    const host = this.hosts.find((entry) => entry.id === hostId);
-    if (!host) return;
-    const sessions = this.store.get().sessionsByHost[hostId] ?? [];
-    const suggested = nextSessionName(sessions);
-    const name = await promptText({
-      title: "新建子标签",
-      label: "子标签名称",
-      initial: suggested,
-      placeholder: "例如：标签1、标签2",
-      confirmLabel: "创建并连接",
-      maxLength: 64,
-      hint: "每个子标签是一条独立的 SSH 连接；默认按“标签1、标签2…”命名，可自定义，同一主机下不可重名。",
-      validate: (value) => {
-        const checked = sanitizeSessionName(value);
-        if (!checked.ok) return checked.message;
-        if (sessions.some((session) => session.name === checked.name)) {
-          return "同一主机下已存在同名子标签";
-        }
-        return null;
-      },
-    });
-    if (name === null) return;
-    const session = this.store.addSession(hostId, name);
-    this.callbacks.onConnectSession(hostId, session.id);
-  }
-
-  /** 复制指定子标签为下一个默认名称（标签N），并请求连接。 */
-  private duplicateSession(hostId: string, sessionId: string): void {
-    const sessions = this.store.get().sessionsByHost[hostId] ?? [];
-    const source = sessions.find((entry) => entry.id === sessionId);
-    if (!source) return;
-    const name = nextSessionName(sessions);
-    const created = this.store.addSession(hostId, name);
-    this.notify(`已复制子标签“${source.name}”为“${name}”`);
-    this.callbacks.onConnectSession(hostId, created.id);
-  }
-
-  private async promptRenameSession(hostId: string, sessionId: string): Promise<void> {
-    const sessions = this.store.get().sessionsByHost[hostId] ?? [];
-    const target = sessions.find((session) => session.id === sessionId);
-    if (!target) return;
-    const name = await promptText({
-      title: "重命名子标签",
-      label: "子标签名称",
-      initial: target.name,
-      confirmLabel: "保存",
-      maxLength: 64,
-      validate: (value) => {
-        const checked = sanitizeSessionName(value);
-        if (!checked.ok) return checked.message;
-        if (sessions.some((session) => session.id !== sessionId && session.name === checked.name)) {
-          return "同一主机下已存在同名子标签";
-        }
-        return null;
-      },
-    });
-    if (name === null || name === target.name) return;
-    const result = this.store.renameSession(hostId, sessionId, name);
-    if (!result.ok) this.notify(result.message ?? "重命名失败", "error");
-  }
-
-  private async confirmDeleteSession(hostId: string, sessionId: string): Promise<void> {
-    const session = (this.store.get().sessionsByHost[hostId] ?? []).find(
-      (entry) => entry.id === sessionId,
-    );
-    if (!session) return;
-    const confirmed = await confirmAction({
-      title: "删除子标签",
-      message: `删除子标签“${session.name}”？`,
-      detail:
-        "仅删除子标签定义；若该子标签正在连接/已连接，将立即断开。不会影响同主机其他子标签与远端数据。",
-      confirmLabel: "删除子标签",
-      danger: true,
-    });
-    if (!confirmed) return;
-    this.callbacks.onSessionRemoved(hostId, sessionId);
-    this.store.removeSession(hostId, sessionId);
   }
 
   private async toggleFavorite(host: HostView): Promise<void> {

@@ -595,3 +595,10 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - 修复前：`vitest run src/tests/terminalOutputDecode.test.ts` **1 failed / 2 passed**（源码契约失败，复现旧问题）。
 - 修复后：`pnpm test` **21 文件 / 435 passed**；`pnpm build` 通过；**真实 russh 测试 SSH 服务端探针**（临时 example 与探针已移除，未入库）：创建主机 → 默认 root → 密码 `testpass` → 指纹确认 → `connected=true`、终端文本 `Welcome to Linux\n[root@server ~]# `、`hasRealShell=true`、`isBase64Garbage=false`、状态栏“密码已保存到系统钥匙串”。
 - 后续门禁与测试包更新见最终提交记录。
+
+## 17. C15：左侧导航栏只列 IP 地址（2026-12-28）
+
+- **用户要求**：导航栏里面只需要 IP 地址，不要存“标签1/标签2”的信息。
+- **实现**：`src/pages/hosts/hostSidebar.ts` 移除 IP 节点展开箭头（`host-toggle`）、子标签行（`session-row`/`session-open`/`session-duplicate`/`session-rename`/`session-delete`）、`+` 新建会话按钮（`host-new-session`）、菜单“新建会话”及全部会话增删改方法；`HostSidebarCallbacks` 移除 `onConnectSession`/`onSessionRemoved`，`main.ts` 同步移除接线。左侧现在只渲染分组/收藏 → IP 主机节点（含状态点、收藏标记、编辑/更多）。
+- **保留**：中间工作区的两层标签（主机标签 + 子标签）、子标签栏 `+`/复制按钮、`⌘D`/`Ctrl+Shift+D` 复制子标签、创建即连接、已保存密码自动连接全部保留；工作区状态仍保存在 `localStorage`（仅中间工作区会话定义与布局，左侧不再显示/承载）。
+- **测试**：更新 `threePaneUi.test.ts`、`hostForm.test.ts`、`savedPasswordUi.test.ts` 静态契约，断言左侧不再含任何 session 相关 action/DOM，同时保留中间工作区契约；`pnpm test` 21 文件/435 通过，`pnpm build` 通过；README/Store 描述同步。

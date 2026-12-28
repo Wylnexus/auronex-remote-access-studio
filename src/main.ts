@@ -214,14 +214,8 @@ async function initWorkspace(): Promise<void> {
     onDataChanged: async () => {
       await loadData();
     },
-    onConnectSession: (hostId, sessionId) => {
-      terminal?.connectSession(hostId, sessionId);
-    },
     onHostCreated: (hostId, credentials) => {
       terminal?.autoConnectHost(hostId, credentials);
-    },
-    onSessionRemoved: (hostId, sessionId) => {
-      terminal?.closeSession(hostId, sessionId);
     },
     onHostsRemoved: (ids) => {
       for (const hostId of ids) {

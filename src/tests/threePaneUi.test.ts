@@ -54,15 +54,17 @@ describe("左侧主机导航：分组/IP/子会话树与折叠（静态契约）
     expect(source).toContain('id="batch-toggle"');
   });
 
-  it("IP 节点提供展开/折叠、新建会话、编辑、更多；会话行提供打开/重命名/删除", () => {
-    expect(source).toContain('data-action="host-toggle"');
+  it("导航栏只列 IP 主机节点：打开/编辑/更多，不含子标签/展开/新建会话信息", () => {
     expect(source).toContain('data-action="host-open"');
-    expect(source).toContain('data-action="host-new-session"');
     expect(source).toContain('data-action="host-edit"');
     expect(source).toContain('data-action="host-more"');
-    expect(source).toContain('data-action="session-open"');
-    expect(source).toContain('data-action="session-rename"');
-    expect(source).toContain('data-action="session-delete"');
+    expect(source).not.toContain('data-action="host-toggle"');
+    expect(source).not.toContain('data-action="host-new-session"');
+    expect(source).not.toContain('data-action="session-open"');
+    expect(source).not.toContain('data-action="session-rename"');
+    expect(source).not.toContain('data-action="session-delete"');
+    expect(source).not.toContain('class="session-row');
+    expect(source).not.toContain('class="session-list"');
     expect(source).toContain('data-action="section-toggle"');
     expect(source).toContain('data-action="section-new-host"');
     expect(source).toContain('data-action="section-more"');

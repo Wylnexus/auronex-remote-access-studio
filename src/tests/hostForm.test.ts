@@ -234,9 +234,9 @@ describe("主机列表 UI 接线（新建/编辑/复制/删除，RT-05-04）", (
     expect(formDialog).toContain('id="host-form-username"');
     expect(formDialog).toContain('id="host-form-group"');
     expect(formDialog).toContain('id="host-form-error"');
-    expect(source).toContain('data-action="host-new-session"');
     expect(source).toContain('data-action="host-edit"');
     expect(source).toContain('data-action="host-more"');
+    expect(source).not.toContain('data-action="host-new-session"');
   });
 
   it("表单调用既有白名单命令并处理并发冲突/失败；删除/复制先确认", () => {
