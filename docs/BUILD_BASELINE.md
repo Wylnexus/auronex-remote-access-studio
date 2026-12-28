@@ -672,3 +672,10 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - **用户要求**：「拖拽的时候不需要 SFTP 连接，拖拽到对话框之后，直接触发 SFTP 的上传」。
 - **实现**：`sftpPage.ts` 将 DOM 拖放监听提升到 `document`（窗口任意位置可接收，`dispose` 移除）；`handleDomDrop` 不再要求已连接/右栏展开：有选中主机时调用 `handleDroppedFilesAutoConnect()`，若未连接先 `await requestConnectForHost(hostId)`（已保存密码直连 → 否则弹密码框 → 取消/失败则提示“SFTP 未连接，拖拽上传已取消”），连接成功后自动展开右栏并直接上传到当前目录；无主机时提示“请先选择一台 SSH 主机，再拖拽文件上传”。放置提示文案改为“释放后自动连接 SFTP 并上传到当前目录”。
 - **测试**：`domDropUpload.test.ts` 更新为 5 项契约；`pnpm test` 24 文件/444 通过。
+
+
+## 22. C20：SFTP 文件右键菜单（下载/上传/重命名/删除/刷新，2026-12-28）
+
+- **用户要求**：「SFTP 选择文件之后右键里面有下载按钮」。
+- **实现**：`sftpPage.ts` 在文件行上绑定 `contextmenu`：右键时选中该行并调用 `openFileContextMenu(x, y, name, kind)`，在光标位置弹出菜单：**下载文件**（文件夹显示“下载（文件夹暂不支持）”且禁用；复用 `downloadEntry` 的本地路径输入 + 队列下载）、上传文件到此目录、重命名、删除（复用既有确认）、刷新目录；`menu.ts::openMenu` 新增 `options.point` 支持视口坐标定位并自动收敛到窗口内。
+- **测试**：新增 `src/tests/sftpContextMenu.test.ts`（3 项）；`pnpm test` 25 文件/447 通过；`pnpm build` 通过；全量门禁见提交记录。

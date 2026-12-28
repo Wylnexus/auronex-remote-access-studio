@@ -20,8 +20,17 @@ export function closeActiveMenu(): void {
   activeMenu = null;
 }
 
-/** 在锚点下方/上方打开菜单；返回关闭函数。 */
-export function openMenu(anchor: HTMLElement, items: MenuItem[]): () => void {
+export interface OpenMenuOptions {
+  /** 以视口坐标（如右键 cursor 位置）打开菜单，而不是锚点元素下方。 */
+  point?: { x: number; y: number };
+}
+
+/** 在锚点下方/上方（或指定视口坐标）打开菜单；返回关闭函数。 */
+export function openMenu(
+  anchor: HTMLElement,
+  items: MenuItem[],
+  options: OpenMenuOptions = {},
+): () => void {
   closeActiveMenu();
   const element = document.createElement("div");
   element.className = "ui-menu";
@@ -67,15 +76,24 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[]): () => void {
   }
 
   document.body.append(element);
-  const rect = anchor.getBoundingClientRect();
   const menuRect = element.getBoundingClientRect();
-  let left = rect.left;
-  if (left + menuRect.width > window.innerWidth - 8) {
-    left = Math.max(8, rect.right - menuRect.width);
-  }
-  let top = rect.bottom + 4;
-  if (top + menuRect.height > window.innerHeight - 8) {
-    top = Math.max(8, rect.top - menuRect.height - 4);
+  let left: number;
+  let top: number;
+  if (options.point) {
+    left = Math.min(options.point.x, window.innerWidth - menuRect.width - 8);
+    top = Math.min(options.point.y, window.innerHeight - menuRect.height - 8);
+    left = Math.max(8, left);
+    top = Math.max(8, top);
+  } else {
+    const rect = anchor.getBoundingClientRect();
+    left = rect.left;
+    if (left + menuRect.width > window.innerWidth - 8) {
+      left = Math.max(8, rect.right - menuRect.width);
+    }
+    top = rect.bottom + 4;
+    if (top + menuRect.height > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - menuRect.height - 4);
+    }
   }
   element.style.left = `${Math.round(left)}px`;
   element.style.top = `${Math.round(top)}px`;

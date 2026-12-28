@@ -16,6 +16,7 @@ import {
   normalizeRemotePath,
 } from "../../stores/sftpPath";
 import { confirmAction, promptText } from "../../components/uiDialog";
+import { openMenu } from "../../components/menu";
 import {
   listenSftpEvents,
   sftpCancelTask,
@@ -1001,6 +1002,20 @@ export class SftpSidebar {
         }
       }
     });
+    this.root.addEventListener("contextmenu", (event) => {
+      const target = event.target as HTMLElement;
+      const fileRow = target.closest<HTMLElement>("[data-file-name]");
+      if (!fileRow) return;
+      event.preventDefault();
+      const { hostId, state } = this.activeHostAndState();
+      if (!hostId || !state?.sessionId) return;
+      const name = fileRow.dataset.fileName ?? "";
+      const kind = fileRow.dataset.fileKind ?? "";
+      if (!name) return;
+      state.selectedName = name;
+      this.renderPanel();
+      this.openFileContextMenu(event.clientX, event.clientY, name, kind);
+    });
   }
 
   private async handleAction(action: string): Promise<void> {
@@ -1283,6 +1298,48 @@ export class SftpSidebar {
       return;
     }
     await this.downloadEntry(name);
+  }
+
+  /** 文件列表右键菜单：下载/上传/重命名/删除/刷新（复用既有操作与确认）。 */
+  private openFileContextMenu(x: number, y: number, name: string, kind: string): void {
+    const isDir = kind === "dir";
+    const { state } = this.activeHostAndState();
+    if (!state) return;
+    const anchor = document.createElement("button");
+    anchor.type = "button";
+    anchor.style.position = "fixed";
+    anchor.style.left = `${x}px`;
+    anchor.style.top = `${y}px`;
+    anchor.hidden = true;
+    document.body.append(anchor);
+    openMenu(
+      anchor,
+      [
+        {
+          label: isDir ? "下载（文件夹暂不支持）" : "下载文件",
+          icon: "download",
+          disabled: isDir,
+          onSelect: () => void this.downloadEntry(name),
+        },
+        {
+          label: "上传文件到此目录",
+          icon: "upload",
+          onSelect: () => void this.handleAction("upload"),
+        },
+        { label: "", separator: true, onSelect: () => undefined },
+        { label: "重命名", icon: "edit", onSelect: () => void this.handleAction("rename") },
+        {
+          label: "删除",
+          icon: "trash",
+          danger: true,
+          onSelect: () => void this.handleAction("delete"),
+        },
+        { label: "", separator: true, onSelect: () => undefined },
+        { label: "刷新目录", icon: "refresh", onSelect: () => void this.handleAction("refresh") },
+      ],
+      { point: { x, y } },
+    );
+    window.setTimeout(() => anchor.remove(), 0);
   }
 
   private async downloadEntry(name: string): Promise<void> {
