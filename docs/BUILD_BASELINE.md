@@ -615,3 +615,32 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - `src/pages/sftp/sftpPage.ts`：`handleFileDropEvent` 不再按坐标命中过滤；只要 SFTP 已连接且右栏展开，原生 drop 事件即按当前目录入队 `sftpUpload`（仍经过 `planDroppedUploads` 同名跳过/文件夹跳过/不覆盖）；未连接或右栏折叠显示明确提示；无路径提示“若从浏览器拖入，请改用 Finder 文件”。
 - `src/styles.css`：`.sftp-drop-overlay` 改为 `position: fixed; inset: 8px; z-index: 120`，拖动文件到窗口任意位置都能看到放置目标提示。
 - 保留 `core:event:default` + `onDragDropEvent` 原生 Tauri 机制，未新增依赖/权限；未做真实 Finder 拖放自动化（需人工验证）。
+
+## 19. C17：精简死代码与重复逻辑（2026-12-28）
+
+> 目标：尝试删除代码库中一半不必要的代码，同时保持全部现有功能与测试覆盖。实际**未达到 50%**：全量代码约 47,000 行中约 45% 为内联单元测试（不得降低测试覆盖），生产代码经静态扫描（死 CSS 规则、未引用导出、未调用 IPC、重复辅助函数）可安全移除的主要是下面这些；更多激进删除会触及已确认功能或测试契约，故不做。
+
+### 19.1 已删除/合并（共 599 行删除 + 27 行新增 = 净减 572 行；另存 2 个共享模块 69 行）
+
+| 类别 | 内容 | 行数 |
+| --- | --- | --- |
+| 死 CSS | 按 TS/HTML/测试引用扫描移除 41 条无任何引用的规则（旧主机表、旧终端页、旧 SFTP 表、旧批量条、C15 后残留的 session-dot/session-name/tree-toggle 等） | **253** |
+| 重复辅助函数 | 5 处重复的 `escapeHtml`/`escapeAttr`/`cssEscape` 合并到 `src/components/html.ts`；`sftpPage.ts` 的 5 个路径辅助合并到 `src/stores/sftpPath.ts`；`recovery/ui.ts` 改为重导出 | **~95** |
+| 未调用 IPC | 删除 `sftp_start_next`、`sftp_put_file`、`sftp_get_file` 三个后端命令（`lib.rs`/`build.rs`/`capabilities`/`commands/mod.rs` 同步 48→45）及对应前端 wrapper、专用测试段；保留 `sftp_upload`/`sftp_download`/`sftp_pump` 完整队列实现 | **~190** |
+| 重复错误映射 | `commands/sftp_commands.rs::map_client_error` 复用核心 `SftpError` 映射 | ~20 |
+| 死代码/导出 | `credential_commands.rs::delete_saved_password_for_deleted_host`、`workspace.ts::makeGroupId`、`hosts.ts` 的 `HOST_COMMANDS`/`GROUP_COMMANDS`/`searchHosts`、`sftp.ts` 的 3 个未用 wrapper | ~45 |
+
+### 19.2 行为差异核对
+- 全部已确认功能保留：三栏 UI、IP-only 左栏、中间双层标签与 `⌘D` 复制、默认 root/保存密码/创建即连接、按 IP 节点广播、真实 SSH 输出解码、SFTP 目录树/文件列表/拖拽上传/任务队列、备份恢复/数据库检查/删除数据、手动更新检查、关于与第三方通知、主题、帮助。
+- 被删的 3 个 IPC 命令在生产前端零调用（静态扫描确认）；`host_commands.rs::search_hosts` 保留为后端白名单命令（历史契约/测试引用），仅移除前端未用 wrapper。
+- ACL 命令数 48→45；`security_config.test.ts` 与 `lib.rs::every_registered_command_is_acl_allowlisted` 同步。
+
+### 19.3 门禁（2026-12-28 实测）
+- `cargo test --locked --workspace`：**442 passed / 0 failed / 1 ignored**（删 3 个命令后相应测试断言与日志计数同步，未减少任何测试文件/用例数）；`cargo fmt --check`、`cargo clippy --all-targets -D warnings` 通过。
+- `pnpm test`：**22 文件 / 437 passed**；`pnpm build` 通过。
+- `scripts/run_test_report.py`：**1135 passed / 0 failed / 1 ignored / total 1136**，`allPassed=true`。
+- SBOM/审计/通知 `--check` 全绿（无新增/删除依赖；proptest 仍仅 dev 依赖）。
+
+### 19.4 未执行的更激进删减（如实）
+- 未删除 `src/stores/terminalTabs.ts`（236 行，当前生产代码不再引用，仅 16 项既有测试覆盖）：删除它会导致测试覆盖减少，违反“不得降低测试覆盖范围”，故保留。
+- 未删除 `scripts/` 的发布脚本套件（6,927 行，各有独立测试与 CI 门禁）、未删任何内联单测（Rust 约 10,966 行、前端测试 5,524 行），因此整体行数无法减半。

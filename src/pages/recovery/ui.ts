@@ -200,23 +200,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** HTML 转义（仅用于必须拼接静态模板的极少数位置）。 */
-export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    switch (char) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      default:
-        return "&#39;";
-    }
-  });
-}
+export { escapeHtml } from "../../components/html";
 
 /** 人类可读的字节大小（非负有限数；异常输入返回“未知大小”）。 */
 export function formatBytes(bytes: number): string {

@@ -8,13 +8,11 @@
 
 use std::sync::Arc;
 
-use russh_sftp::protocol::OpenFlags;
 use tauri::{Emitter, State};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::app::state::AppState;
 use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth};
-use auronex_core::adapters::sftp::manager::{SftpError, SftpManager};
+use auronex_core::adapters::sftp::manager::SftpError;
 use auronex_core::storage::HostRepository;
 
 /// 命令错误：code + message，无秘密。
@@ -281,17 +279,6 @@ pub fn sftp_cancel_task(
     }
 }
 
-/// 启动队列中下一个任务（前端轮询或在完成时调用；并发上限 4）。
-#[tauri::command(rename_all = "camelCase")]
-pub fn sftp_start_next(state: State<'_, AppState>) -> Result<Option<String>, SftpCommandError> {
-    let sftp = Arc::clone(&state.sftp);
-    let mut queue = sftp
-        .queue
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    Ok(queue.start_next())
-}
-
 /// SFTP 进度事件名（与 `ssh://event` 分离，前端分别订阅）。
 pub const SFTP_EVENT: &str = "sftp://event";
 
@@ -324,134 +311,6 @@ pub async fn sftp_pump(
         }
         Ok(None) => Ok(false),
         Err(error) => Err(log_failure(&state, SftpCommandError::from(error))),
-    }
-}
-
-/// 直接上传小文件（不经队列；单次 IPC 完成，供小文件场景）。
-/// 大文件必须走 sftp_upload 队列（RT-10-16）。
-#[tauri::command(rename_all = "camelCase")]
-pub async fn sftp_put_file(
-    state: State<'_, AppState>,
-    session_id: String,
-    remote_path: String,
-    content_base64: String,
-) -> Result<u64, SftpCommandError> {
-    sftp_put_file_for_state(&state, session_id, remote_path, content_base64).await
-}
-
-async fn sftp_put_file_for_state(
-    state: &AppState,
-    session_id: String,
-    remote_path: String,
-    content_base64: String,
-) -> Result<u64, SftpCommandError> {
-    let sftp = Arc::clone(&state.sftp);
-    match put_file_inner(&sftp, &session_id, &remote_path, &content_base64).await {
-        Ok(written) => Ok(written),
-        Err(error) => Err(log_failure(state, error)),
-    }
-}
-
-async fn put_file_inner(
-    sftp: &SftpManager,
-    session_id: &str,
-    remote_path: &str,
-    content_base64: &str,
-) -> Result<u64, SftpCommandError> {
-    use base64::Engine as _;
-    let content = base64::engine::general_purpose::STANDARD
-        .decode(content_base64)
-        .map_err(|_| SftpCommandError {
-            code: "sftp_path_invalid".to_string(),
-            message: "invalid base64 content".to_string(),
-        })?;
-    let connection = sftp
-        .connection_for(session_id)
-        .map_err(SftpCommandError::from)?;
-    let sftp_guard = connection.sftp.lock().await;
-    let mut file = sftp_guard
-        .open_with_flags(
-            remote_path,
-            OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE,
-        )
-        .await
-        .map_err(|error| map_client_error(&error))?;
-    file.write_all(&content)
-        .await
-        .map_err(|_| SftpCommandError {
-            code: "sftp_protocol_error".to_string(),
-            message: "write failed".to_string(),
-        })?;
-    file.flush().await.map_err(|_| SftpCommandError {
-        code: "sftp_protocol_error".to_string(),
-        message: "flush failed".to_string(),
-    })?;
-    file.shutdown().await.map_err(|_| SftpCommandError {
-        code: "sftp_protocol_error".to_string(),
-        message: "close failed".to_string(),
-    })?;
-    Ok(content.len() as u64)
-}
-
-/// 直接下载小文件（base64 返回；大文件走队列）。
-#[tauri::command(rename_all = "camelCase")]
-pub async fn sftp_get_file(
-    state: State<'_, AppState>,
-    session_id: String,
-    remote_path: String,
-) -> Result<String, SftpCommandError> {
-    sftp_get_file_for_state(&state, session_id, remote_path).await
-}
-
-async fn sftp_get_file_for_state(
-    state: &AppState,
-    session_id: String,
-    remote_path: String,
-) -> Result<String, SftpCommandError> {
-    let sftp = Arc::clone(&state.sftp);
-    match get_file_inner(&sftp, &session_id, &remote_path).await {
-        Ok(content) => Ok(content),
-        Err(error) => Err(log_failure(state, error)),
-    }
-}
-
-async fn get_file_inner(
-    sftp: &SftpManager,
-    session_id: &str,
-    remote_path: &str,
-) -> Result<String, SftpCommandError> {
-    use base64::Engine as _;
-    let connection = sftp
-        .connection_for(session_id)
-        .map_err(SftpCommandError::from)?;
-    let sftp_guard = connection.sftp.lock().await;
-    let mut file = sftp_guard
-        .open(remote_path)
-        .await
-        .map_err(|error| map_client_error(&error))?;
-    let mut content = Vec::new();
-    file.read_to_end(&mut content)
-        .await
-        .map_err(|_| SftpCommandError {
-            code: "sftp_protocol_error".to_string(),
-            message: "read failed".to_string(),
-        })?;
-    Ok(base64::engine::general_purpose::STANDARD.encode(&content))
-}
-
-fn map_client_error(error: &russh_sftp::client::error::Error) -> SftpCommandError {
-    use russh_sftp::client::error::Error as E;
-    let code = match error {
-        E::Status(status) => match status.status_code {
-            russh_sftp::protocol::StatusCode::NoSuchFile => "sftp_no_such_file",
-            russh_sftp::protocol::StatusCode::PermissionDenied => "sftp_permission_denied",
-            _ => "sftp_protocol_error",
-        },
-        _ => "sftp_protocol_error",
-    };
-    SftpCommandError {
-        code: code.to_string(),
-        message: code.replace('_', " "),
     }
 }
 
@@ -631,7 +490,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn list_put_get_errors_log_only_error_code_and_never_paths_or_content() {
+    async fn list_error_logs_only_error_code_and_never_paths() {
         let state = test_state("ops-fail", true);
         let list_error = sftp_list_dir_for_state(
             &state,
@@ -642,40 +501,15 @@ mod tests {
         .await
         .expect_err("missing session");
         assert_eq!(list_error.code, "sftp_session_not_found");
-        let put_error = sftp_put_file_for_state(
-            &state,
-            "missing-session".to_string(),
-            "/srv/secret-upload.txt".to_string(),
-            "aGVsbG8tc2VjcmV0".to_string(),
-        )
-        .await
-        .expect_err("missing session");
-        assert_eq!(put_error.code, "sftp_session_not_found");
-        let get_error = sftp_get_file_for_state(
-            &state,
-            "missing-session".to_string(),
-            "/srv/secret-download.txt".to_string(),
-        )
-        .await
-        .expect_err("missing session");
-        assert_eq!(get_error.code, "sftp_session_not_found");
-
         let logged = log_text(&state);
         assert_eq!(
             logged
                 .matches("category=sftp result=failed error_code=sftp_session_not_found")
                 .count(),
-            3,
+            1,
             "each failed command logs one code-only line: {logged}"
         );
-        for forbidden in [
-            "secret-dir",
-            "secret-upload",
-            "secret-download",
-            "aGVsbG8tc2VjcmV0",
-            "missing-session",
-            "/Users/",
-        ] {
+        for forbidden in ["secret-dir", "missing-session", "/Users/"] {
             assert!(
                 !logged.contains(forbidden),
                 "{forbidden} leaked in: {logged}"

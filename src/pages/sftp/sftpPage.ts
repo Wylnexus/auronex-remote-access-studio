@@ -7,6 +7,14 @@
 //! 密码仅用于 sftp_connect 调用，不保存、不写日志。所有 IPC 经 services/tauri_api/sftp.ts。
 
 import { icon } from "../../components/icons";
+import { cssEscape, escapeAttr, escapeHtml } from "../../components/html";
+import {
+  ancestorsOf,
+  baseName,
+  depthOf,
+  joinRemote,
+  normalizeRemotePath,
+} from "../../stores/sftpPath";
 import { confirmAction, promptText } from "../../components/uiDialog";
 import {
   listenSftpEvents,
@@ -1225,46 +1233,6 @@ function formatMtime(seconds: number | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function baseName(path: string): string {
-  const trimmed = path.replace(/\/+$/, "");
-  const index = trimmed.lastIndexOf("/");
-  return index >= 0 ? trimmed.slice(index + 1) : trimmed;
-}
-
-function joinRemote(base: string, name: string): string {
-  if (name.startsWith("/")) return name;
-  return `${base.replace(/\/$/, "")}/${name}`;
-}
-
-function normalizeRemotePath(path: string): string {
-  const raw = (path || "/").trim();
-  if (!raw || raw === ".") return "/";
-  const absolute = raw.startsWith("/") ? raw : `/${raw}`;
-  const parts: string[] = [];
-  for (const part of absolute.split("/")) {
-    if (!part || part === ".") continue;
-    if (part === "..") parts.pop();
-    else parts.push(part);
-  }
-  return `/${parts.join("/")}`;
-}
-
-function ancestorsOf(path: string): string[] {
-  const normalized = normalizeRemotePath(path);
-  const parts = normalized.split("/").filter(Boolean);
-  const result = ["/"];
-  let current = "";
-  for (const part of parts) {
-    current += `/${part}`;
-    result.push(current);
-  }
-  return result;
-}
-
-function depthOf(path: string): number {
-  return normalizeRemotePath(path).split("/").filter(Boolean).length;
-}
-
 function validateSingleName(value: string): string | null {
   if (!value) return "名称不能为空";
   if (value === "." || value === "..") return "名称不能为 . 或 ..";
@@ -1290,18 +1258,4 @@ function createLogLinkButton(): HTMLButtonElement {
     void openLogViewer();
   });
   return button;
-}
-
-function cssEscape(value: string): string {
-  return value.replace(/["\\]/g, "\\$&");
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
-  );
-}
-
-function escapeAttr(value: string): string {
-  return escapeHtml(value);
 }

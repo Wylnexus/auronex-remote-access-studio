@@ -50,15 +50,6 @@ export function makeSessionId(): string {
   return `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** 生成分组 id。 */
-export function makeGroupId(): string {
-  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (cryptoApi && typeof cryptoApi.randomUUID === "function") {
-    return `g-${cryptoApi.randomUUID()}`;
-  }
-  return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 /** 校验/规范化会话名称：trim 后非空且 ≤64 字符；返回规范化名称或错误信息。 */
 export function sanitizeSessionName(
   raw: string,

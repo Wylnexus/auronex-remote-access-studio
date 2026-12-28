@@ -51,10 +51,7 @@ fn main() {
             "sftp_download",
             "sftp_tasks",
             "sftp_cancel_task",
-            "sftp_start_next",
             "sftp_pump",
-            "sftp_put_file",
-            "sftp_get_file",
         ]),
     ))
     .expect("failed to run tauri build script");

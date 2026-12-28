@@ -111,7 +111,7 @@ describe("保存密码与自动连接（静态契约）", () => {
     expect(cred).toContain("delete_host_password");
     expect(cred).toContain("CredentialRef::new");
     expect(cred).toContain("resolve_saved_connect_auth");
-    expect(cred).toContain("delete_saved_password_for_deleted_host");
+    expect(cred).toContain("delete_saved_password_for_host_id");
     expect(cred).toContain("不存在明文回退");
     const hostCommands = read("src-tauri/src/commands/host_commands.rs");
     expect(hostCommands).toContain("has_saved_password");

@@ -3,6 +3,7 @@
 //! 复用 `stores/hostForm.ts` 的校验与错误映射；分组下拉支持“＋ 新建分组…”。
 
 import { icon } from "../../components/icons";
+import { escapeAttr, escapeHtml } from "../../components/html";
 import { promptText } from "../../components/uiDialog";
 import {
   createHost,
@@ -235,14 +236,4 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
   document.body.append(dialog);
   dialog.showModal();
   q<HTMLInputElement>("#host-form-name").focus();
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
-  );
-}
-
-function escapeAttr(value: string): string {
-  return escapeHtml(value);
 }

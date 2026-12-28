@@ -240,20 +240,6 @@ pub fn resolve_connect_auth_with_store(
     })
 }
 
-/// 删除主机时清理其已保存密码（尽力而为；失败不影响主机删除，记录稳定错误码）。
-pub fn delete_saved_password_for_deleted_host(store: &dyn CredentialStore, host: &Host) -> bool {
-    let Some(reference) = host.credential_ref.as_deref() else {
-        return true;
-    };
-    let Ok(credential_ref) = credential_ref_from_stored(reference) else {
-        return false;
-    };
-    match store.delete(&credential_ref) {
-        Ok(()) => true,
-        Err(error) => error.is_not_found(),
-    }
-}
-
 fn record_failure(state: &AppState, error: &CredentialCommandError) -> CredentialCommandError {
     state.runtime.record("credential", "failed", &error.code);
     error.clone()

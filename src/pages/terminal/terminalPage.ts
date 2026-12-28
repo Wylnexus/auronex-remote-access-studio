@@ -44,6 +44,7 @@ import {
 import { classifyCopy, copyConfirmMessage } from "../../stores/clipboardPolicy";
 import { openLogViewer } from "../recovery/logViewer";
 import { icon } from "../../components/icons";
+import { escapeAttr, escapeHtml } from "../../components/html";
 import { openMenu } from "../../components/menu";
 import { confirmAction, promptText } from "../../components/uiDialog";
 import { displayHostAddress } from "../../stores/sidebarTree";
@@ -1904,14 +1905,4 @@ function createLogLinkButton(): HTMLButtonElement {
     void openLogViewer();
   });
   return button;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
-  );
-}
-
-function escapeAttr(value: string): string {
-  return escapeHtml(value);
 }

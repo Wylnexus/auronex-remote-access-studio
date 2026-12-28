@@ -75,18 +75,9 @@ export function sftpTasks(): Promise<SftpTask[]> {
 export async function sftpCancelTask(taskId: string): Promise<void> {
   await invoke("sftp_cancel_task", { taskId }).catch(normalizeErrorThrow);
 }
-export function sftpStartNext(): Promise<string | null> {
-  return invoke<string | null>("sftp_start_next").catch(normalizeErrorThrow);
-}
 /** 驱动队列执行真实传输；返回 true 表示执行了一个任务。 */
 export function sftpPump(): Promise<boolean> {
   return invoke<boolean>("sftp_pump").catch(normalizeErrorThrow);
-}
-export function sftpPutFile(sessionId: string, remotePath: string, contentBase64: string): Promise<number> {
-  return invoke<number>("sftp_put_file", { sessionId, remotePath, contentBase64 }).catch(normalizeErrorThrow);
-}
-export function sftpGetFile(sessionId: string, remotePath: string): Promise<string> {
-  return invoke<string>("sftp_get_file", { sessionId, remotePath }).catch(normalizeErrorThrow);
 }
 
 function normalizeErrorThrow(value: unknown): never {

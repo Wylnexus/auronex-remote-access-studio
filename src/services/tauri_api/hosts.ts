@@ -30,14 +30,6 @@ export interface HostInput {
   favorite: boolean;
 }
 
-export interface HostQuery {
-  text?: string;
-  groupId?: string | null;
-  favoriteOnly?: boolean;
-  sortField?: SortField;
-  descending?: boolean;
-}
-
 export interface GroupView {
   id: string;
   name: string;
@@ -52,38 +44,8 @@ export type SortField =
   | "last_connected"
   | "favorite";
 
-export const HOST_COMMANDS = [
-  "list_hosts",
-  "search_hosts",
-  "create_host",
-  "update_host",
-  "set_host_favorite",
-  "duplicate_host",
-  "delete_hosts",
-  "batch_hosts",
-  "save_host_password",
-  "delete_host_password",
-] as const;
-
-export const GROUP_COMMANDS = [
-  "list_groups",
-  "create_group",
-  "rename_group",
-  "delete_group",
-] as const;
-
 export function listHosts(): Promise<HostView[]> {
   return invoke<HostView[]>("list_hosts");
-}
-
-export function searchHosts(query: HostQuery): Promise<HostView[]> {
-  return invoke<HostView[]>("search_hosts", {
-    text: query.text ?? "",
-    groupId: query.groupId ?? null,
-    favoriteOnly: query.favoriteOnly ?? false,
-    sortField: query.sortField ?? "name",
-    descending: query.descending ?? false,
-  });
 }
 
 export function createHost(input: HostInput): Promise<HostView> {

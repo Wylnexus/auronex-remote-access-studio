@@ -7,6 +7,7 @@
 //! - 所有 IPC 经 services/tauri_api；本文件不直接 invoke/listen。
 
 import "./styles.css";
+import { escapeHtml } from "./components/html";
 import { icon } from "./components/icons";
 import { HostSidebar } from "./pages/hosts/hostSidebar";
 import { HelpPage } from "./pages/help/helpPage";
@@ -369,12 +370,3 @@ async function bootstrap(): Promise<void> {
 }
 
 void bootstrap();
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}

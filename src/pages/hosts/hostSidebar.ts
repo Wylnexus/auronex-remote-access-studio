@@ -7,6 +7,7 @@
 //! WorkspaceStore 管理；本组件只负责渲染、对话框与调用 IPC。
 
 import { icon } from "../../components/icons";
+import { cssEscape, escapeAttr, escapeHtml } from "../../components/html";
 import { openMenu } from "../../components/menu";
 import { confirmAction, promptText } from "../../components/uiDialog";
 import {
@@ -727,18 +728,4 @@ function statusTitle(status: SessionLiveStatus): string {
     default:
       return "未连接";
   }
-}
-
-function cssEscape(value: string): string {
-  return value.replace(/["\\]/g, "\\$&");
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
-  );
-}
-
-function escapeAttr(value: string): string {
-  return escapeHtml(value);
 }
