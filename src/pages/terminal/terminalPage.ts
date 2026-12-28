@@ -140,7 +140,8 @@ export class TerminalPage {
   private unlisten: (() => void) | null = null;
   private unsubscribe: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
-  private broadcast = false;
+  /** 广播目标：null=关闭；{hostId}=向该 IP 下全部已连接会话广播；{hostId:"*"}=全 IP 广播。 */
+  private broadcastTarget: { hostId: string } | null = null;
   private statusNote = "";
   private statusKind: "info" | "error" = "info";
   private mountedKey: string | null = null;
@@ -587,9 +588,9 @@ export class TerminalPage {
       {
         tool: "broadcast",
         label: "广播输入",
-        title: "广播输入：把输入同步发送到当前主机的全部已连接会话",
+        title: "广播输入：点击选择按 IP 节点广播（可切换当前 IP / 全部 IP / 关闭）",
         iconName: "broadcast",
-        active: this.broadcast,
+        active: this.broadcastTarget !== null,
       },
       {
         tool: "copy",
@@ -636,7 +637,7 @@ export class TerminalPage {
           )
           .join("")}
       </div>
-      <span class="toolbar-broadcast-hint" title="当前主机已连接会话数">${this.broadcast ? `广播中 · ${connectedCount} 会话` : ""}</span>`;
+      <span class="toolbar-broadcast-hint" title="广播目标与已连接会话数">${this.broadcastLabel(connectedCount)}</span>`;
   }
 
   private renderStatusArea(): void {
@@ -863,6 +864,104 @@ server
     });
   }
 
+  /** 广播工具栏：弹出 IP 节点选择菜单（当前 IP / 全部 IP / 关闭）。 */
+  private async handleBroadcastTool(anchor: HTMLElement): Promise<void> {
+    const currentHostId = this.activeContext().hostId;
+    const currentAddress = currentHostId
+      ? this.getHost(currentHostId)
+        ? displayHostAddress(this.getHost(currentHostId)!.address)
+        : currentHostId
+      : "";
+    const options = [
+      ...(currentHostId
+        ? [
+            {
+              label: `当前 IP：${currentAddress}（${this.connectedSessionCount(currentHostId)} 个已连接会话）`,
+              icon: "server",
+              checked: this.broadcastTarget?.hostId === currentHostId,
+              onSelect: () => {
+                this.setBroadcastTarget({ hostId: currentHostId });
+                this.reportStatus(
+                  `广播已开启：按 IP ${currentAddress} 节点广播（${this.connectedSessionCount(currentHostId)} 个已连接会话）`,
+                );
+              },
+            },
+          ]
+        : []),
+      {
+        label: `全部 IP 节点（${this.connectedSessionCount("*")} 个已连接会话）`,
+        icon: "broadcast",
+        checked: this.broadcastTarget?.hostId === "*",
+        onSelect: () => {
+          this.setBroadcastTarget({ hostId: "*" });
+          this.reportStatus(
+            `广播已开启：按全部 IP 节点广播（${this.connectedSessionCount("*")} 个已连接会话）`,
+          );
+        },
+      },
+      {
+        label: "关闭广播",
+        icon: "close",
+        checked: this.broadcastTarget === null,
+        onSelect: () => {
+          this.setBroadcastTarget(null);
+          this.reportStatus("广播输入已关闭");
+        },
+      },
+    ];
+    openMenu(anchor, options);
+  }
+
+  private setBroadcastTarget(target: { hostId: string } | null): void {
+    this.broadcastTarget = target;
+    this.renderToolbar();
+    this.renderStatusArea();
+  }
+
+  private connectedSessionCount(hostId: string): number {
+    const ws = this.store.get();
+    let count = 0;
+    for (const [candidateHostId, sessions] of Object.entries(ws.sessionsByHost)) {
+      if (hostId !== "*" && candidateHostId !== hostId) continue;
+      for (const session of sessions) {
+        if (this.live.get(sessionKey(candidateHostId, session.id))?.status === "connected") {
+          count += 1;
+        }
+      }
+    }
+    return count;
+  }
+
+  private broadcastLabel(activeHostConnected: number): string {
+    if (!this.broadcastTarget) return "";
+    const target = this.broadcastTarget.hostId;
+    if (target === "*") return `广播中 · 全部 IP · ${this.connectedSessionCount("*")} 会话`;
+    const host = this.getHost(target);
+    const address = host ? displayHostAddress(host.address) : target;
+    const count = target === this.activeContext().hostId
+      ? activeHostConnected
+      : this.connectedSessionCount(target);
+    return `广播中 · ${address} · ${count} 会话`;
+  }
+
+  /** 按 IP 节点广播：目标 IP 下全部已连接会话（或全部 IP 的全部已连接会话）。 */
+  private async broadcastInput(data: string, fallbackSessionId: string): Promise<void> {
+    const target = this.broadcastTarget!.hostId;
+    const ws = this.store.get();
+    let sent = 0;
+    for (const [candidateHostId, sessions] of Object.entries(ws.sessionsByHost)) {
+      if (target !== "*" && candidateHostId !== target) continue;
+      for (const session of sessions) {
+        const live = this.live.get(sessionKey(candidateHostId, session.id));
+        if (live?.status === "connected" && live.sessionId) {
+          await sshSendInput(live.sessionId, data);
+          sent += 1;
+        }
+      }
+    }
+    if (sent === 0) await sshSendInput(fallbackSessionId, data);
+  }
+
   private async sendInput(key: string, data: string): Promise<void> {
     const live = this.live.get(key);
     if (!live || live.status !== "connected" || !live.sessionId) {
@@ -874,20 +973,8 @@ server
     }
     const hostId = key.split(":")[0]!;
     try {
-      if (this.broadcast) {
-        const sessions = this.store.get().sessionsByHost[hostId] ?? [];
-        let sent = 0;
-        for (const session of sessions) {
-          const targetKey = sessionKey(hostId, session.id);
-          const target = this.live.get(targetKey);
-          if (target?.status === "connected" && target.sessionId) {
-            await sshSendInput(target.sessionId, data);
-            sent += 1;
-          }
-        }
-        if (sent === 0) {
-          await sshSendInput(live.sessionId, data);
-        }
+      if (this.broadcastTarget) {
+        await this.broadcastInput(data, live.sessionId);
       } else {
         await sshSendInput(live.sessionId, data);
       }
@@ -1457,21 +1544,7 @@ server
         if (hostId) this.callbacks.onRequestSftp(hostId);
         break;
       case "broadcast": {
-        this.broadcast = !this.broadcast;
-        this.renderToolbar();
-        this.renderStatusArea();
-        if (this.broadcast) {
-          const sessions = hostId ? (this.store.get().sessionsByHost[hostId] ?? []) : [];
-          const connected = sessions.filter(
-            (session) =>
-              this.live.get(sessionKey(hostId!, session.id))?.status === "connected",
-          ).length;
-          this.reportStatus(
-            `广播输入已开启：输入将发送到当前主机的全部已连接会话（${connected} 个）`,
-          );
-        } else {
-          this.reportStatus("广播输入已关闭");
-        }
+        await this.handleBroadcastTool(anchor);
         break;
       }
       case "copy":

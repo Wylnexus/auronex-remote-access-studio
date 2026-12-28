@@ -109,17 +109,21 @@ describe("中间终端工作区：两层标签 + 工具栏 + 深色终端（静�
       expect(source).toContain(`tool: "${tool}"`);
     }
     expect(source).toContain('class="conn-pill');
-    expect(source).toContain("广播输入已开启");
+    expect(source).toContain("广播已开启：按 IP");
+    expect(source).toContain("handleBroadcastTool");
     expect(source).toContain("SFTP 文件传输");
     expect(source).toContain("终端搜索");
     expect(source).toContain("清空终端显示");
   });
 
-  it("独立会话互不影响：按会话 key 管理连接/运行时/输出，广播只发送到已连接会话", () => {
+  it("独立会话互不影响：按会话 key 管理连接/运行时/输出，广播按 IP 节点选择目标", () => {
     expect(source).toContain("sessionKey(hostId, session.id)");
     expect(source).toContain("sessionIdToKey = new Map<string, string>()");
-    expect(source).toContain("this.live.get(targetKey)");
-    expect(source).toContain("target?.status === \"connected\" && target.sessionId");
+    expect(source).toContain("broadcastTarget: { hostId: string } | null");
+    expect(source).toContain("candidateHostId !== target");
+    expect(source).toContain("live?.status === \"connected\" && live.sessionId");
+    expect(source).toContain("当前 IP：");
+    expect(source).toContain("全部 IP 节点");
     expect(source).toContain("sshDisconnect");
     expect(source).toContain("hostKeyTrust");
     expect(source).toContain("hostKeyForget");

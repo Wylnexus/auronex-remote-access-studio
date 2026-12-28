@@ -653,20 +653,19 @@ export class SftpSidebar {
     return pointInRect(point.x, point.y, rect);
   }
 
-  /** 原生文件拖拽：仅当拖到展开的右侧 SFTP 面板时显示放置提示/触发上传。 */
+  /**
+   * 原生文件拖拽：WKWebView 的拖拽进入点可能在窗口任意位置，不能只按坐标
+   * 命中右侧面板才接受（否则用户拖到面板时可能收不到 drop）。
+   * 只要 SFTP 已连接且右栏展开，拖入/释放即上传到当前目录；
+   * 未连接时给出明确提示，不静默吞掉文件。
+   */
   private handleFileDropEvent(event: FileDropEvent): void {
     const { hostId, state } = this.activeHostAndState();
-    const connected = Boolean(hostId && state?.sessionId);
+    const rightOpen = !this.store.get().rightCollapsed;
+    const connected = Boolean(hostId && state?.sessionId && rightOpen);
     if (event.type === "leave") {
       this.dropOverlayVisible = false;
       this.updateDropOverlay();
-      return;
-    }
-    if (this.store.get().rightCollapsed || !this.isPointOverPanel(event.x, event.y)) {
-      if (this.dropOverlayVisible) {
-        this.dropOverlayVisible = false;
-        this.updateDropOverlay();
-      }
       return;
     }
     if (event.type === "enter" || event.type === "over") {
@@ -687,12 +686,14 @@ export class SftpSidebar {
     this.dropOverlayVisible = false;
     this.updateDropOverlay();
     if (!hostId || !state || !connected) {
-      this.reportError("请先连接 SFTP 后再拖拽上传文件");
+      this.reportError(
+        rightOpen ? "请先连接 SFTP 后再拖拽上传文件" : "请先展开右侧 SFTP 文件栏并连接 SFTP",
+      );
       return;
     }
     const paths = event.paths ?? [];
     if (paths.length === 0) {
-      this.reportStatus("未检测到可上传的本地文件");
+      this.reportStatus("未检测到可上传的本地文件（若从浏览器拖入，请改用 Finder 文件）");
       return;
     }
     void this.handleDroppedUploads(hostId, state, paths);

@@ -602,3 +602,16 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - **实现**：`src/pages/hosts/hostSidebar.ts` 移除 IP 节点展开箭头（`host-toggle`）、子标签行（`session-row`/`session-open`/`session-duplicate`/`session-rename`/`session-delete`）、`+` 新建会话按钮（`host-new-session`）、菜单“新建会话”及全部会话增删改方法；`HostSidebarCallbacks` 移除 `onConnectSession`/`onSessionRemoved`，`main.ts` 同步移除接线。左侧现在只渲染分组/收藏 → IP 主机节点（含状态点、收藏标记、编辑/更多）。
 - **保留**：中间工作区的两层标签（主机标签 + 子标签）、子标签栏 `+`/复制按钮、`⌘D`/`Ctrl+Shift+D` 复制子标签、创建即连接、已保存密码自动连接全部保留；工作区状态仍保存在 `localStorage`（仅中间工作区会话定义与布局，左侧不再显示/承载）。
 - **测试**：更新 `threePaneUi.test.ts`、`hostForm.test.ts`、`savedPasswordUi.test.ts` 静态契约，断言左侧不再含任何 session 相关 action/DOM，同时保留中间工作区契约；`pnpm test` 21 文件/435 通过，`pnpm build` 通过；README/Store 描述同步。
+
+## 18. C16：按 IP 节点广播输入 + 拖拽上传失效修复（2026-12-28）
+
+### 18.1 按 IP 节点广播
+- 用户要求「广播命令要按照 IP 去选择节点广播执行命令」。
+- `src/pages/terminal/terminalPage.ts`：`broadcast: boolean` 改为 `broadcastTarget: { hostId: string } | null`；点击工具栏“广播输入”弹出 IP 节点菜单：当前 IP（显示地址与已连接会话数）/ 全部 IP / 关闭广播。`broadcastInput()` 仅向所选 IP 下（或全部 IP）状态为 `connected` 的会话发送输入；工具栏显示“广播中 · <IP> · N 会话”或“广播中 · 全部 IP · N 会话”。
+- 帮助与 README 同步；`threePaneUi.test.ts`、`broadcastAndDrop.test.ts` 覆盖。
+
+### 18.2 拖拽上传失效修复
+- 用户反馈「没办法拖拽上传文件」。旧实现要求 `tauri://drag-drop` 的坐标经 `devicePixelRatio` 换算后命中右侧面板矩形，否则完全忽略；WKWebView 的坐标原点/缩放与 DOM 不一致时会导致 drop 被吞、无提示。
+- `src/pages/sftp/sftpPage.ts`：`handleFileDropEvent` 不再按坐标命中过滤；只要 SFTP 已连接且右栏展开，原生 drop 事件即按当前目录入队 `sftpUpload`（仍经过 `planDroppedUploads` 同名跳过/文件夹跳过/不覆盖）；未连接或右栏折叠显示明确提示；无路径提示“若从浏览器拖入，请改用 Finder 文件”。
+- `src/styles.css`：`.sftp-drop-overlay` 改为 `position: fixed; inset: 8px; z-index: 120`，拖动文件到窗口任意位置都能看到放置目标提示。
+- 保留 `core:event:default` + `onDragDropEvent` 原生 Tauri 机制，未新增依赖/权限；未做真实 Finder 拖放自动化（需人工验证）。

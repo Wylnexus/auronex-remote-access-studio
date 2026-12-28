@@ -4059,8 +4059,9 @@ html[data-theme="dark"] .ui-menu-item.danger {
 }
 
 .sftp-drop-overlay {
-  position: absolute;
-  inset: 6px;
+  position: fixed;
+  inset: 8px;
+  z-index: 120;
   z-index: 6;
   display: flex;
   flex-direction: column;
