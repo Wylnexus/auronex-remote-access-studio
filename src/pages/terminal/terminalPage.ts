@@ -149,6 +149,13 @@ export class TerminalPage {
   private lastActiveKey: string | null = null;
   private dialogKey: string | null = null;
   private keydownHandler: ((event: KeyboardEvent) => void) | null = null;
+  private readonly toolClickHandler = (event: MouseEvent): void => {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-tool]");
+    if (!button || (button as HTMLButtonElement).disabled) return;
+    if (!button.closest(".term-actions")) return;
+    event.preventDefault();
+    void this.handleTool(button.dataset.tool ?? "", button);
+  };
   /** 正在等待 `ssh_connect` 返回的会话 key（用于关联连接早期事件）。 */
   private inflightKeys: string[] = [];
   /** 无法立即关联会话的事件暂存（连接返回后重放）。 */
@@ -195,6 +202,7 @@ export class TerminalPage {
       void this.duplicateActiveSession();
     };
     document.addEventListener("keydown", this.keydownHandler);
+    document.addEventListener("click", this.toolClickHandler);
     this.emitStatuses();
     this.renderChrome();
     this.renderActiveViewport();
@@ -212,6 +220,7 @@ export class TerminalPage {
       document.removeEventListener("keydown", this.keydownHandler);
       this.keydownHandler = null;
     }
+    document.removeEventListener("click", this.toolClickHandler);
     for (const key of [...this.runtimes.keys()]) this.disposeRuntime(key);
     for (const live of this.live.values()) {
       if (live.sessionId) void sshDisconnect(live.sessionId).catch(() => {});
@@ -388,7 +397,6 @@ export class TerminalPage {
           <button type="button" class="tab-add" id="session-duplicate" title="复制当前子标签为下一个“标签N”（${duplicateSessionShortcutLabel()}）" aria-label="复制当前子标签">${icon("copy", 14)}</button>
           <button type="button" class="tab-add" id="session-tab-add" title="新建会话" aria-label="新建会话">${icon("plus", 14)}</button>
         </div>
-        <div class="terminal-toolbar" id="terminal-toolbar" role="toolbar" aria-label="终端工具栏"></div>
         <div class="terminal-body">
           <div id="terminal-viewport" class="terminal-viewport"></div>
         </div>
@@ -435,12 +443,6 @@ export class TerminalPage {
       }
     });
 
-    const toolbar = this.root.querySelector<HTMLElement>("#terminal-toolbar")!;
-    toolbar.addEventListener("click", (event) => {
-      const button = (event.target as HTMLElement).closest<HTMLElement>("[data-tool]");
-      if (!button || (button as HTMLButtonElement).disabled) return;
-      void this.handleTool(button.dataset.tool ?? "", button);
-    });
 
     const viewport = this.root.querySelector<HTMLElement>("#terminal-viewport")!;
     viewport.addEventListener("click", (event) => {
@@ -547,13 +549,20 @@ export class TerminalPage {
       .join("");
   }
 
+  /** 工具栏已迁移到右侧导航栏（#right-term-tools）：右侧栏每次重绘后调用回填。 */
+  public mountToolbarIntoRightSidebar(): void {
+    this.renderToolbar();
+    this.renderStatusArea();
+  }
+
   private renderToolbar(): void {
-    const toolbar = this.root.querySelector<HTMLElement>("#terminal-toolbar");
+    const toolbar = document.querySelector<HTMLElement>("#right-term-tools");
     if (!toolbar) return;
     const { hostId, sessionId, key } = this.activeContext();
     if (!hostId) {
       toolbar.hidden = true;
       toolbar.innerHTML = "";
+      this.renderStatusArea();
       return;
     }
     toolbar.hidden = false;
@@ -623,6 +632,8 @@ export class TerminalPage {
       },
       { tool: "more", label: "更多", title: "更多操作", iconName: "more" },
     ];
+    toolbar.classList.add("term-actions");
+    toolbar.hidden = false;
     toolbar.innerHTML = `
       <div class="toolbar-status" id="terminal-status" role="status" aria-live="polite"></div>
       <div class="toolbar-tools">
@@ -633,7 +644,7 @@ export class TerminalPage {
                   title="${escapeAttr(item.title)}" aria-label="${escapeAttr(item.title)}"
                   ${item.active !== undefined ? `aria-pressed="${item.active}"` : ""}
                   ${item.disabled ? "disabled" : ""}>
-            ${icon(item.iconName, 15)}<span>${escapeHtml(item.label)}</span>
+            ${icon(item.iconName, 13)}<span>${escapeHtml(item.label)}</span>
           </button>`,
           )
           .join("")}
@@ -642,7 +653,7 @@ export class TerminalPage {
   }
 
   private renderStatusArea(): void {
-    const area = this.root.querySelector<HTMLElement>("#terminal-status");
+    const area = document.querySelector<HTMLElement>("#terminal-status");
     if (!area) return;
     const { hostId, sessionId, key } = this.activeContext();
     if (!hostId) {

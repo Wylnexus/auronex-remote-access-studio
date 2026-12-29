@@ -690,3 +690,12 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - 前端 `sshTestConnection` wrapper（`services/tauri_api/ssh.ts`）；主机表单 `hostFormDialog.ts` 底部操作区新增 `#host-form-test`“测试连接”按钮（位于取消右侧、保存左侧，与操作区左对齐），`#host-form-test-status` 显示成功/失败原因（中文）；测试使用表单当前输入值，新建主机时先临时 `createHost` 测试，结束后 `deleteHosts([[tempHost.id, tempHost.updatedAt]])` 清理临时主机；编辑已保存密码主机时可直接用钥匙串密码测试；未输入密码提示“请先输入主机密码”。
   - 样式：`.host-form-actions` / `.host-form-test-status`。
 - **测试**：新增 `src/tests/hostFormTestConnection.test.ts`（3 项）；`pnpm test` 26 文件/450 通过；`cargo test --locked --workspace` 442+7+91 通过。
+
+## 24. C22：终端工具栏迁移到右侧导航栏 + 右侧图标缩小（2026-12-29）
+
+- **用户要求**：删除中间子标签下面那一行（连接信息/重连/SFTP/广播/复制/粘贴/搜索/清屏等），全部迁移到右侧导航栏；右侧导航栏图标小一点。
+- **实现**：
+  - `terminalPage.ts`：移除中间 `#terminal-toolbar` 渲染与点击绑定；`renderToolbar()` 改为回填右侧栏容器 `#right-term-tools.term-actions`（状态 pill + 会话信息 + 9 个紧凑图标按钮，文字仅 `title/aria-label`）；`renderStatusArea()` 改为 `document.querySelector("#terminal-status")`；点击由 `document.addEventListener("click", toolClickHandler)` 委托（仅匹配 `.term-actions` 内 `[data-tool]`，`dispose` 移除）；新增 `mountToolbarIntoRightSidebar()`。
+  - `sftpPage.ts`：三种右侧栏模板（无主机/未连接/已连接）在 header 下加入 `<div id="right-term-tools" class="right-term-tools term-actions" hidden>` 容器；`SftpSidebarCallbacks.onAfterRender` 在每次渲染后调用 `terminal.mountToolbarIntoRightSidebar()`（`main.ts` 接线，先创建 terminal 再创建 sftp）。
+  - `styles.css`：右侧栏 `.right-term-tools` 纵向布局（状态行 + 换行图标按钮 26×26、图标 13px、隐藏文字；广播提示 10px）；`sftp-head` 40px、标题图标 14px、`sftp-tool` 23px/图标 12px、`sftp-rail` 图标按钮 30×30/图标 14px，整体缩小。
+- **测试**：`pnpm test` 26 文件/450 通过；`pnpm build` 通过；全量门禁见提交记录。真实界面布局需重装后人工确认。

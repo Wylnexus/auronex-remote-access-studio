@@ -232,12 +232,6 @@ async function initWorkspace(): Promise<void> {
     onOpenSettings: openSettings,
   });
 
-  sftp = new SftpSidebar(rightRoot, store, () => hosts, {
-    onOpenLogs: () => void openLogViewer(),
-  });
-  await sftp.init();
-  sftp.setHosts(hosts);
-
   terminal = new TerminalPage(workspaceRoot, store, () => hosts, {
     onLiveStatusesChanged: (statuses) => {
       liveStatuses = statuses;
@@ -256,6 +250,15 @@ async function initWorkspace(): Promise<void> {
   });
   await terminal.init();
   await terminal.setHosts(hosts);
+  sftp = new SftpSidebar(rightRoot, store, () => hosts, {
+    onOpenLogs: () => void openLogViewer(),
+    onAfterRender: () => {
+      terminal?.mountToolbarIntoRightSidebar();
+    },
+  });
+  await sftp.init();
+  sftp.setHosts(hosts);
+  terminal.mountToolbarIntoRightSidebar();
   sidebar.setData(hosts, groups);
   sidebar.setLiveStatuses(liveStatuses);
 }

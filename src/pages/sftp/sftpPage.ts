@@ -43,6 +43,8 @@ import type { WorkspaceStore } from "../../stores/workspaceStore";
 
 export interface SftpSidebarCallbacks {
   onOpenLogs?: () => void;
+  /** 右侧栏每次重绘后回调：用于把终端工具栏/连接状态挂载到 #right-term-tools。 */
+  onAfterRender?: () => void;
 }
 
 interface HostSftpState {
@@ -359,6 +361,7 @@ export class SftpSidebar {
     } else {
       this.renderPanel();
     }
+    this.callbacks.onAfterRender?.();
   }
 
   private renderRail(): void {
@@ -386,11 +389,13 @@ export class SftpSidebar {
         </div>
         <button type="button" class="icon-btn" data-sftp-action="collapse" title="折叠 SFTP 文件栏" aria-label="折叠 SFTP 文件栏">${icon("chevronsRight", 16)}</button>
       </header>`;
+    const terminalTools = `<div id="right-term-tools" class="right-term-tools term-actions" role="toolbar" aria-label="终端工具栏" hidden></div>`;
 
     if (!hostId || !host) {
       this.root.innerHTML = `
         <div class="sftp-inner">
           ${head}
+          ${terminalTools}
           <div class="sftp-empty">
             <span class="sftp-empty-icon">${icon("folderOpen", 28)}</span>
             <p>尚未选择主机</p>
@@ -399,6 +404,7 @@ export class SftpSidebar {
           <p id="sftp-status" class="sftp-status" role="status" aria-live="polite"></p>
           ${this.dropOverlayHtml()}
         </div>`;
+      this.callbacks.onAfterRender?.();
       return;
     }
 
@@ -416,6 +422,7 @@ export class SftpSidebar {
       this.root.innerHTML = `
         <div class="sftp-inner">
           ${head}
+          ${terminalTools}
           ${toolbar}
           <div class="sftp-path"><span class="sftp-path-text">/</span></div>
           <div class="sftp-empty">
@@ -429,6 +436,7 @@ export class SftpSidebar {
           ${this.dropOverlayHtml()}
         </div>`;
       this.renderStatusArea();
+      this.callbacks.onAfterRender?.();
       return;
     }
 
@@ -436,6 +444,7 @@ export class SftpSidebar {
     this.root.innerHTML = `
       <div class="sftp-inner">
         ${head}
+        ${terminalTools}
         ${toolbar}
         ${this.renderPathBar(state)}
         <div class="sftp-tree" id="sftp-tree" role="tree" aria-label="远程目录树">${this.renderTree(hostId, state)}</div>
@@ -453,6 +462,7 @@ export class SftpSidebar {
         ${this.dropOverlayHtml()}
       </div>`;
     this.renderStatusArea();
+    this.callbacks.onAfterRender?.();
   }
 
   private renderPathBar(state: HostSftpState): string {
