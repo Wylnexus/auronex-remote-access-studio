@@ -43,9 +43,9 @@ describe("主机表单：复选框左对齐 + 测试连接按钮（C21）", () =
     expect(handler).toContain("pub struct SshProbeHandler;");
     expect(manager).toContain("pub async fn test_connection(");
     expect(manager).toContain("client::connect(config, (host.address.clone(), host.port), SshProbeHandler)");
-    // 测试连接不访问系统钥匙串，仅使用本次输入或本次运行已记住的会话密码。
+    // 测试连接不访问系统钥匙串，仅使用本次输入或本机已保存/本次运行记住的密码。
     expect(dialog).toContain("sshTestConnection({");
-    expect(dialog).toContain("useSessionPassword: useSession");
+    expect(dialog).toContain("useSavedPassword: useSaved");
     expect(dialog).not.toContain("首次连接需要先信任主机指纹");
     expect(dialog).toContain("连接超时，请检查服务 IP、端口与网络连通性");
     // 新建主机的测试用临时主机在测试结束后清理。

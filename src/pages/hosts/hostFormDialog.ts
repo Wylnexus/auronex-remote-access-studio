@@ -9,6 +9,7 @@ import { sshTestConnection } from "../../services/tauri_api/ssh";
 import { describeConnectError } from "../../stores/terminalInput";
 import {
   createHost,
+  deleteHostPassword,
   deleteHosts,
   updateHost,
   type GroupView,
@@ -23,6 +24,7 @@ import {
 
 export interface HostFormCredentials {
   password: string;
+  savePassword: boolean;
 }
 
 export interface HostFormDialogOptions {
@@ -33,8 +35,8 @@ export interface HostFormDialogOptions {
   createGroup: (name: string) => Promise<GroupView | null>;
   /**
    * 保存成功回调（创建时 host 为新主机；编辑时为更新后主机）。
-   * `credentials` 仅在“新建主机”且填写了密码时提供；密码只在应用进程
-   * 内存中用于创建后的自动连接（不落盘）。
+   * `credentials` 仅在“新建主机”且填写了密码时提供；是否保存到本机由
+   * `savePassword` 决定（不保存时仅用于创建后的自动连接）。
    */
   onSaved: (
     host: HostView,
@@ -77,10 +79,19 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
         </label>
         ${
           editing
-            ? ""
+            ? options.host?.hasSavedPassword
+              ? `<label class="checkbox-row field-span-2">
+          <input id="host-form-clear-password" type="checkbox" />
+          <span>清除已保存的密码（本机加密；不会保存新密码）</span>
+        </label>`
+              : ""
             : `<label class="field field-span-2">
           <span>密码（可选，创建后自动连接 SSH）</span>
           <input id="host-form-password" type="password" autocomplete="off" placeholder="留空则创建后打开连接对话框" />
+        </label>
+        <label class="checkbox-row field-span-2">
+          <input id="host-form-save-password" type="checkbox" checked />
+          <span>保存密码到本机（加密存储，不使用系统钥匙串；下次自动连接）</span>
         </label>`
         }
         <label class="field field-span-2">
@@ -194,9 +205,9 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
       return;
     }
     const passwordInput = dialog.querySelector<HTMLInputElement>("#host-form-password");
-    const useSession = editing && Boolean(options.host?.hasSavedPassword) && !passwordInput?.value;
+    const useSaved = editing && Boolean(options.host?.hasSavedPassword) && !passwordInput?.value;
     const password = passwordInput?.value ?? "";
-    if (!useSession && !password) {
+    if (!useSaved && !password) {
       testStatus.textContent = "请先输入主机密码（或填写私钥/Agent 后先保存主机再测试）";
       testStatus.className = "host-form-test-status error";
       return;
@@ -212,10 +223,10 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
         const hostForTest = options.host ?? (tempHost = await createHost(result.input));
         await sshTestConnection({
           hostId: hostForTest.id,
-          auth: useSession
+          auth: useSaved
             ? { method: "password", password: "" }
             : { method: "password", password },
-          useSessionPassword: useSession,
+          useSavedPassword: useSaved,
         });
         testStatus.className = "host-form-test-status ok";
         testStatus.textContent = "SSH 连接测试成功（已完成握手与认证）";
@@ -274,7 +285,21 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
         let credentials: HostFormCredentials | undefined;
         if (!editing) {
           const password = q<HTMLInputElement>("#host-form-password").value;
-          if (password) credentials = { password };
+          const savePassword = q<HTMLInputElement>("#host-form-save-password").checked;
+          if (password) credentials = { password, savePassword };
+        }
+        if (editing && options.host?.hasSavedPassword) {
+          const clearPassword = dialog.querySelector<HTMLInputElement>("#host-form-clear-password")?.checked;
+          if (clearPassword) {
+            try {
+              finalHost = await deleteHostPassword(saved.id);
+            } catch (error) {
+              errorEl.textContent = `主机已保存，但清除已保存密码失败：${describeHostSaveError(error)}`;
+              submit.disabled = false;
+              submit.textContent = "保存修改";
+              return;
+            }
+          }
         }
         close();
         await options.onSaved(finalHost, !editing, credentials);

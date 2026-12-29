@@ -9,7 +9,8 @@
 //! - 数据库不可用时（恢复模式）不读写占位库：备份创建直接拒绝，删除数据后
 //!   必须重建空库并重新标记可用；
 //! - 删除本地数据必须提供精确确认短语，且只删除本应用本地数据（数据库、
-//!   日志、备份、未完成传输记录），不清除 OS 凭据、私钥、SSH config 或远端；
+//!   已保存的密码（本机加密文件）、日志、备份与未完成传输记录），不清除私钥、
+//!   SSH config 或远端数据；
 //! - 外部链接在命令层再次通过官方白名单校验后才交给系统浏览器（`platform::browser`），
 //!   不经 shell，不使用内嵌浏览器。
 
@@ -49,18 +50,17 @@ pub const DELETE_LABEL_DATABASE: &str = "本地数据库（主机与分组）";
 pub const DELETE_LABEL_LOGS: &str = "本地日志";
 pub const DELETE_LABEL_BACKUPS: &str = "备份文件";
 pub const DELETE_LABEL_SFTP_JOURNAL: &str = "未完成传输记录";
+pub const DELETE_LABEL_CREDENTIALS: &str = "已保存的密码（本机加密）";
 
 /// 删除本地数据时明确保留的项。
 pub const KEEP_LABEL_MARKER: &str = "异常退出运行标记（runtime.marker）";
 pub const KEEP_LABEL_PRIVATE_KEYS: &str = "私钥文件";
 pub const KEEP_LABEL_SSH_CONFIG: &str = "SSH config";
 pub const KEEP_LABEL_REMOTE: &str = "远端服务器上的数据";
-pub const KEEP_LABEL_OS_CREDENTIALS: &str = "OS 凭据（钥匙串/凭据管理器/Secret Service）";
 
-/// OS 凭据保留说明（删除本地数据预览与确认文案使用）。
-pub const CREDENTIAL_NOTE: &str = "删除仅限本应用本地数据（本地数据库、日志、备份与未完成传输记录）。\
-OS 凭据默认保留，不会被此操作删除；如需清除，请在系统凭据管理器（macOS 钥匙串 / Windows 凭据管理器 / \
-Linux Secret Service）中单独删除。私钥、SSH config、远端服务器上的数据均不受影响。";
+/// 密码存储说明（删除本地数据预览与确认文案使用）。
+pub const CREDENTIAL_NOTE: &str = "删除仅限本应用本地数据（本地数据库与主机配置、已保存的密码（本机加密文件）、\
+日志、备份与未完成传输记录）。已保存密码会随本操作删除，不使用系统钥匙串。私钥、SSH config、远端服务器上的数据均不受影响。";
 
 /// 命令错误：稳定 `code` + 简短中文原因；不含路径、URL 或秘密。
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
@@ -113,7 +113,7 @@ pub struct StartupStatus {
     pub environment: EnvironmentReport,
 }
 
-/// 删除本地数据前的预览：将删除项、将保留项与 OS 凭据说明。
+/// 删除本地数据前的预览：将删除项、将保留项与密码存储说明。
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DataRetentionPreview {
@@ -355,20 +355,21 @@ fn retention_preview_for_state(state: &AppState) -> DataRetentionPreview {
             DELETE_LABEL_LOGS.to_string(),
             DELETE_LABEL_BACKUPS.to_string(),
             DELETE_LABEL_SFTP_JOURNAL.to_string(),
+            DELETE_LABEL_CREDENTIALS.to_string(),
         ],
         will_keep: vec![
             KEEP_LABEL_MARKER.to_string(),
             KEEP_LABEL_PRIVATE_KEYS.to_string(),
             KEEP_LABEL_SSH_CONFIG.to_string(),
             KEEP_LABEL_REMOTE.to_string(),
-            KEEP_LABEL_OS_CREDENTIALS.to_string(),
         ],
         credential_note: CREDENTIAL_NOTE.to_string(),
     }
 }
 
 /// 删除本地数据：必须提供精确确认短语；只删除本应用本地数据，随后重建
-/// 空数据库并重新标记可用。OS 凭据、私钥、SSH config、远端与运行标记保留。
+/// 空数据库并重新标记可用。私钥、SSH config、远端与运行标记保留；已保存的
+/// 密码（本机加密文件）随本地数据一并删除。
 ///
 /// 删除是"尽力而为、逐类继续"的：`delete_app_data` 最后才删数据库主文件，
 /// 单个类别失败时返回 `incomplete=true` 与实际已删除清单；仅当无法释放
@@ -430,15 +431,28 @@ fn delete_data_for_state(
         return Err(AppCommandError::new(code, hint));
     }
 
+    let mut deleted = report.deleted;
+    let mut incomplete = report.incomplete;
+    // 本机加密保存的密码属于本地数据，随同删除；失败时如实标记 incomplete。
+    match state.clear_saved_passwords() {
+        Ok(true) => deleted.push(DELETE_LABEL_CREDENTIALS.to_string()),
+        Ok(false) => {}
+        Err(_) => {
+            incomplete = true;
+            state
+                .runtime
+                .record("credential", "cleanup", "delete_failed");
+        }
+    }
     state.runtime.mark_db_available(true, None);
-    if report.incomplete {
+    if incomplete {
         state.runtime.record("data", "deleted", "partial");
     } else {
         state.runtime.record("data", "deleted", "ok");
     }
     Ok(DeleteDataResult {
-        deleted: report.deleted,
-        incomplete: report.incomplete,
+        deleted,
+        incomplete,
     })
 }
 
@@ -539,7 +553,7 @@ pub fn backup_restore(
     restore_backup_for_state(&state, &name)
 }
 
-/// 删除本地数据前的预览：将删除项、将保留项与 OS 凭据说明。
+/// 删除本地数据前的预览：将删除项、将保留项与密码存储说明。
 #[tauri::command(rename_all = "camelCase")]
 pub fn data_retention_preview(state: State<'_, AppState>) -> DataRetentionPreview {
     retention_preview_for_state(&state)
@@ -946,20 +960,21 @@ mod tests {
                 "本地日志".to_string(),
                 "备份文件".to_string(),
                 "未完成传输记录".to_string(),
+                "已保存的密码（本机加密）".to_string(),
             ]
         );
         let keep = preview.will_keep.join("|");
-        for expected in ["私钥", "SSH config", "远端", "OS 凭据", "runtime.marker"] {
+        for expected in ["私钥", "SSH config", "远端", "runtime.marker"] {
             assert!(keep.contains(expected), "保留项应包含 {expected}: {keep}");
         }
+        assert!(!keep.contains("OS 凭据"), "不再保留 OS 凭据: {keep}");
         let note = &preview.credential_note;
-        assert!(note.contains("OS 凭据"), "应说明 OS 凭据保留: {note}");
-        assert!(note.contains("默认保留"));
         assert!(
-            note.contains("单独删除"),
-            "应说明 OS 凭据需单独删除: {note}"
+            note.contains("已保存的密码"),
+            "应说明已保存密码会被删除: {note}"
         );
-        assert!(note.contains("系统凭据管理器"));
+        assert!(note.contains("本机加密"));
+        assert!(note.contains("不使用系统钥匙串"));
         assert!(note.contains("私钥"));
         assert!(note.contains("SSH config"));
         assert!(note.contains("远端"));
@@ -1017,6 +1032,9 @@ mod tests {
         let state = ctx.state();
         let paths = ctx.paths();
         insert_host(&state.db, "h-del", "will-be-deleted");
+        state
+            .remember_saved_password("h-del", "delete-test-pw")
+            .expect("seed saved password");
         state.runtime.record("test", "seeded", "ok");
         state.runtime.log.flush();
         let backup = create_backup_for_state(state).expect("创建备份");
@@ -1155,6 +1173,9 @@ mod tests {
         let paths = ctx.paths();
         state.runtime.record("test", "seeded", "ok");
         state.runtime.log.flush();
+        state
+            .remember_saved_password("h-cred", "delete-test-pw")
+            .expect("seed saved password");
         // 恢复模式：损坏的数据库文件 + 备份 + 未完成传输记录 + 运行标记。
         std::fs::write(&ctx.db_path, b"corrupt-db-before-delete").expect("写入损坏库");
         std::fs::write(

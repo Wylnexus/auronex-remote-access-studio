@@ -12,7 +12,7 @@ export interface HostView {
   port: number;
   username: string;
   tagsJson: string;
-  /** 是否已在本次运行记住密码（进程内存；仅用于 UI 提示与自动连接）。 */
+  /** 是否已保存密码到本机加密文件或本次运行已记住（非秘密；用于 UI 提示与自动连接）。 */
   hasSavedPassword: boolean;
   favorite: boolean;
   lastConnectedAt: number | null;
@@ -77,6 +77,16 @@ export function duplicateHost(
 
 export function deleteHosts(targets: Array<[string, number]>): Promise<number> {
   return invoke<number>("delete_hosts", { targets });
+}
+
+/** 保存主机密码到本机加密文件（仅用户明确勾选时调用；不使用系统钥匙串）。 */
+export function saveHostPassword(hostId: string, password: string): Promise<HostView> {
+  return invoke<HostView>("save_host_password", { hostId, password });
+}
+
+/** 清除主机在本机加密文件中保存的密码。 */
+export function deleteHostPassword(hostId: string): Promise<HostView> {
+  return invoke<HostView>("delete_host_password", { hostId });
 }
 
 export function batchHosts(ids: string[], action: string): Promise<string> {

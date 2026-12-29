@@ -730,3 +730,15 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `ssh_commands.rs::ssh_test_connection` 改为调用 `state.ssh.test_connection`（不再复用 `ssh_connect_for_state`，不触发 `host_key_unknown`/`host_key_changed` 阻断）；支持会话密码；仅记录稳定错误码。
   - `hostFormDialog.ts` 移除“首次连接需要先信任主机指纹/主机密钥已变更”的测试连接提示，改为超时/无法连接的服务 IP 诊断提示；帮助内容与 README 同步。
 - **测试**：`handler.rs` 新增 `probe_handler_accepts_unknown_and_changed_keys_without_touching_store`（验证未知与变更密钥探测均接受、不写入/替换 known_hosts、正常处理器仍阻断变更）；`hostFormTestConnection.test.ts` 契约更新。`run_test_report.py` 与全量门禁见提交记录。
+
+## 28. C26：恢复“保存密码”能力——改为应用自管理的本机加密凭据（方案 B，2026-12-29）
+
+- **用户要求**：没有保存密码的按钮，每次连接都要重新输入密码；不是免密登录，要有保存密码的方法；确认方案 B（保存到本机应用数据文件、应用自管加密、非系统钥匙串），重启后也不用重新输入。
+- **实现**：
+  - 新增 `src-tauri/src/app/credentials.rs`：`SavedCredentialStore` 将 `host_id -> password` 用 **AES-256-GCM** 加密保存到应用数据目录（`credentials.enc`；随机 96 位 nonce、AAD 绑定版本），随机 256 位密钥保存在 `credentials.key`（Unix 0600，原子写入）；损坏/密钥丢失/篡改按“未保存”处理，**不回退明文**；绝不写数据库/日志/事件/localStorage，也不访问 OS 钥匙串。启动时懒加载进内存，写盘成功后才更新内存。
+  - `AppState` 保留 C24 的进程内记忆（未勾选保存时本次运行复用），新增本机已保存层：`resolved_password`（已保存优先，其次会话）、`remember_saved_password`、`forget_saved_password`、`clear_saved_passwords`、`has_saved_password`（已保存或本次运行已记住）。
+  - 命令层恢复 `save_host_password` / `delete_host_password`（ACL 45→47，`lib.rs`/`build.rs`/`minimal.json`/Rust ACL 测试同步）；`ssh_connect`/`sftp_connect`/`ssh_test_connection` 的 `use_saved_password` 从本机保存或会话缓存解析；认证失败时清除过期密码（使用已保存密码失败会一并删除保存项）；`delete_hosts`/`update_host` 失效规则同步；`delete_local_data` 增加删除本机加密密码文件与预览清单。
+  - 前端：`hosts.ts` 恢复 `saveHostPassword`/`deleteHostPassword`；`ssh.ts`/`sftp.ts` 参数恢复 `useSavedPassword`；连接对话框恢复“使用已保存的密码（本机加密）”“保存密码到本机（加密存储，不使用系统钥匙串；下次自动连接）”复选框；新建主机表单恢复“保存密码到本机”，编辑主机恢复“清除已保存的密码”；连接成功/清除后调用 `onHostsChanged()` 刷新主机列表（修复 C24 中 `hasSavedPassword` 陈旧导致每次都要重新输入的问题）；SFTP 失败/提示文案与本机保存语义一致。
+  - 文档同步：README、`docs/SECURITY.md` §3、`docs/ADR/ADR-004-credential-store.md`（标注 C26 变更）、`docs/REQUIREMENTS_TRACEABILITY.md` RT-06-04、`docs/PRIVACY.md`、`docs/ARCHITECTURE.md`、`docs/PRD.md`、`docs/TEST_PLAN.md`、`docs/CORE_API_V1.md`、帮助内容（`helpContent.ts`/`helpPage.ts`）。
+  - 安全权衡（用户已确认）：密钥与密文同目录、应用自管，只能防误读/普通备份泄露，不能防御能读取同一系统账户文件的攻击者；Unix 权限 0600；删除本地数据会一并删除密码文件；不使用系统钥匙串，因此不会出现 macOS 钥匙串授权弹框。
+- **测试**：Rust 新增 `app::credentials::tests` 4 项（AES-GCM 回环且文件无明文、篡改/密钥丢失不降级、空/超长拒绝、清理删除文件）；`savedPasswordUi.test.ts` 重写为 C26 契约（8 项）；`security_config` 命令数 45→47；全量门禁与打包结果见提交记录。

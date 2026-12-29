@@ -1,18 +1,22 @@
 //! Shared, process-wide application state.
 //!
 //! The database connection is owned here and behind a mutex in `Database`,
-//! so it can safely be shared across Tauri command invocations. No secret
-//! values live in this state: credentials stay in the OS secure store and
-//! only opaque references are persisted in the database.
+//! so it can safely be shared across Tauri command invocations. Passwords
+//! never enter the database; explicitly saved ones live in the app-managed
+//! encrypted file ([`crate::app::credentials`]) and, for the current run,
+//! in a short-lived in-memory session cache. No OS keychain is used.
 //!
 //! Stage 9 adds `runtime`: data/log/backup paths, the non-blocking local
 //! log handle, the startup recovery report and the DB availability flag.
 //! In recovery mode `db` points at an in-memory placeholder; commands that
 //! need real data must call [`AppState::require_db`] first (RT-11-16).
 //!
-//! 这里只保留*进程内*的会话密码表：SSH/SFTP 连接成功后记住主机密码，供本次
-//! 运行期间的重连/刷新/新建子标签自动复用；应用退出即消失，绝不落盘、写日志
-//! 或发事件，也不使用系统钥匙串。认证失败时立即清除对应条目。
+//! 密码来源分两层：
+//! 1. 用户明确勾选“保存密码”后写入本机加密文件（`SavedCredentialStore`），
+//!    应用重启后仍可用于自动连接；
+//! 2. 本次运行中连接成功后记住在内存，供未勾选保存时的重连/刷新复用。
+//!
+//! 两者都不写入数据库、日志或事件，也不使用系统钥匙串。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -21,6 +25,8 @@ use auronex_core::adapters::sftp::SftpManager;
 use auronex_core::adapters::ssh::SshManager;
 use auronex_core::runtime::AppRuntime;
 use auronex_core::storage::Database;
+
+use super::credentials::{CredentialStoreError, SavedCredentialStore};
 
 pub struct AppState {
     /// Live database handle. In recovery mode this is an in-memory
@@ -35,6 +41,8 @@ pub struct AppState {
     pub runtime: Arc<AppRuntime>,
     /// 进程内会话密码表（主机 id → 密码）。仅内存，绝不落盘/日志。
     session_passwords: Mutex<HashMap<String, String>>,
+    /// 用户明确保存的本机加密密码（应用数据目录，非系统钥匙串）。
+    saved_passwords: SavedCredentialStore,
 }
 
 impl AppState {
@@ -44,22 +52,35 @@ impl AppState {
         sftp: Arc<SftpManager>,
         runtime: Arc<AppRuntime>,
     ) -> Self {
+        let (saved_passwords, load_error) =
+            SavedCredentialStore::load(runtime.paths.data_dir.clone());
+        if let Some(code) = load_error {
+            runtime.record("credential", "load_failed", code);
+        }
         AppState {
             db,
             ssh,
             sftp,
             runtime,
             session_passwords: Mutex::new(HashMap::new()),
+            saved_passwords,
         }
     }
 
     /// 读取进程内会话密码（本次运行期间连接成功后记住的密码）。
-    pub fn session_password(&self, host_id: &str) -> Option<String> {
+    fn session_password(&self, host_id: &str) -> Option<String> {
         let cache = self
             .session_passwords
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         cache.get(host_id).cloned()
+    }
+
+    /// 解析可用于自动连接的密码：优先本机已保存密码，其次本次运行内存缓存。
+    pub fn resolved_password(&self, host_id: &str) -> Option<String> {
+        self.saved_passwords
+            .saved_password(host_id)
+            .or_else(|| self.session_password(host_id))
     }
 
     /// 连接成功后记住主机密码（仅内存；认证失败/删除主机时清除）。
@@ -80,9 +101,37 @@ impl AppState {
         cache.remove(host_id);
     }
 
-    /// 是否已在本次运行中记住该主机密码（非秘密；用于 UI 自动连接提示）。
-    pub fn has_session_password(&self, host_id: &str) -> bool {
-        self.session_password(host_id).is_some()
+    /// 用户明确保存密码到本机加密文件（同时记入本次运行内存缓存）。
+    pub fn remember_saved_password(
+        &self,
+        host_id: &str,
+        password: &str,
+    ) -> Result<(), CredentialStoreError> {
+        self.saved_passwords.save(host_id, password)?;
+        self.remember_session_password(host_id, password);
+        Ok(())
+    }
+
+    /// 清除主机已保存密码（本机加密文件 + 本次运行内存缓存）。
+    pub fn forget_saved_password(&self, host_id: &str) -> Result<(), CredentialStoreError> {
+        let result = self.saved_passwords.delete(host_id);
+        self.forget_session_password(host_id);
+        result
+    }
+
+    /// 清空全部已保存密码（删除本地数据时使用）；返回是否删除了本机密码文件。
+    pub fn clear_saved_passwords(&self) -> Result<bool, CredentialStoreError> {
+        let result = self.saved_passwords.clear();
+        self.session_passwords
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        result
+    }
+
+    /// 是否已保存（本机加密）或本次运行已记住该主机密码（非秘密）。
+    pub fn has_saved_password(&self, host_id: &str) -> bool {
+        self.resolved_password(host_id).is_some()
     }
 
     /// Returns the real database handle only when it is safe to use.

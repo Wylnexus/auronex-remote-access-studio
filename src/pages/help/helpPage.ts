@@ -58,7 +58,7 @@ export const DELETE_DATA_PHRASE = "删除本地数据";
 
 /** 点击删除按钮后的二次确认文案（不可撤销）。 */
 export const DELETE_DATA_FINAL_CONFIRM =
-  "确认删除本地数据？此操作不可撤销，主机与分组配置将被删除；私钥、SSH config、远端与 OS 凭据不会被删除。";
+  "确认删除本地数据？此操作不可撤销，主机与分组配置、本机加密保存的密码将被删除；私钥、SSH config 与远端数据不会被删除。";
 
 /** 从备份恢复前的确认说明（原数据库保留为 pre-restore 副本）。 */
 export const RESTORE_CONFIRM_TEXT =
@@ -260,7 +260,7 @@ export class HelpPage {
           <h4>卸载与数据保留</h4>
           <ul id="help-uninstall-guide" class="help-guide-list"></ul>
           <h4>本地数据位置</h4>
-          <p class="help-hint">本地数据库（主机与分组）、日志与备份均位于本机数据目录；日志默认最多保留 7 天并限制总量与单文件轮转。备份不包含密码、私钥内容、passphrase 或 OS 凭据。</p>
+          <p class="help-hint">本地数据库（主机与分组）、日志与备份均位于本机数据目录；日志默认最多保留 7 天并限制总量与单文件轮转。备份不包含密码、私钥内容或 passphrase。</p>
           <dl id="help-data-paths" class="data-paths"></dl>
 
           <h4>数据库完整性检查</h4>
@@ -271,7 +271,7 @@ export class HelpPage {
           <p id="help-db-inspect-status" class="help-status" role="status" aria-live="polite"></p>
 
           <h4>本地备份</h4>
-          <p class="help-hint">备份仅包含主机与分组配置，不包含密码、私钥、passphrase 或 OS 凭据。数据库不可用或完整性检查失败时，恢复前会先把原数据库文件保留为 pre-restore 副本；数据库可用且完整时以事务恢复，失败自动回滚、不替换文件。</p>
+          <p class="help-hint">备份仅包含主机与分组配置，不包含密码、私钥或 passphrase。数据库不可用或完整性检查失败时，恢复前会先把原数据库文件保留为 pre-restore 副本；数据库可用且完整时以事务恢复，失败自动回滚、不替换文件。</p>
           <div class="help-backup-actions">
             <button id="help-backup-create" type="button" class="button">创建备份</button>
             <button id="help-backup-refresh" type="button" class="button button-secondary">刷新备份列表</button>
@@ -284,7 +284,7 @@ export class HelpPage {
             <div id="help-retention-preview" class="help-retention-preview"></div>
             <label class="help-delete-label" for="help-delete-input">输入“删除本地数据”以启用删除按钮</label>
             <input id="help-delete-input" class="help-delete-input" type="text" autocomplete="off" spellcheck="false" placeholder="删除本地数据" aria-describedby="help-delete-hint" />
-            <p id="help-delete-hint" class="help-hint">删除仅限本应用本地数据；私钥文件、SSH config、远端数据与 OS 凭据不会被删除，OS 凭据需在系统凭据管理器中单独删除。</p>
+            <p id="help-delete-hint" class="help-hint">删除仅限本应用本地数据（含本机加密保存的密码）；私钥文件、SSH config 与远端数据不会被删除。</p>
             <button id="help-delete-data" type="button" class="button button-danger" disabled>删除本地数据</button>
             <p id="help-delete-status" class="help-status" role="status" aria-live="polite"></p>
           </div>
@@ -722,7 +722,7 @@ export class HelpPage {
       el(
         "p",
         "credential-note",
-        preview.credentialNote || "OS 凭据默认保留，需在系统凭据管理器中单独删除。",
+        preview.credentialNote || "删除仅限本应用本地数据（含本机加密保存的密码）。",
       ),
     );
   }
@@ -781,7 +781,7 @@ export class HelpPage {
     try {
       const result = await deleteLocalData(DELETE_DATA_PHRASE);
       if (this.disposed) return;
-      const message = `${describeDeleteResult(result)}私钥文件、SSH config、远端数据与 OS 凭据未被删除；OS 凭据需在系统凭据管理器中单独删除。`;
+      const message = `${describeDeleteResult(result)}私钥文件、SSH config 与远端数据未被删除。`;
       this.setDeleteStatus(message);
       // 删除后界面会重新加载并回到主机列表：用跨页面保留的 toast 展示
       // "部分删除/已删除"结果，避免用户看不到 incomplete 警告（复验 R1）。

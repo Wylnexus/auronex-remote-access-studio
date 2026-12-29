@@ -18,7 +18,7 @@
 
 ## 2. 回调与边界约定（外壳 → 核心注入）
 
-1. **认证/凭据回调**：外壳通过 `CredentialStore` trait 的实现提供系统钥匙串读写；核心不持有密码字符串，不返回密码 DTO，所有错误只含类别文案。
+1. **认证/凭据回调**：外壳从本机加密文件或本次运行内存缓存解析密码并通过 `ConnectAuth` 传入；核心不持有密码字符串，不返回密码 DTO，所有错误只含类别文案。
 2. **主机指纹回调**：`SessionEventSink` 接收 `SshEvent`（含 `host_key_unknown`/`host_key_changed` 对应错误码与 `HostKeyDetails`）；取消/信任由外壳经 `SshManager::trust_host_key` / `forget_host_key` 显式驱动，绝不自动信任。
 3. **MFA/交互式认证回调**：服务器交互式提示经 `SshEvent::AuthPrompt` 送到外壳，外壳通过 `SshManager::respond_auth_prompt` 回传答案。
 4. **日志脱敏**：核心日志仅经 `AppRuntime::record(category, result, error_code)` 写固定白名单字段；禁止记录密码、私钥、令牌、终端输出或完整用户路径。

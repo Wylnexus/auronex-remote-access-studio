@@ -47,9 +47,9 @@ function normalize(value: unknown): SftpCommandError {
 export function sftpConnect(
   hostId: string,
   password: string,
-  useSessionPassword = false,
+  useSavedPassword = false,
 ): Promise<string> {
-  return invoke<string>("sftp_connect", { hostId, password, useSessionPassword }).catch(normalizeErrorThrow);
+  return invoke<string>("sftp_connect", { hostId, password, useSavedPassword }).catch(normalizeErrorThrow);
 }
 export function sftpListDir(sessionId: string, path?: string, showHidden?: boolean): Promise<SftpDirListing> {
   return invoke<SftpDirListing>("sftp_list_dir", { sessionId, path: path ?? ".", showHidden: showHidden ?? false }).catch(normalizeErrorThrow);

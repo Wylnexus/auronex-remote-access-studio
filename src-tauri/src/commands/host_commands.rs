@@ -115,7 +115,7 @@ pub fn list_hosts(state: State<'_, AppState>) -> Result<Vec<HostView>, String> {
     let hosts = repo.list().map_err(|e| e.to_string())?;
     Ok(hosts
         .iter()
-        .map(|host| HostView::build(host, state.has_session_password(&host.id)))
+        .map(|host| HostView::build(host, state.has_saved_password(&host.id)))
         .collect())
 }
 
@@ -154,7 +154,7 @@ pub fn search_hosts(
     let filtered = filter_hosts(&hosts, &query, sort, &labels);
     Ok(filtered
         .iter()
-        .map(|host| HostView::build(host, state.has_session_password(&host.id)))
+        .map(|host| HostView::build(host, state.has_saved_password(&host.id)))
         .collect())
 }
 
@@ -196,7 +196,7 @@ pub fn update_host(
     // 主机被编辑（地址/端口/用户名可能已变化）后，旧的会话密码不再可靠，
     // 立即失效，下次连接需重新输入。
     state.forget_session_password(&host.id);
-    Ok(HostView::build(&host, state.has_session_password(&host.id)))
+    Ok(HostView::build(&host, state.has_saved_password(&host.id)))
 }
 
 /// Marks/unmarks a host as favourite with a version check.
@@ -223,7 +223,7 @@ pub fn set_host_favorite(
         .get(&id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| StorageError::Conflict.to_string())?;
-    Ok(HostView::build(&host, state.has_session_password(&id)))
+    Ok(HostView::build(&host, state.has_saved_password(&id)))
 }
 
 /// Copies a host to a new id/name. The duplicate never inherits the
@@ -262,9 +262,9 @@ pub fn delete_hosts(
     let deleted = repo
         .apply_batch(&targets, BatchOperation::Delete, now_secs())
         .map_err(|e| e.to_string())?;
-    // 删除成功后清除这些主机的进程内会话密码（仅内存）。
+    // 删除成功后清除这些主机的本机保存密码与进程内会话密码。
     for (host_id, _) in &targets {
-        state.forget_session_password(host_id);
+        let _ = state.forget_saved_password(host_id);
     }
     Ok(deleted)
 }

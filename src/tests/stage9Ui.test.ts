@@ -150,7 +150,7 @@ describe("帮助页纯映射（RT-12-07、RT-12-12、RT-11-23）", () => {
     expect(isDeletePhraseConfirmed("")).toBe(false);
     expect(DELETE_DATA_PHRASE).toBe("删除本地数据");
     expect(DELETE_DATA_FINAL_CONFIRM).toContain("此操作不可撤销");
-    expect(DELETE_DATA_FINAL_CONFIRM).toContain("OS 凭据不会被删除");
+    expect(DELETE_DATA_FINAL_CONFIRM).toContain("本机加密保存的密码将被删除");
   });
 
   it("平台兼容性：兼容时说明不自动下载；不兼容时明确暂无安装包", () => {

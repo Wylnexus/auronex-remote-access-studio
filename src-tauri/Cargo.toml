@@ -32,6 +32,8 @@ auronex-core = { path = "auronex-core" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 base64 = "0.23.1"
+aes-gcm = "0.11.1"
+rand = { version = "0.10", features = ["thread_rng"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "fs"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 russh-sftp = "4.0.0"
@@ -60,8 +62,7 @@ tauri = { version = "2.13.1", features = [] }
 
 [dev-dependencies]
 proptest = "1"
-# Test-only: generating throwaway Ed25519/RSA keys for transport tests.
-rand = { version = "0.10", features = ["thread_rng"] }
+# 测试仍复用依赖区已声明的 rand（生成临时 Ed25519/RSA 测试密钥）。
 
 [workspace]
 members = ["auronex-core"]

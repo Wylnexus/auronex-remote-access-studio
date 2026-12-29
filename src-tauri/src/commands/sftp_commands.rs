@@ -62,26 +62,26 @@ fn log_failure(state: &AppState, error: SftpCommandError) -> SftpCommandError {
 /// 目录条目（与后端 SftpEntry 同形，camelCase）。
 pub use auronex_core::adapters::sftp::SftpEntry;
 
-/// 连接 SFTP（独立于终端的 SSH 连接；首版仅密码认证）。
-/// 连接 SFTP（独立于终端的 SSH 连接；首版仅密码认证）。密码只在应用进程
-/// 内存中复用（本次运行期间连接成功后记住；不使用系统钥匙串，不落盘、不写
-/// 日志）。认证失败时清除该主机的会话密码。
+/// 连接 SFTP（独立于终端的 SSH 连接；首版仅密码认证）。密码可来自用户明确
+/// 保存的本机加密文件或本次运行内存缓存（不使用系统钥匙串，不写日志）。
+/// 认证失败时清除过期密码。
 #[tauri::command(rename_all = "camelCase")]
 pub async fn sftp_connect(
     state: State<'_, AppState>,
     host_id: String,
     password: String,
-    use_session_password: Option<bool>,
+    use_saved_password: Option<bool>,
 ) -> Result<String, SftpCommandError> {
-    let password = if use_session_password.unwrap_or(false) {
-        match state.session_password(&host_id) {
+    let use_saved_password = use_saved_password.unwrap_or(false);
+    let password = if use_saved_password {
+        match state.resolved_password(&host_id) {
             Some(saved) => saved,
             None => {
                 return Err(log_failure(
                     &state,
                     SftpCommandError {
-                        code: "no_session_password".to_string(),
-                        message: "本次运行尚未记住该主机密码，请输入密码连接".to_string(),
+                        code: "no_saved_password".to_string(),
+                        message: "尚未保存该主机密码，请输入密码连接".to_string(),
                     },
                 ));
             }
@@ -103,9 +103,14 @@ pub async fn sftp_connect(
         }
         Err(error) => {
             let mapped = SftpCommandError::from(error);
-            // 认证失败：清除会话密码，避免继续用过期密码自动重连。
+            // 认证失败：清除会话密码；若本次使用的是已保存密码，一并清除，
+            // 避免继续用过期密码自动重连。
             if mapped.code == "sftp_not_authenticated" {
-                state.forget_session_password(&host_id);
+                if use_saved_password {
+                    let _ = state.forget_saved_password(&host_id);
+                } else {
+                    state.forget_session_password(&host_id);
+                }
             }
             Err(log_failure(&state, mapped))
         }

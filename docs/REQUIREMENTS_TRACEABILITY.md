@@ -61,7 +61,7 @@
 | RT-06-01 | 只支持 SSH-2；默认拒绝过时/不安全算法，无一键降级 | I/S | 4 | §3 | 已实现-未验证（策略层 `security/algorithm_policy.rs` + 传输层 `adapters/ssh/config.rs`：KEX/加密/MAC/主机密钥四类白名单从策略生成 russh `Preferred`，显式拒绝黑名单；`negotiate` 无候选即报错、无降级路径；5 项 config 单测断言 preferred 列表不含 ssh-rsa/CBC/SHA-1 MAC，7 项策略单测；真实 SSH-2 握手已通过本地 russh 服务端集成测试验证 2026-12-21） |
 | RT-06-02 | 支持密码、私钥引用、SSH Agent、keyboard-interactive/MFA | I | 4 | §3 | 已实现-未验证（`adapters/ssh/manager.rs`：密码、私钥引用（路径+运行期 passphrase）、SSH Agent（`authenticate_publickey_with`）、keyboard-interactive/MFA（InfoRequest→UI 提示→`ssh_auth_respond`）四种认证均已接线；6 项 manager 集成测试覆盖密码/私钥/错误密码；真实多因素服务端三平台验证未做） |
 | RT-06-03 | 不导入/复制私钥内容；passphrase 仅运行期短暂保留 | S | 4 | §3 | 已实现-未验证（`ConnectAuth` 自定义 Debug 打码所有秘密字段；私钥仅从用户路径经 `russh::keys::load_secret_key` 读取，`credential_ref` 为 OS 安全存储句柄不进 DTO；passphrase 仅握手期持有；5 项命令单测断言错误 JSON 不含 password/passphrase/secret 字样、Debug 不泄露） |
-| RT-06-04 | 密码仅用户明确选择后进 OS 安全存储；不可用不回退明文 | I/S | 4 | §3 | 进行中（模块 `src-tauri/src/adapters/credential_store/`：Keychain/Mock 适配器与无明文回退已实现并 25 项单测通过；真实 Keychain 交互测试未跑，未接入连接流程） |
+| RT-06-04 | 密码仅用户明确选择后保存；不可用/损坏不回退明文（C26：改为应用自管理的本机加密文件，不使用 OS 钥匙串） | I/S | 4 | §3 | 已实现（`src-tauri/src/app/credentials.rs`：AES-256-GCM + 随机密钥/ Unix 0600，本机加密保存/清除/删除；保存/清除命令与主机表单、连接对话框已接线；`keyring` 与 OS 凭据适配器已删除；单测覆盖加密回环、篡改/密钥丢失不降级明文、长度校验与清理） |
 | RT-06-05 | 首次主机指纹经用户确认；变更时阻断连接 | I/S | 4 | §3 | 已实现-未验证（`src-tauri/src/security/host_key.rs`：SHA256 指纹计算、`TrustDecision` 三态、变更键拒绝覆盖（Conflict）、迁移 v3 `known_hosts` 表；16 项单测通过；`verify` 同时比对算法与指纹，指纹须为 43 字符无填充 SHA-256 base64，算法须在白名单内，`replace_trusted` 以 `expected_old` 做 CAS 防陈旧确认覆盖。UI 确认对话框与真实握手判定未接线） |
 | RT-06-06 | 连接超时有默认值且可配置；keepalive 固定合理间隔 | I | 4 | — | 已实现-未验证（超时：`ConnectionProfile.timeout_secs` 默认 30s、范围 1–300s 可配置并有校验测试；keepalive：`src-tauri/src/domain/keepalive.rs` 固定 30s 间隔、满一个间隔才计未应答、3 次未应答判定断线（`mark_missed(now)` 强制时序），8 项单测通过。候选值待确认 Q-11；真实定时器未接入事件循环） |
 | RT-06-07 | 断连保留终端内容并显示原因；不自动重连/重放命令 | I | 4 | §3 | 已实现-未验证（`src-tauri/src/domain/session.rs`：`Disconnected`/`Failed` 为终态，`begin_connecting` 在终态返回 `SessionEnded`——结构上无法自动重连；断连清空输入队列且 `queue_input` 返回 `InputAfterDisconnect`——结构上无法重放；`DisconnectReason::keeps_terminal_content` 保证非用户主动断开保留内容并给出简短原因；17 项单测通过（含手写 Debug 不输出排队输入字节）。终端内容保留的实际渲染未实现） |
@@ -334,3 +334,6 @@
 1. PRD §18 声明 205 阶段中部分逐字原文缺失；本矩阵按 PRD 章节 + 已知阶段号编制，未补齐的逐项选择列在 `OPEN_QUESTIONS.md`，等待原始记录补入。
 2. 表中“阶段”列标 `1–50(摘要)` 的条目，其具体阶段号不可考，未臆造。
 3. 各章节 ID 前缀与 PRD 章节号一致（§5→RT-05 … §13→RT-13）；硬约束使用 `RT-HARD-xx`，无重复 ID。
+
+
+> 变更记录：2026-12-29 C24/C26 用户明确要求不使用系统钥匙串；密码改为仅用户明确勾选后写入应用数据目录的本机加密文件（AES-256-GCM，方案 B），应用重启后可复用；OS 凭据适配器与 keyring 依赖已移除。

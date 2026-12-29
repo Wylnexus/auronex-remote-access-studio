@@ -169,7 +169,7 @@ describe("右侧 SFTP 文件导航：目录树/文件列表/上传下载/重命�
   it("上传/下载/取消/失败语义与密码不落盘说明；折叠不影响左栏", () => {
     expect(source).toContain("不覆盖已有文件");
     expect(source).toContain("传输结果未知");
-    expect(source).toContain("密码仅用于本次连接，不保存、不写日志");
+    expect(source).toContain("密码仅用于本次连接、不写日志");
     expect(source).toContain("sftpCancelTask");
     expect(source).toContain("setRightCollapsed");
   });
