@@ -262,6 +262,10 @@ pub fn save_host_password(
     let store = keychain_store().map_err(|error| record_failure(&state, &error))?;
     let host = save_host_password_with_store(&db, &store, &host_id, &password, now_secs())
         .map_err(|error| record_failure(&state, &error))?;
+    // 保存成功后同步进程内缓存：后续重连/刷新不再重复读取系统钥匙串。
+    if let Some(reference) = host.credential_ref.as_deref() {
+        state.remember_saved_password(&host.id, reference, &password);
+    }
     Ok(HostView::from(&host))
 }
 
@@ -275,6 +279,8 @@ pub fn delete_host_password(
     let store = keychain_store().map_err(|error| record_failure(&state, &error))?;
     let host = delete_host_password_with_store(&db, &store, &host_id, now_secs())
         .map_err(|error| record_failure(&state, &error))?;
+    // 清除密码后立即失效进程内缓存，避免继续使用旧密码。
+    state.forget_saved_password(&host_id);
     Ok(HostView::from(&host))
 }
 
@@ -287,6 +293,28 @@ pub fn resolve_saved_connect_auth(
     Ok(ConnectAuth::Password {
         password: handle.expose().to_string(),
     })
+}
+
+/// 带进程内缓存的已保存密码解析：命中缓存时**不再访问系统钥匙串**（避免每次
+/// 重连/刷新都弹出 macOS 钥匙串授权框）；未命中时读取一次钥匙串并写入缓存。
+/// 仅当主机 `credential_ref` 与缓存记录一致才命中，保存/清除/删除主机时缓存失效。
+pub fn resolve_saved_connect_auth_cached(
+    state: &AppState,
+    store: &dyn CredentialStore,
+    host: &Host,
+) -> Result<ConnectAuth, CredentialCommandError> {
+    if let Some(reference) = host.credential_ref.as_deref() {
+        if let Some(password) = state.cached_saved_password(&host.id, reference) {
+            return Ok(ConnectAuth::Password { password });
+        }
+    }
+    let auth = resolve_saved_connect_auth(store, host)?;
+    if let (Some(reference), ConnectAuth::Password { password }) =
+        (host.credential_ref.as_deref(), &auth)
+    {
+        state.remember_saved_password(&host.id, reference, password);
+    }
+    Ok(auth)
 }
 
 /// 供 `delete_hosts` 清理凭据；返回 `true` 表示已清理或无需清理。
@@ -308,6 +336,7 @@ pub fn delete_saved_password_for_host_id(
 mod tests {
     use super::*;
     use auronex_core::adapters::credential_store::MockCredentialStore;
+    use std::sync::Arc;
 
     fn db_with_host() -> (Database, Host) {
         let db = Database::open_in_memory().expect("in-memory db");
@@ -428,6 +457,119 @@ mod tests {
         save_host_password_with_store(&db, &store, &host.id, "pw", 200).expect("save");
         assert!(delete_saved_password_for_host_id(&store, &host.id).expect("cleanup"));
         assert!(delete_saved_password_for_host_id(&store, &host.id).expect("idempotent"));
+    }
+
+    #[test]
+    fn cached_resolution_hits_memory_without_reading_keychain_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        /// 记录 load 次数的 mock store：验证缓存命中后不再访问系统凭据库。
+        struct CountingStore {
+            inner: MockCredentialStore,
+            loads: AtomicUsize,
+            saves: AtomicUsize,
+        }
+        impl CredentialStore for CountingStore {
+            fn save(
+                &self,
+                credential_ref: &CredentialRef,
+                secret: &str,
+            ) -> Result<(), CredentialError> {
+                self.saves.fetch_add(1, Ordering::SeqCst);
+                self.inner.save(credential_ref, secret)
+            }
+            fn load(
+                &self,
+                credential_ref: &CredentialRef,
+            ) -> Result<SecretHandle, CredentialError> {
+                self.loads.fetch_add(1, Ordering::SeqCst);
+                self.inner.load(credential_ref)
+            }
+            fn delete(&self, credential_ref: &CredentialRef) -> Result<(), CredentialError> {
+                self.inner.delete(credential_ref)
+            }
+        }
+
+        let (db, host) = db_with_host();
+        let store = CountingStore {
+            inner: MockCredentialStore::new(),
+            loads: AtomicUsize::new(0),
+            saves: AtomicUsize::new(0),
+        };
+        let saved =
+            save_host_password_with_store(&db, &store, &host.id, "s3cret-pass", 200).expect("save");
+        let state = test_state();
+        // 首次解析读取一次钥匙串并写入进程内缓存。
+        let first = resolve_saved_connect_auth_cached(&state, &store, &saved).expect("first");
+        assert!(
+            matches!(first, ConnectAuth::Password { ref password } if password == "s3cret-pass")
+        );
+        assert_eq!(store.loads.load(Ordering::SeqCst), 1);
+        // 后续重连/刷新命中缓存，不再读取钥匙串。
+        for _ in 0..5 {
+            let again = resolve_saved_connect_auth_cached(&state, &store, &saved).expect("cached");
+            assert!(
+                matches!(again, ConnectAuth::Password { ref password } if password == "s3cret-pass")
+            );
+        }
+        assert_eq!(store.loads.load(Ordering::SeqCst), 1);
+        // 凭据引用变化（例如重新保存密码）后缓存不再命中，必须重新读取。
+        let mut rebound = saved.clone();
+        rebound.credential_ref = Some("host/h-cred-other".to_string());
+        let _ = resolve_saved_connect_auth_cached(&state, &store, &rebound).unwrap_err();
+        assert_eq!(store.loads.load(Ordering::SeqCst), 2);
+
+        // 清除缓存（删除/清除密码/删除主机）后必须重新读取钥匙串，不能用旧密码。
+        state.forget_saved_password(&saved.id);
+        let after_forget =
+            resolve_saved_connect_auth_cached(&state, &store, &saved).expect("reload");
+        assert!(
+            matches!(after_forget, ConnectAuth::Password { ref password } if password == "s3cret-pass")
+        );
+        assert_eq!(store.loads.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn cache_never_persists_password_in_state_debug_or_logs() {
+        let (db, host) = db_with_host();
+        let store = MockCredentialStore::new();
+        let saved = save_host_password_with_store(&db, &store, &host.id, "top-secret-pw", 200)
+            .expect("save");
+        let state = test_state();
+        let _ = resolve_saved_connect_auth_cached(&state, &store, &saved).expect("resolve");
+        // 缓存是私有的：Debug/日志都不应暴露密码明文。
+        assert!(!format!("{:?}", saved).contains("top-secret-pw"));
+        let log = state.runtime.log.read_view().lines.join("\n");
+        assert!(!log.contains("top-secret-pw"));
+    }
+
+    /// 仅用于缓存单测的最小 AppState（内存占位库 + 静默事件）。
+    fn test_state() -> AppState {
+        use auronex_core::adapters::sftp::SftpManager;
+        use auronex_core::adapters::ssh::{NullEventSink, SshManager};
+        use auronex_core::runtime::{AppRuntime, RuntimePaths};
+        use auronex_core::telemetry::log_store::{LocalLog, LogPolicy};
+        use auronex_core::telemetry::startup::StartupReport;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "auronex-credential-cache-{}-{}",
+            std::process::id(),
+            unique
+        ));
+        let paths = RuntimePaths::from_data_dir(dir);
+        let log = LocalLog::start(paths.log_dir.clone(), LogPolicy::default());
+        let startup = StartupReport {
+            db_available: true,
+            ..StartupReport::default()
+        };
+        let runtime = Arc::new(AppRuntime::new(paths, log, startup));
+        let db = Arc::new(Database::open_placeholder().expect("placeholder db"));
+        let ssh = Arc::new(SshManager::new(Arc::clone(&db), Arc::new(NullEventSink)));
+        let sftp = Arc::new(SftpManager::new(Arc::clone(&db)));
+        AppState::new(db, ssh, sftp, runtime)
     }
 
     #[test]

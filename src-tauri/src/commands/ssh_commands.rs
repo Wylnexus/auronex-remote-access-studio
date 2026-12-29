@@ -11,7 +11,7 @@ use std::sync::Arc;
 use tauri::{Emitter, State};
 
 use crate::app::state::AppState;
-use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth};
+use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth_cached};
 use auronex_core::adapters::ssh::{
     ConnectAuth, SessionEventSink, SshError, SshEvent, TerminalCapabilities,
 };
@@ -204,7 +204,7 @@ async fn ssh_connect_for_state_with_store(
                     state.runtime.record("ssh", "failed", &mapped.code);
                     return Err(mapped);
                 };
-                match resolve_saved_connect_auth(store, host_ref) {
+                match resolve_saved_connect_auth_cached(state, store, host_ref) {
                     Ok(resolved) => resolved,
                     Err(error) => {
                         let mapped = SshCommandError {

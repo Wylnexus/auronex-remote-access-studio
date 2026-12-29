@@ -699,3 +699,14 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `sftpPage.ts`：三种右侧栏模板（无主机/未连接/已连接）在 header 下加入 `<div id="right-term-tools" class="right-term-tools term-actions" hidden>` 容器；`SftpSidebarCallbacks.onAfterRender` 在每次渲染后调用 `terminal.mountToolbarIntoRightSidebar()`（`main.ts` 接线，先创建 terminal 再创建 sftp）。
   - `styles.css`：右侧栏 `.right-term-tools` 纵向布局（状态行 + 换行图标按钮 26×26、图标 13px、隐藏文字；广播提示 10px）；`sftp-head` 40px、标题图标 14px、`sftp-tool` 23px/图标 12px、`sftp-rail` 图标按钮 30×30/图标 14px，整体缩小。
 - **测试**：`pnpm test` 26 文件/450 通过；`pnpm build` 通过；全量门禁见提交记录。真实界面布局需重装后人工确认。
+
+## 25. C23：重连/刷新复用进程内已保存密码缓存 + 断开态回车重连 + 右栏缩进后终端工具栏仍可用（2026-12-29）
+
+- **用户要求**：① 刷新/重连之后又要求输入钥匙串密码，要修掉；② 标签断开连接之后，可以按回车键重新连接；③ 图2 的终端工具栏（重连/新建会话/SFTP/广播/复制/粘贴/搜索/清屏/更多）要在右侧导航栏缩进后仍可使用，并能看到对应图标。
+- **实现**：
+  - **进程内已保存密码缓存（Rust，不落盘）**：`app/state.rs` 的 `AppState` 增加私有 `saved_passwords: Mutex<HashMap<String, CachedSavedPassword>>`（键=主机 id，值=非秘密 `credential_ref` + 密码，仅内存；构造签名不变）。新增 `cached_saved_password` / `remember_saved_password` / `forget_saved_password`。`credential_commands.rs` 新增 `resolve_saved_connect_auth_cached(state, store, host)`：命中且 `credential_ref` 一致时直接构造 `ConnectAuth::Password`，**不再调用钥匙串 `load`**；未命中才读一次并写入缓存。`ssh_commands.rs`（含 `ssh_test_connection`）与 `sftp_commands.rs` 的 `use_saved_password` 分支改用该函数；`save_host_password` 成功后写缓存；`delete_host_password`、`cleanup`（`delete_hosts` 成功删除后）、`update_host`（编辑主机后）立即失效对应缓存。首次读取仍走系统钥匙串（系统可能弹一次授权，不绕过）。
+  - **断开态回车重连**：`stores/terminalInput.ts` 新增纯函数 `isPlainEnterKey`（仅无修饰键的 Enter）；`terminalPage.ts` 在 xterm `attachCustomKeyEventHandler` 与 document `keydownHandler` 两处兜底，仅当当前会话 `status === "disconnected"` 时触发 `reconnectOnEnterIfDisconnected`（`enterReconnectGuard` 防重入，`setTimeout(0)` 延后重建避免在 xterm 事件中同步销毁 runtime；有已保存密码走 `beginSavedPasswordConnect`，否则 `openConnectDialog`）；对话框/浮层/输入框/查找栏/已连接终端不拦截；断开状态文案追加“按回车重新连接”。
+  - **右栏缩进窄栏**：`sftpPage.ts::renderRail()` 内加入 `<div id="right-term-tools" class="right-term-tools term-actions" role="toolbar" aria-label="终端工具栏" hidden></div>`，`render()` 统一在 rail/panel 渲染后调用 `onAfterRender`（移除 `renderPanel` 内重复回调）→ `terminal.mountToolbarIntoRightSidebar()` 填充；`styles.css` 新增 `.sftp-rail` 可纵向滚动、`.sftp-rail .right-term-tools` 纵向图标列（按钮 30×30、图标 14px、隐藏状态文字/广播提示，保留 9 个工具按钮与 active 态）。
+  - `helpContent.ts` 更新：移除“尚未提供独立测试连接按钮”旧句，补充测试连接、进程内密码缓存与系统钥匙串首次授权的说明。
+  - 文档：README（布局图、功能概览、连接/终端/右栏折叠/快捷键/隐私/FAQ）。
+- **测试**：新增 Rust 单测 `cached_resolution_hits_memory_without_reading_keychain_again`、`cache_never_persists_password_in_state_debug_or_logs`（`credential_commands.rs`，用计数 mock 验证命中缓存后 `load` 次数不增加、引用变化/forget 后重新读取）；新增前端 `terminalInput.test.ts` 的 `isPlainEnterKey` 用例 + `savedPasswordUi.test.ts` 的缓存/回车重连/缩进窄栏工具栏契约。`pnpm test` **26 文件 / 454 通过**；`cargo test --locked --workspace` **344 + 7 + 93 通过（1 ignored）**。

@@ -14,7 +14,7 @@ use tauri::{Emitter, State};
 use tokio::io::AsyncWriteExt;
 
 use crate::app::state::AppState;
-use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth};
+use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth_cached};
 use auronex_core::adapters::sftp::manager::SftpError;
 use auronex_core::domain::transfer::partial_path;
 use auronex_core::storage::HostRepository;
@@ -96,7 +96,7 @@ pub async fn sftp_connect(
                 },
             )
         })?;
-        let auth = resolve_saved_connect_auth(&store, &host).map_err(|error| {
+        let auth = resolve_saved_connect_auth_cached(&state, &store, &host).map_err(|error| {
             log_failure(
                 &state,
                 SftpCommandError {

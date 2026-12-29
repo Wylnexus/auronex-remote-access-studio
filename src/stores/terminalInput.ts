@@ -37,6 +37,19 @@ export function decodeOutput(dataBase64: string): Uint8Array {
   return bytes;
 }
 
+/** 无修饰键的回车键判定（断开态回车重连用；不拦截 Shift/Ctrl/Alt/Meta 组合）。 */
+export function isPlainEnterKey(event: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey?: boolean;
+}): boolean {
+  if (event.key !== "Enter") return false;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+  return true;
+}
+
 /** 把后端错误映射为用户可见的简短状态栏提示（中文，不含秘密）。 */
 export function describeInputError(error: SshCommandError): string {
   switch (error.code) {

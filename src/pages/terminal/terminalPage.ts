@@ -39,6 +39,7 @@ import {
   decodeOutput,
   describeConnectError,
   describeInputError,
+  isPlainEnterKey,
   pasteConfirmMessage,
 } from "../../stores/terminalInput";
 import { classifyCopy, copyConfirmMessage } from "../../stores/clipboardPolicy";
@@ -148,6 +149,8 @@ export class TerminalPage {
   private mountedKey: string | null = null;
   private lastActiveKey: string | null = null;
   private dialogKey: string | null = null;
+  /** 防止断开态回车重连在 xterm 与 document 两处处理器中重复触发。 */
+  private enterReconnectGuard = false;
   private keydownHandler: ((event: KeyboardEvent) => void) | null = null;
   private readonly toolClickHandler = (event: MouseEvent): void => {
     const button = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-tool]");
@@ -187,19 +190,38 @@ export class TerminalPage {
     const viewport = this.root.querySelector<HTMLElement>("#terminal-viewport");
     if (viewport) this.resizeObserver.observe(viewport);
     this.keydownHandler = (event) => {
-      if (!isDuplicateSessionShortcut(event)) return;
+      if (isDuplicateSessionShortcut(event)) {
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (target.closest("dialog") ||
+            target.closest("#overlay-root") ||
+            target.closest(".xterm") ||
+            target.closest("input, textarea, select, [contenteditable='true']"))
+        ) {
+          return;
+        }
+        event.preventDefault();
+        void this.duplicateActiveSession();
+        return;
+      }
+      if (!isPlainEnterKey(event)) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
         (target.closest("dialog") ||
           target.closest("#overlay-root") ||
-          target.closest(".xterm") ||
-          target.closest("input, textarea, select, [contenteditable='true']"))
+          target.closest("input, textarea, select, [contenteditable='true']") ||
+          target.closest("button, a, [role='button']") ||
+          target.closest(".find-bar"))
       ) {
         return;
       }
+      // xterm 聚焦时的回车由 wireTerminal 的自定义处理器处理，这里只兜底
+      // （例如断开后焦点落在终端容器/页面非输入元素上）。
+      if (target?.closest(".xterm")) return;
+      if (!this.reconnectOnEnterIfDisconnected()) return;
       event.preventDefault();
-      void this.duplicateActiveSession();
     };
     document.addEventListener("keydown", this.keydownHandler);
     document.addEventListener("click", this.toolClickHandler);
@@ -667,7 +689,7 @@ export class TerminalPage {
     let isError = false;
     if (status === "disconnected") {
       isError = true;
-      message = `已断开（${live?.reason || "unknown"}）：${live?.message || "连接已结束"}${live?.remoteTitle ? ` · ${live.remoteTitle}` : ""}`;
+      message = `已断开（${live?.reason || "unknown"}）：${live?.message || "连接已结束"}${live?.remoteTitle ? ` · ${live.remoteTitle}` : ""} · 按回车重新连接`;
     } else if (status === "failed") {
       isError = true;
       message = "连接失败，请重新认证或查看本地错误日志";
@@ -843,6 +865,9 @@ server
     terminal.attachCustomKeyEventHandler((event) => {
       const meta = event.metaKey || event.ctrlKey;
       if (runtime.findBar?.handleTerminalKey(event)) return false;
+      if (event.type === "keydown" && isPlainEnterKey(event)) {
+        if (this.reconnectOnEnterIfDisconnected(key)) return false;
+      }
       if (event.type === "keydown" && isDuplicateSessionShortcut(event)) {
         void this.duplicateActiveSession();
         return false;
@@ -1626,6 +1651,36 @@ server
         onSelect: () => this.callbacks.onOpenSettings(),
       },
     ]);
+  }
+
+  /**
+   * 断开态按回车重新连接当前子标签（不拦截已连接终端的回车输入，不影响对话
+   * 框/输入框/查找栏）。xterm 与 document 两个处理器都可能命中，用防重入标记
+   * 避免一次回车触发两次连接；真实重建放在微任务里，避免在 xterm 事件回调中
+   * 同步销毁自身运行时。
+   */
+  private reconnectOnEnterIfDisconnected(explicitKey?: string): boolean {
+    const { hostId, sessionId, key } = this.activeContext();
+    if (!hostId || !sessionId || !key) return false;
+    if (explicitKey && explicitKey !== key) return false;
+    const live = this.live.get(key);
+    if (live?.status !== "disconnected") return false;
+    if (this.enterReconnectGuard) return true;
+    this.enterReconnectGuard = true;
+    // 延迟到当前键盘事件处理结束后再重连。
+    setTimeout(() => {
+      this.enterReconnectGuard = false;
+      const current = this.activeContext();
+      if (!current.hostId || !current.sessionId || !current.key) return;
+      if (this.live.get(current.key)?.status !== "disconnected") return;
+      this.resetSessionRuntime(current.key);
+      if (this.getHost(current.hostId)?.hasSavedPassword) {
+        this.beginSavedPasswordConnect(current.hostId, current.sessionId);
+      } else {
+        this.openConnectDialog(current.hostId, current.sessionId);
+      }
+    }, 0);
+    return true;
   }
 
   private async reconnectActive(): Promise<void> {

@@ -4,6 +4,7 @@ import {
   decodeOutput,
   describeConnectError,
   describeInputError,
+  isPlainEnterKey,
   pasteConfirmMessage,
   PASTE_CONFIRM_CHARS,
 } from "../stores/terminalInput";
@@ -100,5 +101,18 @@ describe("连接错误提示映射", () => {
       expect(message.toLowerCase()).not.toContain("password");
       expect(message.toLowerCase()).not.toContain("secret");
     }
+  });
+});
+
+describe("断开态回车重连键判定", () => {
+  const base = { key: "Enter", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  it("仅无修饰键的 Enter 触发；带修饰键或其它键不触发", () => {
+    expect(isPlainEnterKey(base)).toBe(true);
+    expect(isPlainEnterKey({ ...base, metaKey: true })).toBe(false);
+    expect(isPlainEnterKey({ ...base, ctrlKey: true })).toBe(false);
+    expect(isPlainEnterKey({ ...base, shiftKey: true })).toBe(false);
+    expect(isPlainEnterKey({ ...base, altKey: true })).toBe(false);
+    expect(isPlainEnterKey({ ...base, key: "a" })).toBe(false);
+    expect(isPlainEnterKey({ ...base, key: "NumpadEnter" })).toBe(false);
   });
 });

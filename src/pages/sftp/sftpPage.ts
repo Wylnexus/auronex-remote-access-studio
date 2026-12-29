@@ -371,6 +371,7 @@ export class SftpSidebar {
     this.root.innerHTML = `
       <div class="sftp-rail">
         <button type="button" class="rail-btn" data-sftp-action="expand" title="展开 SFTP 文件栏" aria-label="展开 SFTP 文件栏">${icon("chevronsLeft", 16)}</button>
+        <div id="right-term-tools" class="right-term-tools term-actions" role="toolbar" aria-label="终端工具栏" hidden></div>
         <button type="button" class="rail-btn ${connected ? "active" : ""}" data-sftp-action="expand" title="SFTP 文件${host ? ` · ${escapeAttr(displayHostAddress(host.address))}` : ""}" aria-label="展开 SFTP 文件栏">${icon("folderOpen", 17)}</button>
         <span class="sftp-rail-dot ${connected ? "connected" : ""}" title="${connected ? "SFTP 已连接" : "SFTP 未连接"}"></span>
       </div>`;
@@ -404,7 +405,6 @@ export class SftpSidebar {
           <p id="sftp-status" class="sftp-status" role="status" aria-live="polite"></p>
           ${this.dropOverlayHtml()}
         </div>`;
-      this.callbacks.onAfterRender?.();
       return;
     }
 
@@ -436,7 +436,6 @@ export class SftpSidebar {
           ${this.dropOverlayHtml()}
         </div>`;
       this.renderStatusArea();
-      this.callbacks.onAfterRender?.();
       return;
     }
 
@@ -462,7 +461,6 @@ export class SftpSidebar {
         ${this.dropOverlayHtml()}
       </div>`;
     this.renderStatusArea();
-    this.callbacks.onAfterRender?.();
   }
 
   private renderPathBar(state: HostSftpState): string {

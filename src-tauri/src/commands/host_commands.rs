@@ -187,6 +187,9 @@ pub fn update_host(
     );
     repo.update(&host, expected_updated_at)
         .map_err(|e| e.to_string())?;
+    // 主机被编辑（地址/端口/用户名可能已变化）后，旧的内存缓存密码不再可靠，
+    // 下次连接会重新从系统钥匙串读取并按需授权。
+    state.forget_saved_password(&host.id);
     Ok(HostView::from(&host))
 }
 
@@ -260,9 +263,15 @@ pub fn delete_hosts(
         .filter(|host| host.credential_ref.is_some() && target_ids.contains(host.id.as_str()))
         .map(|host| host.id)
         .collect();
-    let deleted = repo
-        .apply_batch(&targets, BatchOperation::Delete, now_secs())
-        .map_err(|e| e.to_string())?;
+    if let Err(error) = repo.apply_batch(&targets, BatchOperation::Delete, now_secs()) {
+        // 批量删除失败（并发冲突等）时不得清除仍存在主机的缓存。
+        return Err(error.to_string());
+    }
+    let deleted = targets.len();
+    // 删除成功后，无论是否保存过密码/钥匙串是否可用，都已失效的进程内密码缓存必须清除。
+    for (host_id, _) in &targets {
+        state.forget_saved_password(host_id);
+    }
     if !saved_host_ids.is_empty() {
         match keychain_store() {
             Ok(store) => {

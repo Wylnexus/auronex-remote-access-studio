@@ -127,6 +127,56 @@ describe("保存密码与自动连接（静态契约）", () => {
     expect(build).toContain('"delete_host_password"');
   });
 
+  it("重连/刷新优先命中进程内密码缓存，不再每次读取系统钥匙串", () => {
+    const state = read("src-tauri/src/app/state.rs");
+    const cred = read("src-tauri/src/commands/credential_commands.rs");
+    const ssh = read("src-tauri/src/commands/ssh_commands.rs");
+    const sftpRs = read("src-tauri/src/commands/sftp_commands.rs");
+    const hostCommands = read("src-tauri/src/commands/host_commands.rs");
+    expect(state).toContain("saved_passwords: Mutex<HashMap<String, CachedSavedPassword>>");
+    expect(state).toContain("cached_saved_password");
+    expect(state).toContain("remember_saved_password");
+    expect(state).toContain("forget_saved_password");
+    expect(state).toContain("仅内存，绝不落盘");
+    expect(cred).toContain("resolve_saved_connect_auth_cached");
+    expect(cred).toContain("state.remember_saved_password(&host.id, reference, &password)");
+    expect(cred).toContain("state.forget_saved_password(&host_id)");
+    expect(ssh).toContain("resolve_saved_connect_auth_cached(state, store, host_ref)");
+    expect(sftpRs).toContain("resolve_saved_connect_auth_cached(&state, &store, &host)");
+    expect(hostCommands).toContain("state.forget_saved_password(host_id)");
+    expect(hostCommands).toContain("state.forget_saved_password(&host.id)");
+    // 首次读取仍走钥匙串（不绕过系统授权），只是命中缓存后不再重复读取。
+    expect(cred).toContain("let auth = resolve_saved_connect_auth(store, host)?;");
+  });
+
+  it("断开态按回车重新连接：xterm 与 document 两处兜底、防重入、不拦截正常输入", () => {
+    const input = read("src/stores/terminalInput.ts");
+    expect(input).toContain("export function isPlainEnterKey");
+    expect(terminal).toContain("reconnectOnEnterIfDisconnected");
+    expect(terminal).toContain("enterReconnectGuard");
+    expect(terminal).toContain("if (event.type === \"keydown\" && isPlainEnterKey(event))");
+    expect(terminal).toContain("live?.status !== \"disconnected\"");
+    expect(terminal).toContain("target.closest(\".find-bar\")");
+    expect(terminal).toContain("按回车重新连接");
+    // 回车重连复用已保存密码自动连接路径（命中内存缓存，不再弹钥匙串授权）。
+    expect(terminal).toContain("this.beginSavedPasswordConnect(current.hostId, current.sessionId)");
+  });
+
+  it("右侧栏折叠缩进后仍渲染终端工具栏并显示对应图标", () => {
+    const css = read("src/styles.css");
+    expect(sftp).toContain('class="sftp-rail"');
+    expect(sftp).toContain(
+      '<div id="right-term-tools" class="right-term-tools term-actions" role="toolbar" aria-label="终端工具栏" hidden></div>',
+    );
+    expect(main).toContain("onAfterRender: () => {");
+    expect(main).toContain("terminal?.mountToolbarIntoRightSidebar();");
+    expect(css).toContain(".sftp-rail .right-term-tools .toolbar-tools {");
+    expect(css).toContain("flex-direction: column;");
+    expect(css).toContain(".sftp-rail .right-term-tools .tool-btn {");
+    expect(css).toContain("width: 30px;");
+    expect(css).toContain(".sftp-rail .right-term-tools .tool-btn .icon,");
+  });
+
   it("帮助说明 root 默认、保存密码、自动连接与复制子标签快捷键", () => {
     const hostsTopic = HELP_TOPICS.find((topic) => topic.id === "hosts");
     const hostsText = [hostsTopic?.title, ...(hostsTopic?.paragraphs ?? [])].join("\n");

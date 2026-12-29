@@ -4061,3 +4061,52 @@ html[data-theme="dark"] .sftp-drop-overlay {
   width: 14px;
   height: 14px;
 }
+
+/* ---------- C23：右侧栏折叠（缩进）后，终端工具栏以纵向图标列继续可用 ---------- */
+
+.sftp-rail {
+  overflow-y: auto;
+  overflow-x: hidden;
+  align-items: center;
+}
+
+.sftp-rail .right-term-tools {
+  width: 100%;
+  align-items: center;
+  padding: 2px 0;
+  gap: 3px;
+  border-bottom: none;
+  background: transparent;
+  flex: 0 0 auto;
+}
+
+.sftp-rail .right-term-tools .toolbar-status,
+.sftp-rail .right-term-tools .toolbar-broadcast-hint {
+  display: none;
+}
+
+.sftp-rail .right-term-tools .toolbar-tools {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin-left: 0;
+}
+
+.sftp-rail .right-term-tools .tool-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+
+.sftp-rail .right-term-tools .tool-btn .icon,
+.sftp-rail .right-term-tools .tool-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sftp-rail .right-term-tools .tool-btn.active {
+  background: var(--blue-soft);
+  color: var(--blue-strong);
+}
