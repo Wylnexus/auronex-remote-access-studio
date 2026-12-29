@@ -32,5 +32,5 @@ pub use sftp_commands::{
 };
 pub use ssh_commands::{
     host_key_forget, host_key_trust, ssh_auth_respond, ssh_connect, ssh_disconnect, ssh_resize,
-    ssh_send_input, SshCommandError, TauriEventSink,
+    ssh_send_input, ssh_test_connection, SshCommandError, TauriEventSink,
 };

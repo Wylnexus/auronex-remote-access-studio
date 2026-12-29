@@ -237,6 +237,41 @@ async fn ssh_connect_for_state_with_store(
     }
 }
 
+/// 测试 SSH 连接（表单“测试连接”按钮）：完成 TCP 连接、主机指纹门禁与认证后
+/// 立即断开，不保留活动会话、不写入终端/历史；仅返回成功或稳定错误码。
+/// 与 `ssh_connect` 复用同一认证/主机密钥/退避策略，不新增权限或绕过校验。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn ssh_test_connection(
+    state: State<'_, AppState>,
+    host_id: String,
+    auth: ConnectAuth,
+    use_saved_password: Option<bool>,
+) -> Result<(), SshCommandError> {
+    let store = keychain_store().map_err(|error| {
+        let mapped = SshCommandError {
+            code: error.code,
+            message: error.message,
+            host_key: None,
+        };
+        state.runtime.record("ssh", "failed", &mapped.code);
+        mapped
+    })?;
+    let session_id = ssh_connect_for_state_with_store(
+        &state,
+        Some(&store),
+        host_id,
+        auth,
+        80,
+        24,
+        Some(false),
+        use_saved_password.unwrap_or(false),
+    )
+    .await?;
+    // 测试完成后立即断开（尽力而为；断开失败不影响已成功的测试结论）。
+    let _ = state.ssh.disconnect(&session_id);
+    Ok(())
+}
+
 /// Sends UTF-8 keyboard/paste text to a connected session. Input after the
 /// session ended is refused, never queued for replay.
 #[tauri::command(rename_all = "camelCase")]

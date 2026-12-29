@@ -3558,18 +3558,38 @@ html[data-theme="dark"] .file-row:hover {
   grid-column: 1 / -1;
 }
 
-.checkbox-row {
+.checkbox-row,
+.terminal-dialog label.checkbox-row,
+.ui-dialog label.checkbox-row,
+.host-form label.checkbox-row {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 7px;
+  width: 100%;
   font-size: 12px;
+  font-weight: 500;
   color: var(--ink-soft);
 }
 
-.checkbox-row input {
+.checkbox-row input,
+.terminal-dialog label.checkbox-row input,
+.ui-dialog label.checkbox-row input,
+.host-form label.checkbox-row input {
   width: 14px !important;
   height: 14px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 0 0 auto;
   accent-color: var(--blue);
+}
+
+.checkbox-row span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
 }
 
 /* 终端/主机密钥/认证提示对话框（沿用 .terminal-dialog 结构，适配新视觉） */
@@ -3850,4 +3870,44 @@ html[data-theme="dark"] .sftp-drop-overlay {
   color: var(--ink-soft);
   line-height: 1.5;
   max-width: 190px;
+}
+
+/* ---------- 主机表单：测试连接按钮与复选框左对齐（C21） ---------- */
+
+.host-form-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.host-form-actions-spacer {
+  flex: 1;
+}
+
+.host-form-actions #host-form-test {
+  margin-right: 2px;
+}
+
+.host-form-test-status {
+  margin: 0;
+  min-height: 16px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  text-align: left;
+}
+
+.host-form-test-status.ok {
+  color: var(--ink-soft);
+}
+
+.host-form-test-status.error {
+  color: var(--color-error);
+}
+
+/* 复选框行始终左对齐，不受对话框 label 列布局影响 */
+.host-form-grid .checkbox-row,
+.host-form-grid .checkbox-row.field-span-2 {
+  grid-column: 1 / -1;
+  align-self: start;
+  justify-self: start;
 }

@@ -679,3 +679,14 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - **用户要求**：「SFTP 选择文件之后右键里面有下载按钮」。
 - **实现**：`sftpPage.ts` 在文件行上绑定 `contextmenu`：右键时选中该行并调用 `openFileContextMenu(x, y, name, kind)`，在光标位置弹出菜单：**下载文件**（文件夹显示“下载（文件夹暂不支持）”且禁用；复用 `downloadEntry` 的本地路径输入 + 队列下载）、上传文件到此目录、重命名、删除（复用既有确认）、刷新目录；`menu.ts::openMenu` 新增 `options.point` 支持视口坐标定位并自动收敛到窗口内。
 - **测试**：新增 `src/tests/sftpContextMenu.test.ts`（3 项）；`pnpm test` 25 文件/447 通过；`pnpm build` 通过；全量门禁见提交记录。
+
+
+## 23. C21：复选框左对齐 + 主机表单“测试连接”按钮（2026-12-29）
+
+- **用户要求**：① 连接对话框中的“保存密码到系统钥匙串”复选框要与密码框等左对齐，不要居中；② 新建/编辑主机表单增加“测试连接”按钮，与“收藏该主机”左对齐。
+- **复选框居中根因**：`.terminal-dialog label { display:flex; flex-direction:column; }` 与 `.checkbox-row { align-items:center }` 叠加，导致复选框行按列布局居中。修复：`.checkbox-row, .terminal-dialog label.checkbox-row, .ui-dialog label.checkbox-row, .host-form label.checkbox-row { flex-direction: row; justify-content: flex-start; text-align: left; }`，复选框 `margin: 0 !important; flex: 0 0 auto`，`.host-form-grid .checkbox-row` 增加 `align-self:start; justify-self:start`。
+- **测试连接实现**：
+  - 后端新增 `ssh_test_connection(hostId, auth, useSavedPassword)`（`ssh_commands.rs`）：复用 `ssh_connect_for_state_with_store` 完成 TCP/指纹门禁/认证后立即 `state.ssh.disconnect(session_id)`；不新增会话、不写终端/历史、不保存密码；首次连接/指纹变更仍按原策略返回 `host_key_unknown`/`host_key_changed` 阻断；ACL 46→47（`lib.rs`/`build.rs`/`capabilities`/`security_config.test.ts`/`every_registered_command_is_acl_allowlisted` 同步）。
+  - 前端 `sshTestConnection` wrapper（`services/tauri_api/ssh.ts`）；主机表单 `hostFormDialog.ts` 底部操作区新增 `#host-form-test`“测试连接”按钮（位于取消右侧、保存左侧，与操作区左对齐），`#host-form-test-status` 显示成功/失败原因（中文）；测试使用表单当前输入值，新建主机时先临时 `createHost` 测试，结束后 `deleteHosts([[tempHost.id, tempHost.updatedAt]])` 清理临时主机；编辑已保存密码主机时可直接用钥匙串密码测试；未输入密码提示“请先输入主机密码”。
+  - 样式：`.host-form-actions` / `.host-form-test-status`。
+- **测试**：新增 `src/tests/hostFormTestConnection.test.ts`（3 项）；`pnpm test` 26 文件/450 通过；`cargo test --locked --workspace` 442+7+91 通过。

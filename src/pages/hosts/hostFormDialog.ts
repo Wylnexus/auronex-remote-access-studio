@@ -5,9 +5,12 @@
 import { icon } from "../../components/icons";
 import { escapeAttr, escapeHtml } from "../../components/html";
 import { promptText } from "../../components/uiDialog";
+import { sshTestConnection } from "../../services/tauri_api/ssh";
+import { describeConnectError } from "../../stores/terminalInput";
 import {
   createHost,
   deleteHostPassword,
+  deleteHosts,
   updateHost,
   type GroupView,
   type HostView,
@@ -105,8 +108,11 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
         </label>
       </div>
       <p class="ui-dialog-error" id="host-form-error" role="alert"></p>
-      <footer class="ui-dialog-actions">
+      <p class="host-form-test-status" id="host-form-test-status" role="status" aria-live="polite"></p>
+      <footer class="ui-dialog-actions host-form-actions">
         <button type="button" class="btn btn-ghost" data-action="close">取消</button>
+        <span class="host-form-actions-spacer"></span>
+        <button type="button" class="btn btn-ghost" id="host-form-test" title="先测试 SSH 连接（不会保存主机）">${icon("link", 13)} 测试连接</button>
         <button type="submit" class="btn btn-primary" id="host-form-submit">${editing ? "保存修改" : "创建主机"}</button>
       </footer>
     </form>`;
@@ -116,6 +122,8 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
   const groupSelect = q<HTMLSelectElement>("#host-form-group");
   const errorEl = q<HTMLElement>("#host-form-error");
   const submit = q<HTMLButtonElement>("#host-form-submit");
+  const testButton = q<HTMLButtonElement>("#host-form-test");
+  const testStatus = q<HTMLElement>("#host-form-test-status");
 
   const renderGroupOptions = (): void => {
     const optionsHtml = [
@@ -176,6 +184,75 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog && !submit.disabled) close();
+  });
+
+  // 测试连接：校验当前表单 → 临时创建/更新主机（若为新建先落库）→ SSH 握手认证 → 立即断开；
+  // 不触发自动打开终端/保存密码副作用；测试失败不关闭表单，状态显示原因。
+  testButton.addEventListener("click", () => {
+    const values = {
+      name: q<HTMLInputElement>("#host-form-name").value,
+      address: q<HTMLInputElement>("#host-form-address").value,
+      port: q<HTMLInputElement>("#host-form-port").value,
+      username: q<HTMLInputElement>("#host-form-username").value,
+      groupId: selectedGroupId,
+      tags: q<HTMLInputElement>("#host-form-tags").value,
+      favorite: q<HTMLInputElement>("#host-form-favorite").checked,
+    };
+    const result = buildHostInput(options.host, values, makeHostId);
+    if (!result.ok) {
+      errorEl.textContent = result.message;
+      q<HTMLInputElement>(`#host-form-${result.field}`)?.focus();
+      return;
+    }
+    const passwordInput = dialog.querySelector<HTMLInputElement>("#host-form-password");
+    const savePasswordBox = dialog.querySelector<HTMLInputElement>("#host-form-save-password");
+    const useSaved = editing && Boolean(options.host?.hasSavedPassword) && !passwordInput?.value;
+    const password = passwordInput?.value ?? "";
+    if (!useSaved && !password) {
+      testStatus.textContent = "请先输入主机密码（或填写私钥/Agent 后先保存主机再测试）";
+      testStatus.className = "host-form-test-status error";
+      return;
+    }
+    errorEl.textContent = "";
+    testStatus.className = "host-form-test-status";
+    testStatus.textContent = "正在测试 SSH 连接…";
+    testButton.disabled = true;
+    submit.disabled = true;
+    void (async () => {
+      let tempHost: HostView | null = null;
+      try {
+        const hostForTest = options.host ?? (tempHost = await createHost(result.input));
+        await sshTestConnection({
+          hostId: hostForTest.id,
+          auth: useSaved ? { method: "password", password: "" } : { method: "password", password },
+          useSavedPassword: useSaved,
+        });
+        testStatus.className = "host-form-test-status ok";
+        testStatus.textContent = "SSH 连接测试成功（已完成握手与认证）";
+      } catch (error) {
+        const normalized = error as { code?: string; message?: string };
+        const code = normalized?.code ?? "";
+        let message =
+          typeof normalized?.code === "string" || typeof normalized?.message === "string"
+            ? describeConnectError({ code, message: normalized?.message ?? "" })
+            : "SSH 连接测试失败";
+        if (code === "host_key_unknown") message = "首次连接需要先信任主机指纹：请先保存主机并连接一次以确认指纹";
+        if (code === "host_key_changed") message = "主机密钥已变更，连接已被阻断（请在主机连接中确认后重试）";
+        testStatus.className = "host-form-test-status error";
+        testStatus.textContent = `SSH 连接测试失败：${message}`;
+      } finally {
+        testButton.disabled = false;
+        submit.disabled = false;
+        if (tempHost) {
+          // 新建主机仅用于测试：测试结束后按精确版本清理，避免留下未确认主机。
+          try {
+            await deleteHosts([[tempHost.id, tempHost.updatedAt]]);
+          } catch {
+            // 清理失败不覆盖测试结论（用户保存时会新建正式主机）。
+          }
+        }
+      }
+    })();
   });
 
   q<HTMLFormElement>(".host-form").addEventListener("submit", (event) => {

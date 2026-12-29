@@ -39,6 +39,7 @@ fn main() {
             "ssh_send_input",
             "ssh_resize",
             "ssh_disconnect",
+            "ssh_test_connection",
             "ssh_auth_respond",
             "host_key_trust",
             "host_key_forget",

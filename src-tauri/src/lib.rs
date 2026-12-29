@@ -21,7 +21,8 @@ use commands::{
     save_host_password, search_hosts, set_host_favorite, sftp_cancel_task, sftp_connect,
     sftp_delete, sftp_download, sftp_list_dir, sftp_mkdir, sftp_pump, sftp_rename, sftp_tasks,
     sftp_upload, sftp_upload_bytes, ssh_auth_respond, ssh_connect, ssh_disconnect, ssh_resize,
-    ssh_send_input, startup_status, third_party_notices, update_host, TauriEventSink,
+    ssh_send_input, ssh_test_connection, startup_status, third_party_notices, update_host,
+    TauriEventSink,
 };
 use storage::recovery::{self, DbFailureCode};
 use storage::Database;
@@ -154,6 +155,7 @@ pub fn run() {
             save_host_password,
             delete_host_password,
             ssh_connect,
+            ssh_test_connection,
             ssh_send_input,
             ssh_resize,
             ssh_disconnect,
@@ -241,7 +243,7 @@ mod tests {
             .collect();
         handler_commands.sort();
         handler_commands.dedup();
-        assert_eq!(handler_commands.len(), 46, "registered command count");
+        assert_eq!(handler_commands.len(), 47, "registered command count");
 
         // 2) 解析 build.rs 中 AppManifest::commands(&[ ... ]) 的命令名。
         let manifest_marker = "commands(&[";

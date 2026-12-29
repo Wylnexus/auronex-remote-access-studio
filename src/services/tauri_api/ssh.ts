@@ -128,6 +128,23 @@ export async function sshResize(
   }
 }
 
+/** 测试连接（表单“测试连接”按钮）：完成握手+认证后立即断开，不保留会话。 */
+export async function sshTestConnection(args: {
+  hostId: string;
+  auth: ConnectAuth;
+  useSavedPassword?: boolean;
+}): Promise<void> {
+  try {
+    await invoke("ssh_test_connection", {
+      hostId: args.hostId,
+      auth: args.auth,
+      useSavedPassword: args.useSavedPassword ?? false,
+    });
+  } catch (value) {
+    throw normalizeError(value);
+  }
+}
+
 /** 用户主动关闭会话。 */
 export async function sshDisconnect(sessionId: string): Promise<void> {
   try {
