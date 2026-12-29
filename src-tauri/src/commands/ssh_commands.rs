@@ -214,9 +214,10 @@ async fn ssh_connect_for_state(
     }
 }
 
-/// 测试 SSH 连接（表单“测试连接”按钮）：完成 TCP 连接、主机指纹门禁与认证后
-/// 立即断开，不保留活动会话、不写入终端/历史；仅返回成功或稳定错误码。
-/// 与 `ssh_connect` 复用同一认证/主机密钥/退避策略，不新增权限或绕过校验。
+/// 测试 SSH 连接（表单“测试连接”按钮）：直接向服务 IP/端口发起一次性 SSH
+/// 握手与凭据认证，认证成功即断开；不要求先信任主机指纹、不读写 `known_hosts`、
+/// 不保留活动会话、不写入终端/历史，仅返回成功或稳定错误码。
+/// 正常连接的主机密钥门禁仍由 `ssh_connect` 严格执行。
 #[tauri::command(rename_all = "camelCase")]
 pub async fn ssh_test_connection(
     state: State<'_, AppState>,
@@ -224,19 +225,32 @@ pub async fn ssh_test_connection(
     auth: ConnectAuth,
     use_session_password: Option<bool>,
 ) -> Result<(), SshCommandError> {
-    let session_id = ssh_connect_for_state(
-        &state,
-        host_id,
-        auth,
-        80,
-        24,
-        Some(false),
-        use_session_password.unwrap_or(false),
-    )
-    .await?;
-    // 测试完成后立即断开（尽力而为；断开失败不影响已成功的测试结论）。
-    let _ = state.ssh.disconnect(&session_id);
-    Ok(())
+    let db = require_db(&state)?;
+    let host = HostRepository::new(&db).get(&host_id).ok().flatten();
+    let auth = if use_session_password.unwrap_or(false) {
+        match state.session_password(&host_id) {
+            Some(password) => ConnectAuth::Password { password },
+            None => {
+                let mapped = SshCommandError {
+                    code: "no_session_password".to_string(),
+                    message: "本次运行尚未记住该主机密码，请输入密码测试".to_string(),
+                    host_key: None,
+                };
+                state.runtime.record("ssh", "failed", &mapped.code);
+                return Err(mapped);
+            }
+        }
+    } else {
+        auth
+    };
+    match state.ssh.test_connection(&host_id, &auth).await {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let mapped = SshCommandError::from_error(error, host.as_ref());
+            state.runtime.record("ssh", "failed", &mapped.code);
+            Err(mapped)
+        }
+    }
 }
 
 /// Sends UTF-8 keyboard/paste text to a connected session. Input after the

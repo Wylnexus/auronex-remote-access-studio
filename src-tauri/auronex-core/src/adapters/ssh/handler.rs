@@ -127,11 +127,28 @@ impl client::Handler for SshClientHandler {
     }
 }
 
+/// 一次性“测试连接”专用处理器：接受服务端公钥以完成握手，但不读取也不写入
+/// `known_hosts`、不记录信任结果。仅用于 `SshManager::test_connection`，
+/// 正常会话始终走上面的 `SshClientHandler` 强制门禁。
+pub struct SshProbeHandler;
+
+impl client::Handler for SshProbeHandler {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        _server_public_key: &PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::security::host_key::HostKeyFingerprint;
     use crate::storage::HostRepository;
+    use russh::client::Handler as _;
     use russh::keys::{Algorithm, PrivateKey};
 
     fn public_key() -> PublicKeyOrCertificate {
@@ -140,6 +157,51 @@ mod tests {
             key: key.public_key().clone(),
             hash_alg: None,
         }
+    }
+
+    #[tokio::test]
+    async fn probe_handler_accepts_unknown_and_changed_keys_without_touching_store() {
+        let db = Arc::new(Database::open_in_memory().expect("db"));
+        let key = public_key();
+        let mut probe = SshProbeHandler;
+        // 未知指纹：临时探测直接接受，且不写入 known_hosts。
+        assert!(probe.check_server_key(&key).await.expect("probe accept"));
+        assert_eq!(
+            HostKeyRepository::new(&db)
+                .verify("192.0.2.10", 22, &fingerprint_from_russh(&key).expect("fp"))
+                .expect("verify"),
+            TrustDecision::Unknown,
+            "probe must not trust or store an unknown key"
+        );
+
+        // 已有信任指纹时，临时探测也不改变存储记录。
+        let (handler, key_probe) = handler(db.clone());
+        assert!(!handler.evaluate_server_key(&key));
+        let fingerprint = match key_probe.take().expect("observation") {
+            HostKeyObservation::Unknown(fp) => fp,
+            other => panic!("expected Unknown, got {other:?}"),
+        };
+        HostKeyRepository::new(&db)
+            .trust_new("192.0.2.10", 22, &fingerprint, 1)
+            .expect("trust");
+        let rotated = public_key();
+        assert!(probe
+            .check_server_key(&rotated)
+            .await
+            .expect("probe accept"));
+        assert_eq!(
+            HostKeyRepository::new(&db)
+                .verify("192.0.2.10", 22, &fingerprint)
+                .expect("verify"),
+            TrustDecision::Trusted,
+            "probe must never replace a pinned key"
+        );
+        // 正常连接处理器仍严格阻断变更后的密钥。
+        assert!(!handler.evaluate_server_key(&rotated));
+        assert!(matches!(
+            key_probe.take(),
+            Some(HostKeyObservation::Changed { .. })
+        ));
     }
 
     fn handler(db: Arc<Database>) -> (SshClientHandler, HostKeyProbe) {

@@ -720,3 +720,13 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - **前端**：`hosts.ts` 删除 `saveHostPassword`/`deleteHostPassword` wrapper；`ssh.ts`/`sftp.ts` 参数改名 `useSessionPassword`；连接对话框删除“使用已保存的密码/保存密码到系统钥匙串”复选框（`authFieldsHtml` 简化）；主机表单删除“保存密码到系统钥匙串/清除已保存的密码”复选框；SFTP/SFTP 拖拽自动连接与提示文案全部改为会话密码语义；帮助内容删除全部钥匙串引导（含 OS 凭据保留段）。
   - **测试/门禁同步**：`savedPasswordUi.test.ts` 重写为“会话密码（不使用系统钥匙串）”契约（8 项）；`doubleClickConnect`/`helpContent`/`hostFormTestConnection`/`security_config`（45 命令）更新；Rust 侧 ACL 计数 47→45；`test_release_licenses` 组件计数 545/646/591→506/607/552 并刷新 SBOM/NOTICES/缓存（`generate_sbom.py --refresh` + `generate_notices.py`）。
 - **测试**：`run_test_report.py` **1115 passed / 0 failed（rust 409 + frontend 450 + scripts 256），PASS**；`pnpm build`、`cargo fmt --check`、`cargo clippy -D warnings`、许可证三项 `--check` 全绿。
+
+## 27. C25：测试连接直接 SSH 探测，无需先信任主机指纹（2026-12-29）
+
+- **用户要求**：测试链接的时候不需要信任，直接 ssh 去测试。
+- **实现**：
+  - `auronex-core/src/adapters/ssh/handler.rs` 新增 `SshProbeHandler`（`client::Handler`）：`check_server_key` 直接接受服务端公钥以完成握手，**不读取也不写入 `known_hosts`、不记录信任结果**。正常会话仍由 `SshClientHandler` 执行严格门禁（未知/变更阻断）。
+  - `auronex-core/src/adapters/ssh/manager.rs` 新增 `SshManager::test_connection(host_id, auth)`：直接向主机地址/端口发起一次性 SSH 握手与凭据认证，成功即返回（不创建活动会话、不发送会话事件）；`authenticate` / `authenticate_with_agent` / `authenticate_with_agent_client` 改为泛型 `H: client::Handler<Error = russh::Error> + Send`，复用同一套认证与失败退避策略。
+  - `ssh_commands.rs::ssh_test_connection` 改为调用 `state.ssh.test_connection`（不再复用 `ssh_connect_for_state`，不触发 `host_key_unknown`/`host_key_changed` 阻断）；支持会话密码；仅记录稳定错误码。
+  - `hostFormDialog.ts` 移除“首次连接需要先信任主机指纹/主机密钥已变更”的测试连接提示，改为超时/无法连接的服务 IP 诊断提示；帮助内容与 README 同步。
+- **测试**：`handler.rs` 新增 `probe_handler_accepts_unknown_and_changed_keys_without_touching_store`（验证未知与变更密钥探测均接受、不写入/替换 known_hosts、正常处理器仍阻断变更）；`hostFormTestConnection.test.ts` 契约更新。`run_test_report.py` 与全量门禁见提交记录。

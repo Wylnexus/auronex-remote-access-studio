@@ -226,8 +226,8 @@ export function openHostFormDialog(options: HostFormDialogOptions): void {
           typeof normalized?.code === "string" || typeof normalized?.message === "string"
             ? describeConnectError({ code, message: normalized?.message ?? "" })
             : "SSH 连接测试失败";
-        if (code === "host_key_unknown") message = "首次连接需要先信任主机指纹：请先保存主机并连接一次以确认指纹";
-        if (code === "host_key_changed") message = "主机密钥已变更，连接已被阻断（请在主机连接中确认后重试）";
+        if (code === "timeout") message = "连接超时，请检查服务 IP、端口与网络连通性";
+        if (code === "connect_failed") message = "无法连接服务 IP:端口，请检查地址与端口";
         testStatus.className = "host-form-test-status error";
         testStatus.textContent = `SSH 连接测试失败：${message}`;
       } finally {

@@ -9,7 +9,7 @@ pub mod manager;
 pub use config::{
     build_client_config, connect_timeout, preferred_algorithms, terminal_name, TerminalCapabilities,
 };
-pub use handler::{HostKeyObservation, HostKeyProbe, SshClientHandler};
+pub use handler::{HostKeyObservation, HostKeyProbe, SshClientHandler, SshProbeHandler};
 pub use manager::{
     AuthPromptItem, ConnectAuth, NullEventSink, SessionEventSink, SshError, SshEvent, SshManager,
 };

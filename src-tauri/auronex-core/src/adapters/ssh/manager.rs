@@ -31,7 +31,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
 use super::config::{build_client_config, connect_timeout, terminal_name, TerminalCapabilities};
-use super::handler::{HostKeyObservation, HostKeyProbe, SshClientHandler};
+use super::handler::{HostKeyObservation, HostKeyProbe, SshClientHandler, SshProbeHandler};
 use crate::domain::auth_policy::{AuthAttemptError, AuthAttemptPolicy, AuthAttemptTracker};
 use crate::domain::host_config::DEFAULT_TIMEOUT_SECS;
 use crate::domain::keepalive::KeepaliveSchedule;
@@ -516,6 +516,45 @@ impl SshManager {
         Ok(session_id)
     }
 
+    /// 一次性 SSH 连接测试（表单“测试连接”按钮）：直接向主机地址/端口发起
+    /// SSH 握手与凭据认证，认证成功即断开。
+    ///
+    /// 与 [`Self::connect`] 的区别：使用临时探测处理器接受服务端公钥，**不
+    /// 读取也不写入 `known_hosts`、不要求用户先信任指纹、不创建活动会话、
+    /// 不发送会话事件**；仅用于验证网络可达与凭据有效。正常连接的主机密钥
+    /// 门禁完全不受影响。
+    pub async fn test_connection(
+        self: &Arc<Self>,
+        host_id: &str,
+        auth: &ConnectAuth,
+    ) -> Result<(), SshError> {
+        let host = HostRepository::new(&self.db)
+            .get(host_id)
+            .map_err(|_| SshError::ConnectFailed)?
+            .ok_or(SshError::HostNotFound)?;
+
+        let config = Arc::new(build_client_config(self.keepalive));
+        let connect_result = timeout(
+            connect_timeout(DEFAULT_TIMEOUT_SECS),
+            client::connect(config, (host.address.clone(), host.port), SshProbeHandler),
+        )
+        .await;
+        let mut handle = match connect_result {
+            Err(_) => return Err(SshError::Timeout),
+            Ok(Err(_)) => return Err(SshError::ConnectFailed),
+            Ok(Ok(handle)) => handle,
+        };
+
+        if let Err(error) = self
+            .authenticate(&mut handle, &host, auth, "ssh-probe")
+            .await
+        {
+            return Err(self.record_auth_failure(&host.id, error));
+        }
+        self.reset_auth_tracker(&host.id);
+        Ok(())
+    }
+
     /// Sends user input to a connected session through the bounded queue.
     pub fn send_input(&self, session_id: &str, data: Vec<u8>) -> Result<(), SshError> {
         if data.is_empty() {
@@ -666,9 +705,9 @@ impl SshManager {
         self.lock_sessions().len()
     }
 
-    async fn authenticate(
+    async fn authenticate<H: client::Handler<Error = russh::Error> + Send>(
         &self,
-        handle: &mut client::Handle<SshClientHandler>,
+        handle: &mut client::Handle<H>,
         host: &Host,
         auth: &ConnectAuth,
         session_id: &str,
@@ -945,8 +984,8 @@ impl SshManager {
 ///
 /// Unix: `SSH_AUTH_SOCK`. Windows: OpenSSH agent named pipe (Windows 10+),
 /// falling back to Pageant.
-async fn authenticate_with_agent(
-    handle: &mut client::Handle<SshClientHandler>,
+async fn authenticate_with_agent<H: client::Handler<Error = russh::Error> + Send>(
+    handle: &mut client::Handle<H>,
     user: &str,
 ) -> Result<(), SshError> {
     #[cfg(unix)]
@@ -975,13 +1014,14 @@ async fn authenticate_with_agent(
 }
 
 /// Tries the identities exposed by an agent client until one authenticates.
-async fn authenticate_with_agent_client<S>(
-    handle: &mut client::Handle<SshClientHandler>,
+async fn authenticate_with_agent_client<S, H>(
+    handle: &mut client::Handle<H>,
     user: &str,
     agent: &mut AgentClient<S>,
 ) -> Result<(), SshError>
 where
     S: russh::keys::agent::client::AgentStream + Send + Unpin,
+    H: client::Handler<Error = russh::Error> + Send,
 {
     let identities = agent
         .request_identities()
