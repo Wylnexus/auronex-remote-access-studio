@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T09:21:55+08:00",
+  "generatedAt": "2026-12-29T10:56:32+08:00",
   "version": "0.1.0",
   "application": "Auronex Remote Access Studio",
   "policy": {
@@ -82,10 +82,10 @@
     "notes": "OR: any allowed branch is sufficient and the most permissive branch is selected; AND: every branch must be allowed; WITH: base license must be allowed and the exception must be whitelisted. Cargo's legacy '/' separator is treated as OR. unknown counts components whose license is missing, unparseable, unlicensed, contains an unknown token, or uses a non-whitelisted exception. This policy is a candidate pending legal confirmation (Q-05/Q-15, ADR-009)."
   },
   "summary": {
-    "total": 646,
-    "cargo": 545,
+    "total": 607,
+    "cargo": 506,
     "npm": 101,
-    "allowed": 591,
+    "allowed": 552,
     "review": 55,
     "blocked": 0,
     "unknown": 0
@@ -313,7 +313,7 @@
     },
     {
       "name": "num_enum",
-      "version": "0.7.6",
+      "version": "0.7.7",
       "ecosystem": "cargo",
       "license": "BSD-3-Clause OR MIT OR Apache-2.0",
       "flags": [
@@ -328,7 +328,7 @@
     },
     {
       "name": "num_enum_derive",
-      "version": "0.7.6",
+      "version": "0.7.7",
       "ecosystem": "cargo",
       "license": "BSD-3-Clause OR MIT OR Apache-2.0",
       "flags": [
@@ -615,7 +615,7 @@
     },
     {
       "name": "rustix",
-      "version": "1.1.6",
+      "version": "1.1.7",
       "ecosystem": "cargo",
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "flags": [
@@ -940,7 +940,7 @@
     "Apache-2.0": 31,
     "Apache-2.0 / MIT": 1,
     "Apache-2.0 AND MIT": 1,
-    "Apache-2.0 OR MIT": 99,
+    "Apache-2.0 OR MIT": 90,
     "Apache-2.0 WITH LLVM-exception": 1,
     "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": 5,
     "Apache-2.0/MIT": 3,
@@ -952,8 +952,8 @@
     "ISC": 2,
     "ISC AND (Apache-2.0 OR ISC)": 1,
     "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)": 1,
-    "MIT": 163,
-    "MIT OR Apache-2.0": 236,
+    "MIT": 153,
+    "MIT OR Apache-2.0": 216,
     "MIT OR Apache-2.0 OR BSD-1-Clause": 1,
     "MIT OR Apache-2.0 OR LGPL-2.1-or-later": 2,
     "MIT OR Apache-2.0 OR Zlib": 2,
@@ -973,7 +973,7 @@
       "Apache-2.0": 8,
       "Apache-2.0 / MIT": 1,
       "Apache-2.0 AND MIT": 1,
-      "Apache-2.0 OR MIT": 86,
+      "Apache-2.0 OR MIT": 77,
       "Apache-2.0 WITH LLVM-exception": 1,
       "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": 5,
       "Apache-2.0/MIT": 3,
@@ -985,8 +985,8 @@
       "ISC": 1,
       "ISC AND (Apache-2.0 OR ISC)": 1,
       "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)": 1,
-      "MIT": 113,
-      "MIT OR Apache-2.0": 236,
+      "MIT": 103,
+      "MIT OR Apache-2.0": 216,
       "MIT OR Apache-2.0 OR BSD-1-Clause": 1,
       "MIT OR Apache-2.0 OR LGPL-2.1-or-later": 2,
       "MIT OR Apache-2.0 OR Zlib": 2,
@@ -1010,9 +1010,9 @@
   },
   "inputs": {
     "cargoLock": "src-tauri/Cargo.lock",
-    "cargoLockSha256": "2b643f378d32590393f170defac2fe7b6f0168ecc945f3e66d6d98bb68b78e3e",
-    "cargoPackages": 547,
-    "cargoExternalPackages": 545,
+    "cargoLockSha256": "cae0d0d76c633971fb3ea4068f7cf8b91052f70a7abce40e7ef34f3db634e8f6",
+    "cargoPackages": 508,
+    "cargoExternalPackages": 506,
     "pnpmLock": "pnpm-lock.yaml",
     "pnpmLockSha256": "deccca2949cd1555401b54616e764496ec4d9e7da0892ae397a514f9280ffbf0",
     "npmPackages": 101

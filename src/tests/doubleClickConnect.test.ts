@@ -23,12 +23,12 @@ describe("双击 IP 自动 SSH 连接与删除最后一个子标签后关闭工�
     expect(main).toContain("terminal?.autoConnectHost(hostId);");
   });
 
-  it("autoConnectHost 确保标签1存在并在有已保存密码时自动连接", () => {
+  it("autoConnectHost 确保标签1存在并在本次运行已记住密码时自动连接", () => {
     expect(terminal).toContain("autoConnectHost(");
     expect(terminal).toContain(
       "const session = sessions[0] ?? this.store.addSession(hostId, nextSessionName(sessions));",
     );
-    expect(terminal).toContain("this.beginSavedPasswordConnect(hostId, session.id)");
+    expect(terminal).toContain("this.beginSessionPasswordConnect(hostId, session.id)");
     expect(terminal).toContain("this.openConnectDialog(hostId, session.id)");
   });
 

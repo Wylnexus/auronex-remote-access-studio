@@ -710,3 +710,13 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `helpContent.ts` 更新：移除“尚未提供独立测试连接按钮”旧句，补充测试连接、进程内密码缓存与系统钥匙串首次授权的说明。
   - 文档：README（布局图、功能概览、连接/终端/右栏折叠/快捷键/隐私/FAQ）。
 - **测试**：新增 Rust 单测 `cached_resolution_hits_memory_without_reading_keychain_again`、`cache_never_persists_password_in_state_debug_or_logs`（`credential_commands.rs`，用计数 mock 验证命中缓存后 `load` 次数不增加、引用变化/forget 后重新读取）；新增前端 `terminalInput.test.ts` 的 `isPlainEnterKey` 用例 + `savedPasswordUi.test.ts` 的缓存/回车重连/缩进窄栏工具栏契约。`pnpm test` **26 文件 / 454 通过**；`cargo test --locked --workspace` **344 + 7 + 93 通过（1 ignored）**。
+
+## 26. C24：移除系统钥匙串，密码仅在进程内存中复用（2026-12-29）
+
+- **用户要求**：不能保存系统密码；直接使用服务 IP 连接 SSH；删除所有需要系统密码（系统钥匙串）的代码。
+- **实现**：
+  - **删除钥匙串代码与依赖**：删除 `src-tauri/auronex-core/src/adapters/credential_store/`（`KeychainCredentialStore`/`MockCredentialStore`/`SecretHandle`）与 `src-tauri/src/commands/credential_commands.rs`（`save_host_password`/`delete_host_password` 命令）；`auronex-core` 移除 `keyring` 依赖并重新锁定 `Cargo.lock`（cargo 组件 545→506）；ACL/lib.rs/build.rs 三处同步（47→45 命令）。
+  - **进程内会话密码表**：`AppState` 改为 `session_passwords: Mutex<HashMap<String, String>>`（键=主机 ID，仅内存）。`ssh_connect`/`sftp_connect` 连接成功后记住密码（`remember_session_password`），供本次运行期间重连/刷新/新建子标签/SFTP 自动复用；认证失败、删除主机、编辑主机立即清除（`forget_session_password`）；`use_saved_password` 参数更名为 `use_session_password`，无密码返回稳定错误码 `no_session_password`。数据库 `hosts.credential_ref` 列保留但恒为空（避免迁移风险），`hasSavedPassword` 语义改为“本次运行已记住密码”（由命令层结合 AppState 填充）。
+  - **前端**：`hosts.ts` 删除 `saveHostPassword`/`deleteHostPassword` wrapper；`ssh.ts`/`sftp.ts` 参数改名 `useSessionPassword`；连接对话框删除“使用已保存的密码/保存密码到系统钥匙串”复选框（`authFieldsHtml` 简化）；主机表单删除“保存密码到系统钥匙串/清除已保存的密码”复选框；SFTP/SFTP 拖拽自动连接与提示文案全部改为会话密码语义；帮助内容删除全部钥匙串引导（含 OS 凭据保留段）。
+  - **测试/门禁同步**：`savedPasswordUi.test.ts` 重写为“会话密码（不使用系统钥匙串）”契约（8 项）；`doubleClickConnect`/`helpContent`/`hostFormTestConnection`/`security_config`（45 命令）更新；Rust 侧 ACL 计数 47→45；`test_release_licenses` 组件计数 545/646/591→506/607/552 并刷新 SBOM/NOTICES/缓存（`generate_sbom.py --refresh` + `generate_notices.py`）。
+- **测试**：`run_test_report.py` **1115 passed / 0 failed（rust 409 + frontend 450 + scripts 256），PASS**；`pnpm build`、`cargo fmt --check`、`cargo clippy -D warnings`、许可证三项 `--check` 全绿。

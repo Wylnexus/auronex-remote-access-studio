@@ -10,10 +10,9 @@
 //! In recovery mode `db` points at an in-memory placeholder; commands that
 //! need real data must call [`AppState::require_db`] first (RT-11-16).
 //!
-//! 为防止每次重连/刷新都重新读取系统钥匙串（macOS 会再次弹出钥匙串授权框），
-//! 这里只保留*进程内*的已保存密码缓存：键为主机 id + 凭据引用（引用变化或
-//! 删除/清除密码时立即失效），值只在内存中，绝不落盘、写日志或发事件；进程
-//! 退出即消失。首次读取仍走系统凭据库（系统自身可能要求一次授权）。
+//! 这里只保留*进程内*的会话密码表：SSH/SFTP 连接成功后记住主机密码，供本次
+//! 运行期间的重连/刷新/新建子标签自动复用；应用退出即消失，绝不落盘、写日志
+//! 或发事件，也不使用系统钥匙串。认证失败时立即清除对应条目。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -34,15 +33,8 @@ pub struct AppState {
     pub sftp: Arc<SftpManager>,
     /// Runtime paths, local log, startup report and DB availability.
     pub runtime: Arc<AppRuntime>,
-    /// 进程内已保存密码缓存（主机 id → 凭据引用 + 密码）。仅内存，绝不落盘/日志。
-    saved_passwords: Mutex<HashMap<String, CachedSavedPassword>>,
-}
-
-/// 一条进程内已保存密码缓存。`credential_ref` 防止主机引用变化后误用旧密码。
-#[derive(Clone)]
-struct CachedSavedPassword {
-    credential_ref: String,
-    password: String,
+    /// 进程内会话密码表（主机 id → 密码）。仅内存，绝不落盘/日志。
+    session_passwords: Mutex<HashMap<String, String>>,
 }
 
 impl AppState {
@@ -57,55 +49,40 @@ impl AppState {
             ssh,
             sftp,
             runtime,
-            saved_passwords: Mutex::new(HashMap::new()),
+            session_passwords: Mutex::new(HashMap::new()),
         }
     }
 
-    /// 读取进程内缓存的已保存密码；仅当主机当前 `credential_ref` 与缓存一致时命中。
-    /// 命中后重连/刷新/SSH+SFTP 复用都无需再次读取系统钥匙串。
-    pub fn cached_saved_password(&self, host_id: &str, credential_ref: &str) -> Option<String> {
+    /// 读取进程内会话密码（本次运行期间连接成功后记住的密码）。
+    pub fn session_password(&self, host_id: &str) -> Option<String> {
         let cache = self
-            .saved_passwords
+            .session_passwords
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        cache
-            .get(host_id)
-            .filter(|entry| entry.credential_ref == credential_ref)
-            .map(|entry| entry.password.clone())
+        cache.get(host_id).cloned()
     }
 
-    /// 写入进程内已保存密码缓存（保存成功或首次从钥匙串读取成功后调用）。
-    pub fn remember_saved_password(&self, host_id: &str, credential_ref: &str, password: &str) {
+    /// 连接成功后记住主机密码（仅内存；认证失败/删除主机时清除）。
+    pub fn remember_session_password(&self, host_id: &str, password: &str) {
         let mut cache = self
-            .saved_passwords
+            .session_passwords
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        cache.insert(
-            host_id.to_string(),
-            CachedSavedPassword {
-                credential_ref: credential_ref.to_string(),
-                password: password.to_string(),
-            },
-        );
+        cache.insert(host_id.to_string(), password.to_string());
     }
 
-    /// 清除某个主机的进程内已保存密码缓存（删除主机/清除密码/新密码保存时调用）。
-    pub fn forget_saved_password(&self, host_id: &str) {
+    /// 清除某个主机的会话密码（认证失败/删除主机/编辑主机时调用）。
+    pub fn forget_session_password(&self, host_id: &str) {
         let mut cache = self
-            .saved_passwords
+            .session_passwords
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         cache.remove(host_id);
     }
 
-    /// 清空全部进程内密码缓存（测试用）。
-    #[cfg(test)]
-    pub fn clear_saved_password_cache(&self) {
-        let mut cache = self
-            .saved_passwords
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        cache.clear();
+    /// 是否已在本次运行中记住该主机密码（非秘密；用于 UI 自动连接提示）。
+    pub fn has_session_password(&self, host_id: &str) -> bool {
+        self.session_password(host_id).is_some()
     }
 
     /// Returns the real database handle only when it is safe to use.

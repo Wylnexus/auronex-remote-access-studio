@@ -8,6 +8,15 @@
     "source": "crates.io",
     "version": "2.0.1"
   },
+  "adler32furious@0.1.2": {
+    "checksum": "5a7de6b57eacbfc41e2b56113b8ddc1e884ec7f65c10f8613d90923444f195bc",
+    "homepage": null,
+    "license": "MIT OR Apache-2.0",
+    "name": "adler32furious",
+    "repository": "https://github.com/srijs/adler32furious",
+    "source": "crates.io",
+    "version": "0.1.2"
+  },
   "aead@0.6.1": {
     "checksum": "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99",
     "homepage": null,
@@ -71,15 +80,6 @@
     "source": "crates.io",
     "version": "1.0.105"
   },
-  "apple-native-keyring-store@1.0.3": {
-    "checksum": "02e465454e78fda6f7cd9dab7eb47518ca28c59b1bc392ca865af61452741dd3",
-    "homepage": "https://github.com/open-source-cooperative/keyring-rs/wiki/Keyring",
-    "license": "MIT OR Apache-2.0",
-    "name": "apple-native-keyring-store",
-    "repository": "https://github.com/open-source-cooperative/apple-native-keyring-store",
-    "source": "crates.io",
-    "version": "1.0.3"
-  },
   "argon2@0.6.0": {
     "checksum": "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c",
     "homepage": "https://github.com/RustCrypto/password-hashes/tree/master/argon2",
@@ -89,15 +89,6 @@
     "source": "crates.io",
     "version": "0.6.0"
   },
-  "async-broadcast@0.7.2": {
-    "checksum": "435a87a52755b8f27fcf321ac4f04b2802e337c8c4872923137471ec39c37532",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "async-broadcast",
-    "repository": "https://github.com/smol-rs/async-broadcast",
-    "source": "crates.io",
-    "version": "0.7.2"
-  },
   "async-channel@2.5.0": {
     "checksum": "924ed96dd52d1b75e9c1a3e6275715fd320f5f9439fb5a4a11fa51f4221158d2",
     "homepage": null,
@@ -106,78 +97,6 @@
     "repository": "https://github.com/smol-rs/async-channel",
     "source": "crates.io",
     "version": "2.5.0"
-  },
-  "async-executor@1.14.1": {
-    "checksum": "f426a31126c735126297bc5ea7a521263c9faff4f63ca415267ee625651c4f37",
-    "homepage": null,
-    "license": "Apache-2.0 OR MIT",
-    "name": "async-executor",
-    "repository": "https://github.com/smol-rs/async-executor",
-    "source": "crates.io",
-    "version": "1.14.1"
-  },
-  "async-io@2.6.0": {
-    "checksum": "456b8a8feb6f42d237746d4b3e9a178494627745c3c56c6ea55d92ba50d026fc",
-    "homepage": null,
-    "license": "Apache-2.0 OR MIT",
-    "name": "async-io",
-    "repository": "https://github.com/smol-rs/async-io",
-    "source": "crates.io",
-    "version": "2.6.0"
-  },
-  "async-lock@3.5.0": {
-    "checksum": "0876700b0d007ad25d5508865a4259c3af9af6d296bf663a0d586d0bc3369f6f",
-    "homepage": null,
-    "license": "Apache-2.0 OR MIT",
-    "name": "async-lock",
-    "repository": "https://github.com/smol-rs/async-lock",
-    "source": "crates.io",
-    "version": "3.5.0"
-  },
-  "async-process@2.6.0": {
-    "checksum": "9d70bec07044e0c42fcd4189783da1f378c3664e63145570fe43599b76a7dfba",
-    "homepage": null,
-    "license": "Apache-2.0 OR MIT",
-    "name": "async-process",
-    "repository": "https://github.com/smol-rs/async-process",
-    "source": "crates.io",
-    "version": "2.6.0"
-  },
-  "async-recursion@1.2.0": {
-    "checksum": "4f8abc12baad266b1c8cec146854c195b5864b4221d4b2ca7296a7ae82d9e451",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "async-recursion",
-    "repository": "https://github.com/dcchut/async-recursion",
-    "source": "crates.io",
-    "version": "1.2.0"
-  },
-  "async-signal@0.2.15": {
-    "checksum": "779776577c3b472c39320a898d999b19e3d31f416bfb5818df71c2f50dc5b17b",
-    "homepage": null,
-    "license": "Apache-2.0 OR MIT",
-    "name": "async-signal",
-    "repository": "https://github.com/smol-rs/async-signal",
-    "source": "crates.io",
-    "version": "0.2.15"
-  },
-  "async-task@4.8.0": {
-    "checksum": "ba73fde82d895a41b0f864a3657264424d9804474e343edc5ca2a4a804218736",
-    "homepage": null,
-    "license": "Apache-2.0 OR MIT",
-    "name": "async-task",
-    "repository": "https://github.com/smol-rs/async-task",
-    "source": "crates.io",
-    "version": "4.8.0"
-  },
-  "async-trait@0.1.92": {
-    "checksum": "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "async-trait",
-    "repository": "https://github.com/dtolnay/async-trait",
-    "source": "crates.io",
-    "version": "0.1.92"
   },
   "atk-sys@0.19.0": {
     "checksum": "56fd0f13d1dedae306538653b8e42034a2260d1ac3ee920e7a5c31475d7184a5",
@@ -296,14 +215,14 @@
     "source": "crates.io",
     "version": "0.10.2"
   },
-  "bitflags@2.13.2": {
-    "checksum": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06",
+  "bitflags@2.13.3": {
+    "checksum": "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6",
     "homepage": "https://github.com/bitflags/bitflags",
     "license": "MIT OR Apache-2.0",
     "name": "bitflags",
     "repository": "https://github.com/bitflags/bitflags",
     "source": "crates.io",
-    "version": "2.13.2"
+    "version": "2.13.3"
   },
   "blake2@0.11.0": {
     "checksum": "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f",
@@ -314,14 +233,14 @@
     "source": "crates.io",
     "version": "0.11.0"
   },
-  "block-buffer@0.12.2": {
-    "checksum": "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7",
+  "block-buffer@0.12.3": {
+    "checksum": "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "block-buffer",
     "repository": "https://github.com/RustCrypto/utils",
     "source": "crates.io",
-    "version": "0.12.2"
+    "version": "0.12.3"
   },
   "block-padding@0.4.2": {
     "checksum": "710f1dd022ef4e93f8a438b4ba958de7f64308434fa6a87104481645cc30068b",
@@ -340,15 +259,6 @@
     "repository": "https://github.com/madsmtm/objc2",
     "source": "crates.io",
     "version": "0.6.2"
-  },
-  "blocking@1.7.0": {
-    "checksum": "a70e4329df6cb94385eed412ec92375c3cdd8a6e502493d1229b6414e4036dfa",
-    "homepage": null,
-    "license": "Apache-2.0 OR MIT",
-    "name": "blocking",
-    "repository": "https://github.com/smol-rs/blocking",
-    "source": "crates.io",
-    "version": "1.7.0"
   },
   "blowfish@0.10.0": {
     "checksum": "62ce3946557b35e71d1bbe07ec385073ce9eda05043f95de134eb578fcf1a298",
@@ -449,14 +359,14 @@
     "source": "crates.io",
     "version": "1.2.6"
   },
-  "cargo-platform@0.3.3": {
-    "checksum": "dd0061da739915fae12ea00e16397555ed4371a6bb285431aab930f61b0aa4ba",
+  "cargo-platform@0.3.5": {
+    "checksum": "f0aa8ee19b1d5c1b18522f23aa3a3d34781aea3ea82de3332bbb588df666b2b7",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "cargo-platform",
     "repository": "https://github.com/rust-lang/cargo",
     "source": "crates.io",
-    "version": "0.3.3"
+    "version": "0.3.5"
   },
   "cargo_metadata@0.23.1": {
     "checksum": "ef987d17b0a113becdd19d3d0022d04d7ef41f9efe4f3fb63ac44ba61df3ade9",
@@ -485,14 +395,14 @@
     "source": "crates.io",
     "version": "0.2.1"
   },
-  "cc@1.14.0": {
-    "checksum": "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9",
+  "cc@1.16.0": {
+    "checksum": "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4",
     "homepage": "https://github.com/rust-lang/cc-rs",
     "license": "MIT OR Apache-2.0",
     "name": "cc",
     "repository": "https://github.com/rust-lang/cc-rs",
     "source": "crates.io",
-    "version": "1.14.0"
+    "version": "1.16.0"
   },
   "cesu8@1.1.0": {
     "checksum": "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c",
@@ -548,14 +458,14 @@
     "source": "crates.io",
     "version": "0.10.2"
   },
-  "cipher@0.5.2": {
-    "checksum": "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c",
+  "cipher@0.5.3": {
+    "checksum": "45b4c992923b8e9b6bbf40cbc26a6e531c07c128d8baf2ec9ff67fddbfaf88b5",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "cipher",
     "repository": "https://github.com/RustCrypto/traits",
     "source": "crates.io",
-    "version": "0.5.2"
+    "version": "0.5.3"
   },
   "cmake@0.1.58": {
     "checksum": "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678",
@@ -782,14 +692,14 @@
     "source": "crates.io",
     "version": "0.1.1"
   },
-  "curve25519-dalek@5.1.0": {
-    "checksum": "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f",
+  "curve25519-dalek@5.1.1": {
+    "checksum": "6c9d0676e79dd3ef3a892be92b0f85c903a7a26b8ddd51f6af3eee884bfcdb57",
     "homepage": "https://github.com/dalek-cryptography/curve25519-dalek",
     "license": "BSD-3-Clause",
     "name": "curve25519-dalek",
     "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
     "source": "crates.io",
-    "version": "5.1.0"
+    "version": "5.1.1"
   },
   "darling@0.24.1": {
     "checksum": "ed17f5901b6630b993ca003def43f2f8ef4014fc13b047b57aad617ff32bc2ec",
@@ -827,14 +737,14 @@
     "source": "crates.io",
     "version": "6.2.1"
   },
-  "data-encoding@2.11.1": {
-    "checksum": "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06",
+  "data-encoding@2.12.0": {
+    "checksum": "759826d540d3707afbe81a6bf65c19d99a57c83859d0b79679db04f0513c2a92",
     "homepage": null,
     "license": "MIT",
     "name": "data-encoding",
     "repository": "https://github.com/ia0/data-encoding",
     "source": "crates.io",
-    "version": "2.11.1"
+    "version": "2.12.0"
   },
   "dbus@0.9.12": {
     "checksum": "3ab69f03cc8c4340c9c8e315114e1658e6775a9b16a04357973aa21cec22b32e",
@@ -962,14 +872,14 @@
     "source": "crates.io",
     "version": "0.4.3"
   },
-  "dom_query@0.30.0": {
-    "checksum": "b35b4f772a1a8b88e5545a67c2d3a62a93d4edccc5a68f2145fe52e39c96d275",
+  "dom_query@0.30.1": {
+    "checksum": "8e6286eca0cd183d236fad42b846e59e925d6cba6e948173d0b2335531346c94",
     "homepage": null,
     "license": "MIT",
     "name": "dom_query",
     "repository": "https://github.com/niklak/dom_query",
     "source": "crates.io",
-    "version": "0.30.0"
+    "version": "0.30.1"
   },
   "dpi@0.1.2": {
     "checksum": "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76",
@@ -1070,15 +980,6 @@
     "source": "crates.io",
     "version": "1.2.2"
   },
-  "endi@1.1.1": {
-    "checksum": "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099",
-    "homepage": null,
-    "license": "MIT",
-    "name": "endi",
-    "repository": "https://github.com/zeenix/endi",
-    "source": "crates.io",
-    "version": "1.1.1"
-  },
   "enum_dispatch@0.3.13": {
     "checksum": "aa18ce2bc66555b3218614519ac839ddb759a7d6720732f979ef8d13be147ecd",
     "homepage": null,
@@ -1087,24 +988,6 @@
     "repository": "https://gitlab.com/antonok/enum_dispatch",
     "source": "crates.io",
     "version": "0.3.13"
-  },
-  "enumflags2@0.7.12": {
-    "checksum": "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "enumflags2",
-    "repository": "https://github.com/meithecatte/enumflags2",
-    "source": "crates.io",
-    "version": "0.7.12"
-  },
-  "enumflags2_derive@0.7.12": {
-    "checksum": "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "enumflags2_derive",
-    "repository": "https://github.com/meithecatte/enumflags2",
-    "source": "crates.io",
-    "version": "0.7.12"
   },
   "equivalent@1.0.3": {
     "checksum": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
@@ -1205,14 +1088,14 @@
     "source": "crates.io",
     "version": "0.3.0"
   },
-  "field-offset@0.3.6": {
-    "checksum": "38e2275cc4e4fc009b0669731a1e5ab7ebf11f469eaede2bab9309a5b4d6057f",
+  "field-offset@0.3.8": {
+    "checksum": "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "field-offset",
     "repository": "https://github.com/Diggsey/rust-field-offset",
     "source": "crates.io",
-    "version": "0.3.6"
+    "version": "0.3.8"
   },
   "find-msvc-tools@0.1.18": {
     "checksum": "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1",
@@ -1223,14 +1106,14 @@
     "source": "crates.io",
     "version": "0.1.18"
   },
-  "flate2@1.1.11": {
-    "checksum": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4",
+  "flate2@1.2.0": {
+    "checksum": "975a0ab832310b6b56696e262b2e54af2f39ef6bdf51a5b82a2f559d5e3986c7",
     "homepage": "https://github.com/rust-lang/flate2-rs",
     "license": "MIT OR Apache-2.0",
     "name": "flate2",
     "repository": "https://github.com/rust-lang/flate2-rs",
     "source": "crates.io",
-    "version": "1.1.11"
+    "version": "1.2.0"
   },
   "fnv@1.0.7": {
     "checksum": "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1",
@@ -1321,15 +1204,6 @@
     "repository": "https://github.com/rust-lang/futures-rs",
     "source": "crates.io",
     "version": "0.3.34"
-  },
-  "futures-lite@2.7.0": {
-    "checksum": "28aadd44bf60a243dd4f49b467a5ff30fee9e4dbaed326795d433ffa8a561730",
-    "homepage": "https://github.com/smol-rs/futures-lite",
-    "license": "Apache-2.0 OR MIT",
-    "name": "futures-lite",
-    "repository": "https://github.com/smol-rs/futures-lite",
-    "source": "crates.io",
-    "version": "2.7.0"
   },
   "futures-macro@0.3.34": {
     "checksum": "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44",
@@ -1609,15 +1483,6 @@
     "repository": "https://github.com/withoutboats/heck",
     "source": "crates.io",
     "version": "0.5.0"
-  },
-  "hermit-abi@0.5.3": {
-    "checksum": "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "hermit-abi",
-    "repository": "https://github.com/hermit-os/hermit-rs",
-    "source": "crates.io",
-    "version": "0.5.3"
   },
   "hex-literal@1.1.0": {
     "checksum": "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1",
@@ -1961,14 +1826,14 @@
     "source": "crates.io",
     "version": "0.1.36"
   },
-  "js-sys@0.3.107": {
-    "checksum": "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a",
+  "js-sys@0.3.108": {
+    "checksum": "33915f1f0a132c7128a9498205a2a52446ad796544e3e3b95dda059c48b7a849",
     "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
     "license": "MIT OR Apache-2.0",
     "name": "js-sys",
     "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys",
     "source": "crates.io",
-    "version": "0.3.107"
+    "version": "0.3.108"
   },
   "json-patch@5.0.0": {
     "checksum": "aa295c8f71b9bad32d060e0e145f96dcba0cc6c6171e129646140d1c96b05617",
@@ -2015,24 +1880,6 @@
     "source": "crates.io",
     "version": "0.8.3"
   },
-  "keyring-core@1.1.0": {
-    "checksum": "281c851dbae0de36d405299dd463126df4826dc32665c1314e931696b8cdee77",
-    "homepage": "https://github.com/open-source-cooperative/keyring-core",
-    "license": "MIT OR Apache-2.0",
-    "name": "keyring-core",
-    "repository": "https://github.com/open-source-cooperative/keyring-core",
-    "source": "crates.io",
-    "version": "1.1.0"
-  },
-  "keyring@4.2.0": {
-    "checksum": "2270074a3d26bcac93c1dc5d2845eb4c089e8d761ccf6e0ea266a16004640627",
-    "homepage": "https://github.com/open-source-cooperative/keyring-rs/wiki/Keyring",
-    "license": "MIT OR Apache-2.0",
-    "name": "keyring",
-    "repository": "https://github.com/open-source-cooperative/keyring-rs",
-    "source": "crates.io",
-    "version": "4.2.0"
-  },
   "libappindicator-sys@0.10.0": {
     "checksum": "0b76d3d67eb285f611b14654cd097f52eb7e83acc2b59913147f8ac695b61149",
     "homepage": null,
@@ -2051,14 +1898,14 @@
     "source": "crates.io",
     "version": "0.10.0"
   },
-  "libc@0.2.191": {
-    "checksum": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
+  "libc@0.2.192": {
+    "checksum": "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "libc",
     "repository": "https://github.com/rust-lang/libc",
     "source": "crates.io",
-    "version": "0.2.191"
+    "version": "0.2.192"
   },
   "libdbus-sys@0.2.7": {
     "checksum": "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043",
@@ -2240,14 +2087,14 @@
     "source": "crates.io",
     "version": "0.2.7"
   },
-  "muda@0.22.2": {
-    "checksum": "3e7609cfd65ff44fcff6158e8213370778297a978c1bc0633be63a79b8900a73",
+  "muda@0.22.3": {
+    "checksum": "a5073c48b89ec3e90a41614d8cce4872454709a1247ff1dd7e78796fd7ff6343",
     "homepage": null,
     "license": "Apache-2.0 OR MIT",
     "name": "muda",
     "repository": "https://github.com/tauri-apps/muda",
     "source": "crates.io",
-    "version": "0.22.2"
+    "version": "0.22.3"
   },
   "ndk-context@0.1.1": {
     "checksum": "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b",
@@ -2294,15 +2141,6 @@
     "source": "crates.io",
     "version": "0.31.4"
   },
-  "num-bigint@0.4.8": {
-    "checksum": "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367",
-    "homepage": "https://github.com/rust-num/num-bigint",
-    "license": "MIT OR Apache-2.0",
-    "name": "num-bigint",
-    "repository": "https://github.com/rust-num/num-bigint",
-    "source": "crates.io",
-    "version": "0.4.8"
-  },
   "num-bigint@0.5.1": {
     "checksum": "93e7820bc0a80a0238e650327316f929ba18d5be054b647490a3a6a339f3e7c0",
     "homepage": "https://github.com/rust-num/num-bigint",
@@ -2311,15 +2149,6 @@
     "repository": "https://github.com/rust-num/num-bigint",
     "source": "crates.io",
     "version": "0.5.1"
-  },
-  "num-complex@0.4.6": {
-    "checksum": "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495",
-    "homepage": "https://github.com/rust-num/num-complex",
-    "license": "MIT OR Apache-2.0",
-    "name": "num-complex",
-    "repository": "https://github.com/rust-num/num-complex",
-    "source": "crates.io",
-    "version": "0.4.6"
   },
   "num-conv@0.2.2": {
     "checksum": "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441",
@@ -2339,24 +2168,6 @@
     "source": "crates.io",
     "version": "0.1.47"
   },
-  "num-iter@0.1.46": {
-    "checksum": "c92800bd69a1eac91786bcfe9da64a897eb72911b8dc3095decbd07429e8048b",
-    "homepage": "https://github.com/rust-num/num-iter",
-    "license": "MIT OR Apache-2.0",
-    "name": "num-iter",
-    "repository": "https://github.com/rust-num/num-iter",
-    "source": "crates.io",
-    "version": "0.1.46"
-  },
-  "num-rational@0.4.2": {
-    "checksum": "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824",
-    "homepage": "https://github.com/rust-num/num-rational",
-    "license": "MIT OR Apache-2.0",
-    "name": "num-rational",
-    "repository": "https://github.com/rust-num/num-rational",
-    "source": "crates.io",
-    "version": "0.4.2"
-  },
   "num-traits@0.2.19": {
     "checksum": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
     "homepage": "https://github.com/rust-num/num-traits",
@@ -2366,32 +2177,23 @@
     "source": "crates.io",
     "version": "0.2.19"
   },
-  "num@0.4.3": {
-    "checksum": "35bd024e8b2ff75562e5f34e7f4905839deb4b22955ef5e73d2fea1b9813cb23",
-    "homepage": "https://github.com/rust-num/num",
-    "license": "MIT OR Apache-2.0",
-    "name": "num",
-    "repository": "https://github.com/rust-num/num",
-    "source": "crates.io",
-    "version": "0.4.3"
-  },
-  "num_enum@0.7.6": {
-    "checksum": "5d0bca838442ec211fa11de3a8b0e0e8f3a4522575b5c4c06ed722e005036f26",
+  "num_enum@0.7.7": {
+    "checksum": "3366ff2f9d8e9a371fafcbf03e1b747312f1f0cbdb188bfab2dd17e97f825a24",
     "homepage": null,
     "license": "BSD-3-Clause OR MIT OR Apache-2.0",
     "name": "num_enum",
     "repository": "https://github.com/illicitonion/num_enum",
     "source": "crates.io",
-    "version": "0.7.6"
+    "version": "0.7.7"
   },
-  "num_enum_derive@0.7.6": {
-    "checksum": "680998035259dcfcafe653688bf2aa6d3e2dc05e98be6ab46afb089dc84f1df8",
+  "num_enum_derive@0.7.7": {
+    "checksum": "b91242475ccaa0ffebbaf838d3d463cb942504f3300d4db21288b8b9adefea68",
     "homepage": null,
     "license": "BSD-3-Clause OR MIT OR Apache-2.0",
     "name": "num_enum_derive",
     "repository": "https://github.com/illicitonion/num_enum",
     "source": "crates.io",
-    "version": "0.7.6"
+    "version": "0.7.7"
   },
   "objc2-app-kit@0.3.2": {
     "checksum": "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c",
@@ -2561,15 +2363,6 @@
     "license": "MPL-2.0",
     "name": "option-ext",
     "repository": "https://github.com/soc/option-ext",
-    "source": "crates.io",
-    "version": "0.2.0"
-  },
-  "ordered-stream@0.2.0": {
-    "checksum": "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "ordered-stream",
-    "repository": "https://github.com/danieldg/ordered-stream",
     "source": "crates.io",
     "version": "0.2.0"
   },
@@ -2753,15 +2546,6 @@
     "source": "crates.io",
     "version": "0.2.19"
   },
-  "piper@0.2.5": {
-    "checksum": "c835479a4443ded371d6c535cbfd8d31ad92c5d23ae9770a61bc155e4992a3c1",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "piper",
-    "repository": "https://github.com/smol-rs/piper",
-    "source": "crates.io",
-    "version": "0.2.5"
-  },
   "pkcs1@0.8.0": {
     "checksum": "6250dd7321adbe93d12b750aee0ced159fd13e77f625edcdf1cb6f83cd99f650",
     "homepage": "https://github.com/RustCrypto/formats/tree/master/pkcs1",
@@ -2798,14 +2582,14 @@
     "source": "crates.io",
     "version": "0.3.34"
   },
-  "plist@1.10.5": {
-    "checksum": "cb7a42747bbcc4374e6922a15040dccacf720e4ce48a77e668f7116b9aa19a0a",
+  "plist@1.11.0": {
+    "checksum": "24b7d8d5181a0c291c2d97c98490da4bc3bd8968c4826523d80f6f5b04e60a0e",
     "homepage": null,
     "license": "MIT",
     "name": "plist",
     "repository": "https://github.com/ebarnard/rust-plist",
     "source": "crates.io",
-    "version": "1.10.5"
+    "version": "1.11.0"
   },
   "png@0.18.1": {
     "checksum": "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61",
@@ -2815,15 +2599,6 @@
     "repository": "https://github.com/image-rs/image-png",
     "source": "crates.io",
     "version": "0.18.1"
-  },
-  "polling@3.12.0": {
-    "checksum": "7ef68681b8567f8908e84dbaf3e0ca8d6200671d9c4b6b791b6ced20341465bb",
-    "homepage": null,
-    "license": "Apache-2.0 OR MIT",
-    "name": "polling",
-    "repository": "https://github.com/smol-rs/polling",
-    "source": "crates.io",
-    "version": "3.12.0"
   },
   "poly1305@0.9.1": {
     "checksum": "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c",
@@ -2915,14 +2690,14 @@
     "source": "crates.io",
     "version": "3.5.0"
   },
-  "proc-macro2@1.0.107": {
-    "checksum": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
+  "proc-macro2@1.0.113": {
+    "checksum": "00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "proc-macro2",
     "repository": "https://github.com/dtolnay/proc-macro2",
     "source": "crates.io",
-    "version": "1.0.107"
+    "version": "1.0.113"
   },
   "proptest@1.12.0": {
     "checksum": "b8530004ccb15eae51c7e40009fbe317f341f804db54dc033eec1c50be28cfa0",
@@ -3158,14 +2933,14 @@
     "source": "crates.io",
     "version": "0.4.1"
   },
-  "rustix@1.1.6": {
-    "checksum": "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa",
+  "rustix@1.1.7": {
+    "checksum": "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51",
     "homepage": null,
     "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
     "name": "rustix",
     "repository": "https://github.com/bytecodealliance/rustix",
     "source": "crates.io",
-    "version": "1.1.6"
+    "version": "1.1.7"
   },
   "rustversion@1.0.23": {
     "checksum": "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f",
@@ -3247,33 +3022,6 @@
     "repository": "https://github.com/RustCrypto/formats",
     "source": "crates.io",
     "version": "0.8.1"
-  },
-  "secret-service@5.2.0": {
-    "checksum": "5107b24b91445dd2aa449a258a1807b63240942157292354dc5bfdbeb8bc6db8",
-    "homepage": "https://github.com/hwchen/secret-service-rs.git",
-    "license": "MIT OR Apache-2.0",
-    "name": "secret-service",
-    "repository": "https://github.com/hwchen/secret-service-rs",
-    "source": "crates.io",
-    "version": "5.2.0"
-  },
-  "security-framework-sys@2.17.0": {
-    "checksum": "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3",
-    "homepage": "https://lib.rs/crates/security-framework-sys",
-    "license": "MIT OR Apache-2.0",
-    "name": "security-framework-sys",
-    "repository": "https://github.com/kornelski/rust-security-framework",
-    "source": "crates.io",
-    "version": "2.17.0"
-  },
-  "security-framework@3.7.0": {
-    "checksum": "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d",
-    "homepage": "https://lib.rs/crates/security_framework",
-    "license": "MIT OR Apache-2.0",
-    "name": "security-framework",
-    "repository": "https://github.com/kornelski/rust-security-framework",
-    "source": "crates.io",
-    "version": "3.7.0"
   },
   "selectors@0.41.0": {
     "checksum": "8322aebea94a6cc288ff884e8a49bdbceef60206c400c6c46d22e62fc4fd91a6",
@@ -3473,15 +3221,6 @@
     "source": "crates.io",
     "version": "2.0.1"
   },
-  "signal-hook-registry@1.4.9": {
-    "checksum": "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34",
-    "homepage": null,
-    "license": "MIT OR Apache-2.0",
-    "name": "signal-hook-registry",
-    "repository": "https://github.com/vorner/signal-hook",
-    "source": "crates.io",
-    "version": "1.4.9"
-  },
   "signature@3.0.0": {
     "checksum": "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5",
     "homepage": null,
@@ -3500,14 +3239,23 @@
     "source": "crates.io",
     "version": "0.3.10"
   },
-  "siphasher@1.0.5": {
-    "checksum": "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e",
+  "siphasher@1.0.6": {
+    "checksum": "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "siphasher",
     "repository": "https://github.com/jedisct1/rust-siphash",
     "source": "crates.io",
-    "version": "1.0.5"
+    "version": "1.0.6"
+  },
+  "sirocco@0.4.3": {
+    "checksum": "fe0bb60b4d32f2b470fe03345e9595395ea33f6ae1e41d2b2d83a8d7efe03fab",
+    "homepage": null,
+    "license": "MIT OR Apache-2.0",
+    "name": "sirocco",
+    "repository": "https://github.com/srijs/sirocco",
+    "source": "crates.io",
+    "version": "0.4.3"
   },
   "slab@0.4.12": {
     "checksum": "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5",
@@ -3518,14 +3266,14 @@
     "source": "crates.io",
     "version": "0.4.12"
   },
-  "smallvec@1.16.6": {
-    "checksum": "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59",
+  "smallvec@1.16.7": {
+    "checksum": "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b",
     "homepage": "https://smallvec.rs",
     "license": "MIT OR Apache-2.0",
     "name": "smallvec",
     "repository": "https://github.com/smallvec/smallvec",
     "source": "crates.io",
-    "version": "1.16.6"
+    "version": "1.16.7"
   },
   "socket2@0.6.7": {
     "checksum": "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b",
@@ -3590,23 +3338,23 @@
     "source": "crates.io",
     "version": "0.4.0"
   },
-  "ssh-derive@0.4.2": {
-    "checksum": "1f3ee6c86c2c0ca12fb0d6e0ab534b17fb477ea4a9c80444b5c029f801b925fe",
+  "ssh-derive@0.4.3": {
+    "checksum": "36327c949ab43323a999740faa9e2ff723fff285b1e3837d8e3f0d2059d8d02b",
     "homepage": "https://github.com/RustCrypto/SSH/tree/master/ssh-derive",
     "license": "Apache-2.0 OR MIT",
     "name": "ssh-derive",
     "repository": "https://github.com/RustCrypto/SSH",
     "source": "crates.io",
-    "version": "0.4.2"
+    "version": "0.4.3"
   },
-  "ssh-encoding@0.4.2": {
-    "checksum": "9e3fce4dfaa4d4a2ea59d9d7deb463460fb8c0419acd0ca8614578c737fd219f",
+  "ssh-encoding@0.4.4": {
+    "checksum": "d1b3e0b0db8b8a641b315b752b6b2578b8e3c2ee0551851054f0148fc2e47b44",
     "homepage": "https://github.com/RustCrypto/SSH/tree/master/ssh-encoding",
     "license": "Apache-2.0 OR MIT",
     "name": "ssh-encoding",
     "repository": "https://github.com/RustCrypto/SSH",
     "source": "crates.io",
-    "version": "0.4.2"
+    "version": "0.4.4"
   },
   "ssh-key@0.7.1": {
     "checksum": "4d3568b7d177c15e3bfe93292648d8178e02069367a4a59721a921e98b993260",
@@ -3689,14 +3437,14 @@
     "source": "crates.io",
     "version": "2.0.119"
   },
-  "syn@3.0.10": {
-    "checksum": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79",
+  "syn@3.0.12": {
+    "checksum": "b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "syn",
     "repository": "https://github.com/dtolnay/syn",
     "source": "crates.io",
-    "version": "3.0.10"
+    "version": "3.0.12"
   },
   "sync_wrapper@1.0.3": {
     "checksum": "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb",
@@ -3860,14 +3608,14 @@
     "source": "crates.io",
     "version": "1.0.69"
   },
-  "thiserror-impl@2.0.21": {
-    "checksum": "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524",
+  "thiserror-impl@2.0.27": {
+    "checksum": "8affb847cf9e2042115052c2c7103652ebffd3a83225849e2434b0266e7a0e1f",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "thiserror-impl",
     "repository": "https://github.com/dtolnay/thiserror",
     "source": "crates.io",
-    "version": "2.0.21"
+    "version": "2.0.27"
   },
   "thiserror@1.0.69": {
     "checksum": "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52",
@@ -3878,14 +3626,14 @@
     "source": "crates.io",
     "version": "1.0.69"
   },
-  "thiserror@2.0.21": {
-    "checksum": "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e",
+  "thiserror@2.0.27": {
+    "checksum": "ea02127266918ef4da7ab8c4599b7fbd21e7bc6627fc2454b9834b3a17cfb7c6",
     "homepage": null,
     "license": "MIT OR Apache-2.0",
     "name": "thiserror",
     "repository": "https://github.com/dtolnay/thiserror",
     "source": "crates.io",
-    "version": "2.0.21"
+    "version": "2.0.27"
   },
   "time-core@0.1.9": {
     "checksum": "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109",
@@ -3941,14 +3689,14 @@
     "source": "crates.io",
     "version": "0.7.20"
   },
-  "tokio@1.54.2": {
-    "checksum": "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312",
+  "tokio@1.55.1": {
+    "checksum": "a24fcb985fb3225094813ef0a31bf46ac93c9cae3c875f0930cf111b55c347ec",
     "homepage": "https://tokio.rs",
     "license": "MIT",
     "name": "tokio",
     "repository": "https://github.com/tokio-rs/tokio",
     "source": "crates.io",
-    "version": "1.54.2"
+    "version": "1.55.1"
   },
   "toml@1.2.3+spec-1.1.0": {
     "checksum": "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073",
@@ -4031,15 +3779,6 @@
     "source": "crates.io",
     "version": "0.5.3"
   },
-  "tracing-attributes@0.1.32": {
-    "checksum": "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64",
-    "homepage": "https://tokio.rs",
-    "license": "MIT",
-    "name": "tracing-attributes",
-    "repository": "https://github.com/tokio-rs/tracing",
-    "source": "crates.io",
-    "version": "0.1.32"
-  },
   "tracing-core@0.1.37": {
     "checksum": "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f",
     "homepage": "https://tokio.rs",
@@ -4093,15 +3832,6 @@
     "repository": "https://github.com/paholg/typenum",
     "source": "crates.io",
     "version": "1.20.1"
-  },
-  "uds_windows@1.2.1": {
-    "checksum": "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e",
-    "homepage": null,
-    "license": "MIT",
-    "name": "uds_windows",
-    "repository": "https://github.com/haraldh/rust_uds_windows",
-    "source": "crates.io",
-    "version": "1.2.1"
   },
   "unarray@0.1.4": {
     "checksum": "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94",
@@ -4175,14 +3905,14 @@
     "source": "crates.io",
     "version": "1.0.0"
   },
-  "uuid@1.29.3": {
-    "checksum": "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64",
+  "uuid@1.30.0": {
+    "checksum": "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b",
     "homepage": null,
     "license": "Apache-2.0 OR MIT",
     "name": "uuid",
     "repository": "https://github.com/uuid-rs/uuid",
     "source": "crates.io",
-    "version": "1.29.3"
+    "version": "1.30.0"
   },
   "vcpkg@0.2.15": {
     "checksum": "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426",
@@ -4274,50 +4004,50 @@
     "source": "crates.io",
     "version": "1.0.4+wasi-0.2.12"
   },
-  "wasm-bindgen-futures@0.4.80": {
-    "checksum": "5e14e0327cb5368ad60ccb22d04a9827a693c95a926d8d125e9fa39e0baec501",
+  "wasm-bindgen-futures@0.4.81": {
+    "checksum": "251b574f4957d9436b8af2536b4a26570593b4d752187881b07d9e231d5e608c",
     "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
     "license": "MIT OR Apache-2.0",
     "name": "wasm-bindgen-futures",
     "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/futures",
     "source": "crates.io",
-    "version": "0.4.80"
+    "version": "0.4.81"
   },
-  "wasm-bindgen-macro-support@0.2.130": {
-    "checksum": "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a",
+  "wasm-bindgen-macro-support@0.2.131": {
+    "checksum": "7ee02243e690d838d8614750216a99a50c90d06273916bfe0fc863c708b95fe1",
     "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
     "license": "MIT OR Apache-2.0",
     "name": "wasm-bindgen-macro-support",
     "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support",
     "source": "crates.io",
-    "version": "0.2.130"
+    "version": "0.2.131"
   },
-  "wasm-bindgen-macro@0.2.130": {
-    "checksum": "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9",
+  "wasm-bindgen-macro@0.2.131": {
+    "checksum": "d872aa2e0562d356030319721e531a8ed7d9a5993665fdbec34164f39b91b1a8",
     "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
     "license": "MIT OR Apache-2.0",
     "name": "wasm-bindgen-macro",
     "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro",
     "source": "crates.io",
-    "version": "0.2.130"
+    "version": "0.2.131"
   },
-  "wasm-bindgen-shared@0.2.130": {
-    "checksum": "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e",
+  "wasm-bindgen-shared@0.2.131": {
+    "checksum": "dade1fafdb9d96e4fe7a4797eab844745770c213fed7782d44f9315167bc87b4",
     "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
     "license": "MIT OR Apache-2.0",
     "name": "wasm-bindgen-shared",
     "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared",
     "source": "crates.io",
-    "version": "0.2.130"
+    "version": "0.2.131"
   },
-  "wasm-bindgen@0.2.130": {
-    "checksum": "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c",
+  "wasm-bindgen@0.2.131": {
+    "checksum": "18e5f814917065b8ddd19846d13f505774b4a5467eecb0bbe8d4b09212855868",
     "homepage": "https://wasm-bindgen.github.io/wasm-bindgen",
     "license": "MIT OR Apache-2.0",
     "name": "wasm-bindgen",
     "repository": "https://github.com/wasm-bindgen/wasm-bindgen",
     "source": "crates.io",
-    "version": "0.2.130"
+    "version": "0.2.131"
   },
   "wasm-streams@0.5.0": {
     "checksum": "9d1ec4f6517c9e11ae630e200b2b65d193279042e28edd4a2cda233e46670bbb",
@@ -4328,14 +4058,14 @@
     "source": "crates.io",
     "version": "0.5.0"
   },
-  "web-sys@0.3.107": {
-    "checksum": "d7d179596ff5ec0f6de4db64d54011bde6289cc49603d3a6e4ce3f329207ab88",
+  "web-sys@0.3.108": {
+    "checksum": "9c9d4be7b2cd23cc3846041f92aad9858065ac34a8c384770c82e5f6a5a2f937",
     "homepage": "https://wasm-bindgen.github.io/wasm-bindgen/web-sys/index.html",
     "license": "MIT OR Apache-2.0",
     "name": "web-sys",
     "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys",
     "source": "crates.io",
-    "version": "0.3.107"
+    "version": "0.3.108"
   },
   "web-time@1.1.0": {
     "checksum": "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb",
@@ -4507,15 +4237,6 @@
     "repository": "https://github.com/microsoft/windows-rs",
     "source": "crates.io",
     "version": "0.2.1"
-  },
-  "windows-native-keyring-store@1.1.0": {
-    "checksum": "063426e76fdec7438d56bb777f67e318a84a25c707b07e575cb8b78e10c028f8",
-    "homepage": "https://github.com/open-source-cooperative/keyring-rs/wiki/Keyring",
-    "license": "MIT OR Apache-2.0",
-    "name": "windows-native-keyring-store",
-    "repository": "https://github.com/open-source-cooperative/windows-native-keyring-store",
-    "source": "crates.io",
-    "version": "1.1.0"
   },
   "windows-numerics@0.3.1": {
     "checksum": "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26",
@@ -4760,51 +4481,6 @@
     "source": "crates.io",
     "version": "0.8.4"
   },
-  "zbus-secret-service-keyring-store@1.0.1": {
-    "checksum": "74801d001b9e7729adb4f1825b67b398185fed424749aa3d8bacf70417137d9a",
-    "homepage": "https://github.com/open-source-cooperative/keyring-rs/wiki/Keyring",
-    "license": "MIT OR Apache-2.0",
-    "name": "zbus-secret-service-keyring-store",
-    "repository": "https://github.com/open-source-cooperative/zbus-secret-service-keyring-store",
-    "source": "crates.io",
-    "version": "1.0.1"
-  },
-  "zbus@5.19.0": {
-    "checksum": "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907",
-    "homepage": null,
-    "license": "MIT",
-    "name": "zbus",
-    "repository": "https://github.com/z-galaxy/zbus",
-    "source": "crates.io",
-    "version": "5.19.0"
-  },
-  "zbus_macros@5.19.0": {
-    "checksum": "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40",
-    "homepage": null,
-    "license": "MIT",
-    "name": "zbus_macros",
-    "repository": "https://github.com/z-galaxy/zbus",
-    "source": "crates.io",
-    "version": "5.19.0"
-  },
-  "zbus_names@4.3.5": {
-    "checksum": "812a12be4ead7a59e18ea8f047d08add0066b73bc62fc1467066a2472ae088dd",
-    "homepage": null,
-    "license": "MIT",
-    "name": "zbus_names",
-    "repository": "https://github.com/z-galaxy/zbus",
-    "source": "crates.io",
-    "version": "4.3.5"
-  },
-  "zcheapstr@1.4.0": {
-    "checksum": "2da34e7164b75d803c3197b86e6cf61b874106fbd472c5082575a8bc5fbd0907",
-    "homepage": null,
-    "license": "MIT",
-    "name": "zcheapstr",
-    "repository": "https://github.com/z-galaxy/zcheapstr",
-    "source": "crates.io",
-    "version": "1.4.0"
-  },
   "zerofrom-derive@0.1.8": {
     "checksum": "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a",
     "homepage": null,
@@ -4876,32 +4552,5 @@
     "repository": "https://github.com/dtolnay/zmij",
     "source": "crates.io",
     "version": "1.0.23"
-  },
-  "zvariant@5.15.1": {
-    "checksum": "80bf6d6cd6a4b601acb64cfb8284cdc643fcfa75ef26ae3c46ec8aa4e8a1fbb7",
-    "homepage": null,
-    "license": "MIT",
-    "name": "zvariant",
-    "repository": "https://github.com/z-galaxy/zbus",
-    "source": "crates.io",
-    "version": "5.15.1"
-  },
-  "zvariant_derive@5.15.1": {
-    "checksum": "ef2672456ba1cb54b5eaec136e63135b3c7495fb938e53b28a62e633496d486d",
-    "homepage": null,
-    "license": "MIT",
-    "name": "zvariant_derive",
-    "repository": "https://github.com/z-galaxy/zbus",
-    "source": "crates.io",
-    "version": "5.15.1"
-  },
-  "zvariant_utils@4.2.0": {
-    "checksum": "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3",
-    "homepage": null,
-    "license": "MIT",
-    "name": "zvariant_utils",
-    "repository": "https://github.com/z-galaxy/zbus",
-    "source": "crates.io",
-    "version": "4.2.0"
   }
 }

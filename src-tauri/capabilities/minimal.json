@@ -33,8 +33,6 @@
     "allow-duplicate-host",
     "allow-delete-hosts",
     "allow-batch-hosts",
-    "allow-save-host-password",
-    "allow-delete-host-password",
     "allow-ssh-connect",
     "allow-ssh-send-input",
     "allow-ssh-resize",

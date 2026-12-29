@@ -14,10 +14,8 @@ use tauri::{Emitter, State};
 use tokio::io::AsyncWriteExt;
 
 use crate::app::state::AppState;
-use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth_cached};
 use auronex_core::adapters::sftp::manager::SftpError;
 use auronex_core::domain::transfer::partial_path;
-use auronex_core::storage::HostRepository;
 
 /// 命令错误：code + message，无秘密。
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
@@ -65,66 +63,63 @@ fn log_failure(state: &AppState, error: SftpCommandError) -> SftpCommandError {
 pub use auronex_core::adapters::sftp::SftpEntry;
 
 /// 连接 SFTP（独立于终端的 SSH 连接；首版仅密码认证）。
+/// 连接 SFTP（独立于终端的 SSH 连接；首版仅密码认证）。密码只在应用进程
+/// 内存中复用（本次运行期间连接成功后记住；不使用系统钥匙串，不落盘、不写
+/// 日志）。认证失败时清除该主机的会话密码。
 #[tauri::command(rename_all = "camelCase")]
 pub async fn sftp_connect(
     state: State<'_, AppState>,
     host_id: String,
     password: String,
-    use_saved_password: Option<bool>,
+    use_session_password: Option<bool>,
 ) -> Result<String, SftpCommandError> {
-    if use_saved_password.unwrap_or(false) {
-        let db = state.require_db().map_err(|code| {
-            state.runtime.record("sftp", "failed", code);
-            database_unavailable_error()
-        })?;
-        let host = HostRepository::new(&db).get(&host_id).ok().flatten();
-        let Some(host) = host else {
-            return Err(log_failure(
-                &state,
-                SftpCommandError {
-                    code: "host_not_found".to_string(),
-                    message: "主机不存在".to_string(),
-                },
-            ));
-        };
-        let store = keychain_store().map_err(|error| {
-            log_failure(
-                &state,
-                SftpCommandError {
-                    code: error.code,
-                    message: error.message,
-                },
-            )
-        })?;
-        let auth = resolve_saved_connect_auth_cached(&state, &store, &host).map_err(|error| {
-            log_failure(
-                &state,
-                SftpCommandError {
-                    code: error.code,
-                    message: error.message,
-                },
-            )
-        })?;
-        let auronex_core::adapters::ssh::manager::ConnectAuth::Password { password } = auth else {
-            return Err(log_failure(
-                &state,
-                SftpCommandError {
-                    code: "authentication_failed".to_string(),
-                    message: "已保存密码不可用".to_string(),
-                },
-            ));
-        };
-        return sftp_connect_for_state(&state, host_id, password).await;
+    let password = if use_session_password.unwrap_or(false) {
+        match state.session_password(&host_id) {
+            Some(saved) => saved,
+            None => {
+                return Err(log_failure(
+                    &state,
+                    SftpCommandError {
+                        code: "no_session_password".to_string(),
+                        message: "本次运行尚未记住该主机密码，请输入密码连接".to_string(),
+                    },
+                ));
+            }
+        }
+    } else {
+        password
+    };
+    // 恢复模式下数据库不可用：拒绝连接（不把占位库当作真实主机数据）。
+    require_db(&state)?;
+    let sftp = Arc::clone(&state.sftp);
+    let auth = auronex_core::adapters::ssh::manager::ConnectAuth::Password {
+        password: password.clone(),
+    };
+    match sftp.connect(&host_id, &auth).await {
+        Ok(session_id) => {
+            // 连接成功：记住密码供本次运行的 SFTP 重连/刷新复用（仅内存）。
+            state.remember_session_password(&host_id, &password);
+            Ok(session_id)
+        }
+        Err(error) => {
+            let mapped = SftpCommandError::from(error);
+            // 认证失败：清除会话密码，避免继续用过期密码自动重连。
+            if mapped.code == "sftp_not_authenticated" {
+                state.forget_session_password(&host_id);
+            }
+            Err(log_failure(&state, mapped))
+        }
     }
-    sftp_connect_for_state(&state, host_id, password).await
 }
 
+/// `sftp_connect` 的可测试实现（跳过 Tauri `State` 包装）：数据库守卫 + 连接 +
+/// 仅错误码日志。密码参数与命令路径一致（不含会话密码解析）。
+#[cfg(test)]
 async fn sftp_connect_for_state(
     state: &AppState,
     host_id: String,
     password: String,
 ) -> Result<String, SftpCommandError> {
-    // 恢复模式下数据库不可用：拒绝连接（不把占位库当作真实主机数据）。
     require_db(state)?;
     let sftp = Arc::clone(&state.sftp);
     let auth = auronex_core::adapters::ssh::manager::ConnectAuth::Password { password };

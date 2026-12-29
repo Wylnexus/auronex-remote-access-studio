@@ -5,7 +5,6 @@
 //! work or construct shell commands.
 
 pub mod app_commands;
-pub mod credential_commands;
 pub mod group_commands;
 pub mod host_commands;
 pub mod sftp_commands;
@@ -19,7 +18,6 @@ pub use app_commands::{
     ThirdPartyNotices,
 };
 pub use auronex_core::telemetry::log_store::LogView;
-pub use credential_commands::{delete_host_password, save_host_password, CredentialCommandError};
 pub use group_commands::{create_group, delete_group, list_groups, rename_group, GroupView};
 pub use host_commands::{
     batch_hosts, create_host, delete_hosts, duplicate_host, list_hosts, search_hosts,

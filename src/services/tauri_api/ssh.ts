@@ -89,8 +89,8 @@ export async function sshConnect(args: {
   cols: number;
   rows: number;
   colors256?: boolean;
-  /** 为 true 时由后端从系统钥匙串读取该主机已保存密码（auth 传占位密码即可）。 */
-  useSavedPassword?: boolean;
+  /** 为 true 时由后端复用本次运行已记住的会话密码（auth 传占位密码即可）。 */
+  useSessionPassword?: boolean;
 }): Promise<string> {
   try {
     return await invoke<string>("ssh_connect", {
@@ -99,7 +99,7 @@ export async function sshConnect(args: {
       cols: args.cols,
       rows: args.rows,
       colors256: args.colors256 ?? true,
-      useSavedPassword: args.useSavedPassword ?? false,
+      useSessionPassword: args.useSessionPassword ?? false,
     });
   } catch (value) {
     throw normalizeError(value);
@@ -132,13 +132,13 @@ export async function sshResize(
 export async function sshTestConnection(args: {
   hostId: string;
   auth: ConnectAuth;
-  useSavedPassword?: boolean;
+  useSessionPassword?: boolean;
 }): Promise<void> {
   try {
     await invoke("ssh_test_connection", {
       hostId: args.hostId,
       auth: args.auth,
-      useSavedPassword: args.useSavedPassword ?? false,
+      useSessionPassword: args.useSessionPassword ?? false,
     });
   } catch (value) {
     throw normalizeError(value);

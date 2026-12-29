@@ -1706,9 +1706,9 @@ class CommittedArtifactTests(unittest.TestCase):
 
     def test_cache_matches_current_lockfiles(self) -> None:
         cache = license_common.load_cache(REPO_ROOT, REPO_ROOT / "scripts" / "data")
-        # 545 external crates + 2 local workspace members (auronex-core, shell).
-        self.assertEqual(cache.cargo_external_count, 545)
-        self.assertEqual(cache.cargo_package_count, 547)
+        # 506 external crates + 2 local workspace members (auronex-core, shell).
+        self.assertEqual(cache.cargo_external_count, 506)
+        self.assertEqual(cache.cargo_package_count, 508)
         self.assertEqual(cache.npm_count, 101)
         self.assertEqual(cache.locks["cargo"]["lockSha256"], license_common.sha256_file(REPO_ROOT / "src-tauri" / "Cargo.lock"))
         self.assertEqual(cache.locks["npm"]["lockSha256"], license_common.sha256_file(REPO_ROOT / "pnpm-lock.yaml"))
@@ -1722,13 +1722,13 @@ class CommittedArtifactTests(unittest.TestCase):
         self.assertEqual(sbom["bomFormat"], "CycloneDX")
         self.assertEqual(sbom["specVersion"], "1.5")
         components = sbom["components"]
-        self.assertEqual(len(components), 646)
+        self.assertEqual(len(components), 607)
         cargo = [c for c in components if any(p["name"] == "auronex:ecosystem" and p["value"] == "cargo" for p in c["properties"])]
         npm = [c for c in components if any(p["name"] == "auronex:ecosystem" and p["value"] == "npm" for p in c["properties"])]
-        self.assertEqual(len(cargo), 545)
+        self.assertEqual(len(cargo), 506)
         self.assertEqual(len(npm), 101)
-        self.assertEqual(len({c["bom-ref"] for c in components}), 646)
-        self.assertEqual(len({c["purl"] for c in components}), 646)
+        self.assertEqual(len({c["bom-ref"] for c in components}), 607)
+        self.assertEqual(len({c["purl"] for c in components}), 607)
         for component in components:
             self.assertEqual(component["type"], "library")
             self.assertTrue(component["hashes"])
@@ -1741,7 +1741,7 @@ class CommittedArtifactTests(unittest.TestCase):
                     self.fail(f"unexpected hash algorithm: {hashed['alg']}")
         self.assertEqual(
             audit["summary"],
-            {"total": 646, "cargo": 545, "npm": 101, "allowed": 591, "review": 55, "blocked": 0, "unknown": 0},
+            {"total": 607, "cargo": 506, "npm": 101, "allowed": 552, "review": 55, "blocked": 0, "unknown": 0},
         )
         self.assertEqual(audit["blocked"], [])
         self.assertEqual(len(audit["review"]), 55)
@@ -1784,9 +1784,9 @@ class CommittedArtifactTests(unittest.TestCase):
         size = path.stat().st_size
         self.assertGreater(size, 100_000)
         self.assertLessEqual(size, 2_000_000, "THIRD-PARTY-NOTICES.md 超过 2 MB 目标")
-        self.assertIn("Rust 外部包（`src-tauri/Cargo.lock`）545 个", content)
+        self.assertIn("Rust 外部包（`src-tauri/Cargo.lock`）506 个", content)
         self.assertIn("npm 包（`pnpm-lock.yaml`）101 个", content)
-        self.assertIn("合计 **646** 个组件", content)
+        self.assertIn("合计 **607** 个组件", content)
         self.assertNotIn(str(REPO_ROOT), content)
         self.assertNotIn("/Users/", content)
         self.assertNotIn("/tmp/", content)
@@ -1795,7 +1795,7 @@ class CommittedArtifactTests(unittest.TestCase):
         texts = license_texts["texts"]
         components = license_texts["components"]
         gaps = license_texts["gaps"]
-        self.assertEqual(len(components), 646)
+        self.assertEqual(len(components), 607)
         # Every unique text is present verbatim in the notices.
         for meta in texts.values():
             body = meta["text"].rstrip("\n")
@@ -1823,8 +1823,8 @@ class CommittedArtifactTests(unittest.TestCase):
         self.assertEqual(components["npm:@rolldown/binding-darwin-arm64@1.5.0"]["texts"], [])
         self.assertIn("npm:@rolldown/binding-darwin-arm64@1.5.0", gaps)
         self.assertIn("cargo:russh@0.66.2", gaps)
-        self.assertGreater(len(texts), 250)
-        self.assertGreater(sum(1 for c in components.values() if c["texts"]), 400)
+        self.assertGreater(len(texts), 300)
+        self.assertGreater(sum(1 for c in components.values() if c["texts"]), 300)
 
     def test_no_absolute_paths_in_committed_artifacts_and_caches(self) -> None:
         files = [

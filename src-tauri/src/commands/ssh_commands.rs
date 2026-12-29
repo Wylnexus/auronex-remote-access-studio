@@ -11,7 +11,6 @@ use std::sync::Arc;
 use tauri::{Emitter, State};
 
 use crate::app::state::AppState;
-use crate::commands::credential_commands::{keychain_store, resolve_saved_connect_auth_cached};
 use auronex_core::adapters::ssh::{
     ConnectAuth, SessionEventSink, SshError, SshEvent, TerminalCapabilities,
 };
@@ -137,32 +136,24 @@ pub async fn ssh_connect(
     cols: u32,
     rows: u32,
     colors_256: Option<bool>,
-    use_saved_password: Option<bool>,
+    use_session_password: Option<bool>,
 ) -> Result<String, SshCommandError> {
-    let store = keychain_store().map_err(|error| {
-        let mapped = SshCommandError {
-            code: error.code,
-            message: error.message,
-            host_key: None,
-        };
-        state.runtime.record("ssh", "failed", &mapped.code);
-        mapped
-    })?;
-    ssh_connect_for_state_with_store(
+    ssh_connect_for_state(
         &state,
-        Some(&store),
         host_id,
         auth,
         cols,
         rows,
         colors_256,
-        use_saved_password.unwrap_or(false),
+        use_session_password.unwrap_or(false),
     )
     .await
 }
 
-/// `ssh_connect` 的可测试实现：数据库守卫 + 连接 + 仅错误码日志。
-#[cfg(test)]
+/// `ssh_connect` 的实现：数据库守卫 + 会话密码复用 + 连接 + 仅错误码日志。
+/// 密码只在应用进程内存中复用（本次运行期间连接成功后记住；不使用系统钥匙串，
+/// 不落盘、不写日志）。认证失败时清除该主机的会话密码。
+#[allow(clippy::too_many_arguments)]
 async fn ssh_connect_for_state(
     state: &AppState,
     host_id: String,
@@ -170,65 +161,51 @@ async fn ssh_connect_for_state(
     cols: u32,
     rows: u32,
     colors_256: Option<bool>,
-) -> Result<String, SshCommandError> {
-    ssh_connect_for_state_with_store(state, None, host_id, auth, cols, rows, colors_256, false)
-        .await
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn ssh_connect_for_state_with_store(
-    state: &AppState,
-    store: Option<&dyn auronex_core::adapters::credential_store::CredentialStore>,
-    host_id: String,
-    auth: ConnectAuth,
-    cols: u32,
-    rows: u32,
-    colors_256: Option<bool>,
-    use_saved_password: bool,
+    use_session_password: bool,
 ) -> Result<String, SshCommandError> {
     let ssh = Arc::clone(&state.ssh);
     // 恢复模式下数据库不可用：拒绝连接，避免把占位库当作真实主机数据。
     let db = require_db(state)?;
     let host = HostRepository::new(&db).get(&host_id).ok().flatten();
-    // 使用系统钥匙串中保存的密码（仅当 callers 明确请求时）；未保存或读取
-    // 失败返回稳定错误码，不记录密码、不回退明文。
-    let auth = if use_saved_password {
-        match host.as_ref() {
-            Some(host_ref) => {
-                let Some(store) = store else {
-                    let mapped = SshCommandError {
-                        code: "credential_unavailable".to_string(),
-                        message: "系统凭据库不可用，请重新输入密码后连接".to_string(),
-                        host_key: None,
-                    };
-                    state.runtime.record("ssh", "failed", &mapped.code);
-                    return Err(mapped);
-                };
-                match resolve_saved_connect_auth_cached(state, store, host_ref) {
-                    Ok(resolved) => resolved,
-                    Err(error) => {
-                        let mapped = SshCommandError {
-                            code: error.code,
-                            message: error.message,
-                            host_key: None,
-                        };
-                        state.runtime.record("ssh", "failed", &mapped.code);
-                        return Err(mapped);
-                    }
-                }
+    let mut auth = auth;
+    if use_session_password {
+        match state.session_password(&host_id) {
+            Some(password) => {
+                auth = ConnectAuth::Password { password };
             }
-            // 主机不存在时交由 SshManager 返回 host_not_found（不访问钥匙串）。
-            None => auth,
+            None => {
+                let mapped = SshCommandError {
+                    code: "no_session_password".to_string(),
+                    message: "本次运行尚未记住该主机密码，请输入密码连接".to_string(),
+                    host_key: None,
+                };
+                state.runtime.record("ssh", "failed", &mapped.code);
+                return Err(mapped);
+            }
         }
-    } else {
-        auth
-    };
+    }
     let capabilities = TerminalCapabilities {
         colors_256: colors_256.unwrap_or(true),
     };
     match ssh.connect(&host_id, &auth, cols, rows, capabilities).await {
-        Ok(session_id) => Ok(session_id),
+        Ok(session_id) => {
+            // 连接成功：记住密码供本次运行的重连/刷新复用（仅内存）。
+            if let ConnectAuth::Password { password } = &auth {
+                if !password.is_empty() {
+                    state.remember_session_password(&host_id, password);
+                }
+            }
+            Ok(session_id)
+        }
         Err(error) => {
+            // 认证失败：清除会话密码，避免继续用过期密码自动重连。
+            if matches!(
+                error,
+                auronex_core::adapters::ssh::SshError::AuthenticationFailed { .. }
+                    | auronex_core::adapters::ssh::SshError::AuthBlocked { .. }
+            ) {
+                state.forget_session_password(&host_id);
+            }
             let mapped = SshCommandError::from_error(error, host.as_ref());
             // 仅记录稳定错误码；不记录消息、密码、路径或终端内容。
             state.runtime.record("ssh", "failed", &mapped.code);
@@ -245,26 +222,16 @@ pub async fn ssh_test_connection(
     state: State<'_, AppState>,
     host_id: String,
     auth: ConnectAuth,
-    use_saved_password: Option<bool>,
+    use_session_password: Option<bool>,
 ) -> Result<(), SshCommandError> {
-    let store = keychain_store().map_err(|error| {
-        let mapped = SshCommandError {
-            code: error.code,
-            message: error.message,
-            host_key: None,
-        };
-        state.runtime.record("ssh", "failed", &mapped.code);
-        mapped
-    })?;
-    let session_id = ssh_connect_for_state_with_store(
+    let session_id = ssh_connect_for_state(
         &state,
-        Some(&store),
         host_id,
         auth,
         80,
         24,
         Some(false),
-        use_saved_password.unwrap_or(false),
+        use_session_password.unwrap_or(false),
     )
     .await?;
     // 测试完成后立即断开（尽力而为；断开失败不影响已成功的测试结论）。
@@ -573,7 +540,7 @@ mod tests {
         let auth = ConnectAuth::Password {
             password: "hunter2-guard-secret".to_string(),
         };
-        let error = ssh_connect_for_state(&state, "h-1".to_string(), auth, 80, 24, None)
+        let error = ssh_connect_for_state(&state, "h-1".to_string(), auth, 80, 24, None, false)
             .await
             .expect_err("guard must refuse when database is unavailable");
         assert_eq!(error.code, "database_unavailable");
@@ -594,9 +561,17 @@ mod tests {
         let auth = ConnectAuth::Password {
             password: "hunter2-secret".to_string(),
         };
-        let error = ssh_connect_for_state(&state, "missing-host".to_string(), auth, 80, 24, None)
-            .await
-            .expect_err("unknown host must fail before any network I/O");
+        let error = ssh_connect_for_state(
+            &state,
+            "missing-host".to_string(),
+            auth,
+            80,
+            24,
+            None,
+            false,
+        )
+        .await
+        .expect_err("unknown host must fail before any network I/O");
         assert_eq!(error.code, "host_not_found");
         assert!(error.host_key.is_none());
         let logged = log_text(&state);

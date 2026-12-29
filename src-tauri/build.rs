@@ -33,8 +33,6 @@ fn main() {
             "duplicate_host",
             "delete_hosts",
             "batch_hosts",
-            "save_host_password",
-            "delete_host_password",
             "ssh_connect",
             "ssh_send_input",
             "ssh_resize",

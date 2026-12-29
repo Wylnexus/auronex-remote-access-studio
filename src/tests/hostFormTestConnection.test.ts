@@ -35,11 +35,11 @@ describe("主机表单：复选框左对齐 + 测试连接按钮（C21）", () =
     expect(sshApi).toContain("export async function sshTestConnection");
     expect(sshApi).toContain('invoke("ssh_test_connection"');
     expect(sshRs).toContain("pub async fn ssh_test_connection");
-    expect(sshRs).toContain("ssh_connect_for_state_with_store(");
+    expect(sshRs).toContain("ssh_connect_for_state(");
     expect(sshRs).toContain("state.ssh.disconnect(&session_id)");
-    // 测试连接不读取/不保存密码到钥匙串，仅使用本次输入或已保存密码。
+    // 测试连接不访问系统钥匙串，仅使用本次输入或本次运行已记住的会话密码。
     expect(dialog).toContain("sshTestConnection({");
-    expect(dialog).toContain("useSavedPassword: useSaved");
+    expect(dialog).toContain("useSessionPassword: useSession");
     // 首次连接/指纹变更必须阻断并提示，不绕过安全门禁。
     expect(dialog).toContain("首次连接需要先信任主机指纹");
     expect(dialog).toContain("主机密钥已变更，连接已被阻断");

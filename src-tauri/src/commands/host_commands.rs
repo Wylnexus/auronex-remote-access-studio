@@ -11,7 +11,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 use crate::app::state::AppState;
-use crate::commands::credential_commands::{delete_saved_password_for_host_id, keychain_store};
 use auronex_core::domain::host_service::{
     filter_hosts, preview_batch, BatchAction, HostQuery, SortField, SortSpec,
 };
@@ -36,15 +35,17 @@ pub struct HostView {
     pub port: u16,
     pub username: String,
     pub tags_json: String,
-    /// 是否已在系统钥匙串保存密码（非秘密；仅用于 UI 提示/自动连接）。
+    /// 是否已在本次运行记住密码（非秘密；仅用于 UI 提示/自动连接）。
     pub has_saved_password: bool,
     pub favorite: bool,
     pub last_connected_at: Option<i64>,
     pub updated_at: i64,
 }
 
-impl From<&Host> for HostView {
-    fn from(host: &Host) -> Self {
+impl HostView {
+    /// 从主机行构建视图；`has_saved_password` 由调用方结合 `AppState` 的
+    /// 会话密码表填充（本次运行是否记住密码）。
+    pub fn build(host: &Host, has_saved_password: bool) -> Self {
         HostView {
             id: host.id.clone(),
             name: host.name.clone(),
@@ -53,7 +54,7 @@ impl From<&Host> for HostView {
             port: host.port,
             username: host.username.clone(),
             tags_json: host.tags_json.clone(),
-            has_saved_password: host.credential_ref.is_some(),
+            has_saved_password,
             favorite: host.favorite,
             last_connected_at: host.last_connected_at,
             updated_at: host.updated_at,
@@ -112,7 +113,10 @@ pub fn list_hosts(state: State<'_, AppState>) -> Result<Vec<HostView>, String> {
     let db = state.require_db().map_err(str::to_string)?;
     let repo = HostRepository::new(&db);
     let hosts = repo.list().map_err(|e| e.to_string())?;
-    Ok(hosts.iter().map(HostView::from).collect())
+    Ok(hosts
+        .iter()
+        .map(|host| HostView::build(host, state.has_session_password(&host.id)))
+        .collect())
 }
 
 /// Searches/filters/sorts hosts. `text`, `group_id`, `favorite_only`,
@@ -148,7 +152,10 @@ pub fn search_hosts(
     // facet rather than a silent omission.
     let labels: HashMap<String, String> = HashMap::new();
     let filtered = filter_hosts(&hosts, &query, sort, &labels);
-    Ok(filtered.iter().map(HostView::from).collect())
+    Ok(filtered
+        .iter()
+        .map(|host| HostView::build(host, state.has_session_password(&host.id)))
+        .collect())
 }
 
 /// Creates a host. Validation happens in `Host::validate` before any
@@ -156,12 +163,12 @@ pub fn search_hosts(
 #[tauri::command(rename_all = "camelCase")]
 pub fn create_host(state: State<'_, AppState>, input: HostInput) -> Result<HostView, String> {
     let db = state.require_db().map_err(str::to_string)?;
-    // New hosts have no saved credential reference yet.
+    // 新主机没有任何已保存密码。
     let host = input.into_host(now_secs(), None, None);
     HostRepository::new(&db)
         .insert(&host)
         .map_err(|e| e.to_string())?;
-    Ok(HostView::from(&host))
+    Ok(HostView::build(&host, false))
 }
 
 /// Updates a host only if `expected_updated_at` still matches the stored
@@ -178,8 +185,7 @@ pub fn update_host(
         .get(&input.id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| StorageError::Validation("unknown_host".to_string()).to_string())?;
-    // Preserve the opaque credential handle and connection history: the
-    // client cannot see or set them, so an edit must not erase them.
+    // Preserve the connection history: the client cannot see or set it.
     let host = input.into_host(
         now_secs(),
         existing.last_connected_at,
@@ -187,10 +193,10 @@ pub fn update_host(
     );
     repo.update(&host, expected_updated_at)
         .map_err(|e| e.to_string())?;
-    // 主机被编辑（地址/端口/用户名可能已变化）后，旧的内存缓存密码不再可靠，
-    // 下次连接会重新从系统钥匙串读取并按需授权。
-    state.forget_saved_password(&host.id);
-    Ok(HostView::from(&host))
+    // 主机被编辑（地址/端口/用户名可能已变化）后，旧的会话密码不再可靠，
+    // 立即失效，下次连接需重新输入。
+    state.forget_session_password(&host.id);
+    Ok(HostView::build(&host, state.has_session_password(&host.id)))
 }
 
 /// Marks/unmarks a host as favourite with a version check.
@@ -217,7 +223,7 @@ pub fn set_host_favorite(
         .get(&id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| StorageError::Conflict.to_string())?;
-    Ok(HostView::from(&host))
+    Ok(HostView::build(&host, state.has_session_password(&id)))
 }
 
 /// Copies a host to a new id/name. The duplicate never inherits the
@@ -238,7 +244,7 @@ pub fn duplicate_host(
     let copy = auronex_core::domain::host_service::copy_host(&source, new_id, new_name, now_secs())
         .map_err(|e| e.to_string())?;
     repo.insert(&copy).map_err(|e| e.to_string())?;
-    Ok(HostView::from(&copy))
+    Ok(HostView::build(&copy, false))
 }
 
 /// Deletes a batch of hosts given exactly the selected id/version pairs.
@@ -253,43 +259,12 @@ pub fn delete_hosts(
         return Err(StorageError::Validation("selection".to_string()).to_string());
     }
     let repo = HostRepository::new(&db);
-    // 记录将删除且保存过密码的主机，删除成功后尽力清理系统钥匙串条目。
-    let target_ids: std::collections::HashSet<&str> =
-        targets.iter().map(|(id, _)| id.as_str()).collect();
-    let saved_host_ids: Vec<String> = repo
-        .list()
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .filter(|host| host.credential_ref.is_some() && target_ids.contains(host.id.as_str()))
-        .map(|host| host.id)
-        .collect();
-    if let Err(error) = repo.apply_batch(&targets, BatchOperation::Delete, now_secs()) {
-        // 批量删除失败（并发冲突等）时不得清除仍存在主机的缓存。
-        return Err(error.to_string());
-    }
-    let deleted = targets.len();
-    // 删除成功后，无论是否保存过密码/钥匙串是否可用，都已失效的进程内密码缓存必须清除。
+    let deleted = repo
+        .apply_batch(&targets, BatchOperation::Delete, now_secs())
+        .map_err(|e| e.to_string())?;
+    // 删除成功后清除这些主机的进程内会话密码（仅内存）。
     for (host_id, _) in &targets {
-        state.forget_saved_password(host_id);
-    }
-    if !saved_host_ids.is_empty() {
-        match keychain_store() {
-            Ok(store) => {
-                for host_id in saved_host_ids {
-                    if delete_saved_password_for_host_id(&store, &host_id).is_err() {
-                        // 仅记录稳定事件；不影响已删除主机的返回，也不记录秘密。
-                        state
-                            .runtime
-                            .record("credential", "cleanup", "delete_failed");
-                    }
-                }
-            }
-            Err(_) => {
-                state
-                    .runtime
-                    .record("credential", "cleanup", "store_unavailable");
-            }
-        }
+        state.forget_session_password(host_id);
     }
     Ok(deleted)
 }
@@ -344,7 +319,7 @@ mod tests {
             last_connected_at: Some(100),
             updated_at: 200,
         };
-        let json = serde_json::to_string(&HostView::from(&host)).expect("serialize");
+        let json = serde_json::to_string(&HostView::build(&host, false)).expect("serialize");
         let value: serde_json::Value = serde_json::from_str(&json).expect("parse");
         // Frontend TS interface uses camelCase; snake_case would be a
         // silent contract break (RT-05-02/03).
@@ -399,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn into_host_preserves_the_stored_credential_reference_on_update() {
+    fn into_host_is_built_from_input_without_credential_fields() {
         // Editing an unrelated field must not drop a previously saved OS
         // credential handle (verifier7 issue 1). The handle is opaque and
         // not itself a secret value, but losing it breaks future logins.

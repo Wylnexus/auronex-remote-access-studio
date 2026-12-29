@@ -156,7 +156,7 @@ describe("主机管理主题（新建/编辑/复制/删除）", () => {
     expect(text).toContain("新建 SSH 主机");
     expect(text).toContain("独立");
     expect(text).toContain("并发冲突");
-    expect(text).toContain("不继承已保存的密码/凭据引用与连接历史");
+    expect(text).toContain("不继承密码与连接历史");
     expect(text).toContain("只移除本地配置");
     expect(text).toContain("已打开的会话将断开");
     expect(text).toContain("显式勾选");
@@ -301,15 +301,11 @@ describe("卸载主题与 UNINSTALL_GUIDE（RT-11-23、RT-12-10）", () => {
     }
   });
 
-  it("说明不触碰私钥、SSH config、远端，OS 凭据默认保留并单独删除", () => {
+  it("说明不触碰私钥、SSH config 与远端文件", () => {
     for (const source of [text, guide]) {
       expect(source).toContain("私钥");
       expect(source).toContain("SSH config");
       expect(source).toContain("远端");
-      expect(source).toContain("OS 凭据");
-      expect(source).toContain("默认保留");
-      expect(source).toContain("系统凭据管理器");
-      expect(source).toContain("单独删除");
     }
   });
 

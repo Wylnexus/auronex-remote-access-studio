@@ -215,7 +215,7 @@ export class SftpSidebar {
     if (host.hasSavedPassword) {
       state.connecting = true;
       state.statusKind = "info";
-      state.statusText = "正在使用已保存的密码连接 SFTP…";
+      state.statusText = "正在复用本次运行记住的密码连接 SFTP…";
       this.renderPanel();
       try {
         const sessionId = await sftpConnect(hostId, "", true);
@@ -230,7 +230,7 @@ export class SftpSidebar {
       } catch (error) {
         state.connecting = false;
         state.statusKind = "info";
-        state.statusText = "已保存密码连接失败，请重新输入主机密码";
+        state.statusText = "会话密码连接失败，请重新输入主机密码";
         savedError = describeError(error);
         this.renderPanel();
       }
@@ -241,7 +241,7 @@ export class SftpSidebar {
       password: true,
       placeholder: "输入主机密码",
       confirmLabel: "连接 SFTP",
-      hint: `${savedError ? `已保存密码连接失败（${savedError}）。` : ""}SFTP 当前仅支持主机密码认证；密码仅用于本次连接，不保存、不写日志${host.hasSavedPassword ? "；“保存密码”请在 SSH 连接对话框中勾选" : ""}。`,
+      hint: `${savedError ? `会话密码连接失败（${savedError}）。` : ""}SFTP 当前仅支持主机密码认证；密码只在应用运行期间于内存中复用，不落盘、不写日志。`,
       validate: (value) => (value.length === 0 ? "请输入主机密码" : null),
     });
     if (password === null) {
