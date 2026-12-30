@@ -135,18 +135,21 @@ describe("右上角通知 + 拖拽目标目录 + 实时指标接线（C28 静态
     expect(css).toContain(".app-notice-error {");
   });
 
-  it("底部实时状态栏与右侧导航栏资源监控框共享轮询数据", () => {
+  it("底部实时状态栏与独立浮动资源监控窗口共享轮询数据（C29：监控不再嵌在右栏）", () => {
+    const windowSrc = read("src/components/metricsWindow.ts");
     expect(METRICS_POLL_MS).toBe(2000);
     expect(metricsStore).toContain("export class HostMetricsMonitor");
     expect(metricsStore).toContain("setInterval(() => void this.poll(), METRICS_POLL_MS)");
     expect(main).toContain('id="metrics-bar"');
     expect(main).toContain("hostMetricsMonitor.subscribe");
-    expect(sftp).toContain("hostMetricsMonitor.subscribe");
-    expect(sftp).toContain("renderMetricsPanelHtml");
-    expect(sftp).toContain("renderMetricsPanelHtml");
-    expect(sftp).toContain("renderMetricsPanel");
+    expect(main).toContain("metrics-window-toggle");
+    expect(windowSrc).toContain('win.id = WINDOW_ID');
+    expect(windowSrc).toContain("hostMetricsMonitor.subscribe");
+    expect(sftp).not.toContain("renderMetricsPanelHtml");
+    expect(sftp).not.toContain('id="sftp-metrics"');
     expect(css).toContain(".metrics-bar {");
-    expect(css).toContain(".metrics-box {");
+    expect(css).toContain(".metrics-window {");
+    expect(css).toContain(".metrics-bar-btn {");
     expect(sshRs).toContain("pub async fn ssh_metrics");
     expect(manager).toContain("pub async fn sample_metrics");
     expect(manager).toContain("exec_capture");
@@ -158,7 +161,7 @@ describe("右上角通知 + 拖拽目标目录 + 实时指标接线（C28 静态
     expect(sftp).toContain("this.dropOverPanel = Boolean");
     expect(sftp).toContain("dropTargetPath");
     expect(sftp).toContain("displayDir");
-    expect(sftp).toContain("释放以上传到 ${escapeHtml(this.displayDir(this.dropOverlayPath))}");
+    expect(sftp).toContain("释放以上传到 ${escapeHtml(displayDir(this.dropOverlayPath))}");
     expect(sftp).not.toContain('${escapeHtml(this.dropOverlayPath)}/');
     expect(sftp).toContain("showTopRightNotice(summary, \"info\")");
     expect(sftp).toContain("showTopRightNotice(message, \"error\")");

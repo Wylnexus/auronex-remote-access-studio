@@ -25,6 +25,7 @@ import { listGroups, listHosts, type GroupView, type HostView } from "./services
 import { initTheme, type ThemeController, type ThemePreference } from "./stores/theme";
 import { hostMetricsMonitor } from "./stores/hostMetrics";
 import { formatMetricsBarText } from "./components/metricsView";
+import { toggleMetricsWindow } from "./components/metricsWindow";
 import { WorkspaceStore } from "./stores/workspaceStore";
 import type { SessionLiveStatus } from "./stores/sessionStatus";
 
@@ -41,7 +42,10 @@ app.innerHTML = `
     </main>
     <aside class="sidebar-right" id="right-sidebar" aria-label="SFTP 文件"></aside>
   </div>
-  <footer class="metrics-bar" id="metrics-bar" role="status" aria-live="off">未连接 · 连接 SSH 后显示实时资源监控</footer>
+  <footer class="metrics-bar" id="metrics-bar" role="status" aria-live="off">
+    <span id="metrics-bar-text">未连接 · 连接 SSH 后显示实时资源监控</span>
+    <button type="button" class="metrics-bar-btn" id="metrics-window-toggle" title="打开/关闭独立资源监控窗口">资源监控</button>
+  </footer>
   <div class="overlay-root" id="overlay-root" hidden>
     <div class="overlay-backdrop" data-overlay-close></div>
     <section class="overlay-panel" role="dialog" aria-modal="true" aria-label="设置与帮助">
@@ -70,9 +74,12 @@ const overlay = app.querySelector<HTMLElement>("#overlay-root")!;
 const settingsRoot = app.querySelector<HTMLElement>("#settings-root")!;
 const themeSelect = app.querySelector<HTMLSelectElement>("#theme-select")!;
 const statusRegion = app.querySelector<HTMLParagraphElement>("#app-status")!;
-const metricsBar = app.querySelector<HTMLElement>("#metrics-bar")!;
+const metricsBarText = app.querySelector<HTMLElement>("#metrics-bar-text")!;
 hostMetricsMonitor.subscribe((view) => {
-  metricsBar.textContent = formatMetricsBarText(view);
+  metricsBarText.textContent = formatMetricsBarText(view);
+});
+app.querySelector<HTMLButtonElement>("#metrics-window-toggle")?.addEventListener("click", () => {
+  toggleMetricsWindow();
 });
 
 let hosts: HostView[] = [];

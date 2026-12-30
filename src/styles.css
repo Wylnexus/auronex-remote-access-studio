@@ -4114,6 +4114,8 @@ html[data-theme="dark"] .app-notice-error {
   height: 26px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 0 12px;
   border-top: 1px solid var(--line);
   background: var(--panel-strong);
@@ -4130,19 +4132,75 @@ html[data-theme="dark"] .app-notice-error {
   height: calc(100vh - 26px);
 }
 
-/* 右侧栏资源监控框 */
-.metrics-box {
-  margin: 6px 8px 0;
-  padding: 6px 8px;
-  border: 1px solid var(--line-soft);
-  border-radius: 7px;
-  background: var(--panel-strong);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+.metrics-bar-btn {
   flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-ui, inherit);
+  font-size: 10.5px;
+  cursor: pointer;
 }
 
-.metrics-box-title {
+.metrics-bar-btn:hover {
+  background: var(--blue-soft);
+  color: var(--blue-strong);
+}
+
+/* 独立浮动资源监控窗口（不嵌入右侧 SFTP 面板） */
+.metrics-window {
+  position: fixed;
+  right: 290px;
+  bottom: 40px;
+  z-index: 130;
+  width: 272px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-strong);
+  color: var(--ink);
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+}
+
+.metrics-window-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--panel-bg);
+  cursor: grab;
+  user-select: none;
+}
+
+.metrics-window-head:active {
+  cursor: grabbing;
+}
+
+.metrics-window-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.metrics-window-body {
+  padding: 6px 10px 10px;
+}
+
+.metrics-window-body .metrics-box {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.metrics-window-body .metrics-box-title {
   font-family: var(--font-ui, inherit);
   font-size: 10.5px;
   font-weight: 600;
@@ -4150,7 +4208,7 @@ html[data-theme="dark"] .app-notice-error {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .metrics-box-empty {

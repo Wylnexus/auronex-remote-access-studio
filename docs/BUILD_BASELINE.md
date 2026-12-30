@@ -763,3 +763,11 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - **右上角通知**：`components/notices.ts` 多条堆叠、5 秒自动消失、可手动关闭。
   - 文档：README、帮助内容与测试说明同步。
 - **测试**：Rust 新增 4 项解析单测（Linux /proc 字段、缺项容错、cwd 规范化、采样脚本来源）；前端新增 `metricsAndNotices.test.ts` 7 项（差分计算、格式化、通知/监控/拖拽静态契约）；更新 4 项旧拖拽契约；`pnpm test` 28 文件/460 通过、`cargo test` 324+7+87 通过；全量门禁见提交记录。
+
+## 31. C29：修正当前目录显示与双击导航 + 资源监控改为独立浮动窗口（2026-12-30）
+
+- **用户要求**：当前目录路径错误（底部显示 `当前目录：//`）；无法双击文件夹进入目录下载/上传文件；资源监控要在右侧导航栏里是单独的一个窗口，不要和 SFTP 混在一起（确认方案 C：独立悬浮窗口，底部状态栏保留）。
+- **实现**：
+  - `sftpPage.ts`：提取导出 `displayDir`（根 `/`、子目录 `/data/`），`reloadDir`/`initialLoad`/`refreshAll`/上传提示统一使用，消除 `//`；单击文件行改为 `selectFileRow` 只更新 `.selected` 类、aria-selected 与重命名/删除按钮状态，**不再调用 `renderPanel()` 重建 DOM**（C18b 同类问题），双击事件可正常触发：双击目录 `navigateTo` 进入、双击文件 `downloadEntry` 下载；右键与键盘选择同样不重建列表。
+  - `components/metricsWindow.ts`：独立可拖动浮动监控窗口 `id="metrics-window"`（关闭按钮、订阅 `hostMetricsMonitor`，仅更新窗口内容）；由 `main.ts` 底部状态栏右侧 `#metrics-window-toggle`“资源监控”按钮开关；从 `sftpPage.ts` 的 SFTP 面板中完全移除 `renderMetricsPanelHtml`/`#sftp-metrics` 与订阅，底部实时状态栏保留。
+- **测试**：新增 `src/tests/pathClickAndFloatingMetrics.test.ts` 3 项（displayDir 与状态文案、单击不重建/DOM 双击进入与下载、独立浮动窗口契约）；更新 `metricsAndNotices.test.ts` 与 `domDropUpload.test.ts`；`pnpm test` 29 文件/463 通过；全量门禁见提交记录。

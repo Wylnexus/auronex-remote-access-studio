@@ -10,7 +10,7 @@ Auronex SSH 工作台是一款跨平台 SSH 桌面客户端（Rust + Tauri + 系
 >   - **macOS 打开方式**：未公证，首次打开右键“打开”→ 仍要打开；或“系统设置 → 隐私与安全性”放行；备选 `xattr -dr com.apple.quarantine "/Applications/Auronex Remote Access Studio.app"`。
 >   - **Windows 打开方式**：MSIX 通过 Microsoft Store 分发（Store 签名）；GitHub Releases 的 MSI/NSIS 未签名，SmartScreen 提示“未知发布者”时核对 SHA-256 后“更多信息 → 仍要运行”。
 >   - **Linux**：DEB/RPM 通过 SHA-256 校验；Flathub 提交材料见 `docs/DISTRIBUTION.md`。
-> - **三栏工作台与连接体验为最新重构**（阶段 11–12 / C8–C11，C23 细化）：左侧仅 IP 主机的导航树、中间双层标签（命名子标签仅在中间工作区管理）、右侧 SFTP 面板（顶部承载连接状态/终端工具栏与 SFTP 工具、资源监控框；折叠缩进为 46px 窄栏后同一排终端工具以纵向图标列继续可用）与拖拽上传；未连接/已断开标签按回车即可连接或重连；拖拽文件到标签/终端区域或右侧 SFTP 面板即自动连接并上传到当前路径；右侧 SFTP 连接后只显示一个当前路径文件列表（不再有目录树，提供面包屑、上一级与双击进入）；用户明确勾选“保存密码”后密码写入应用数据目录的本机加密文件（AES-256-GCM，不使用系统钥匙串，重启后可复用），未勾选时仅在本次运行内存中记住；子标签默认“标签1/标签2…”，新建主机默认 `root`，可填写密码创建后自动创建“标签1”并连接 SSH；子标签创建/复制后自动连接；`⌘D`（Windows/Linux `Ctrl+Shift+D`）复制当前子标签为下一个“标签N”。
+> - **三栏工作台与连接体验为最新重构**（阶段 11–12 / C8–C11，C23 细化）：左侧仅 IP 主机的导航树、中间双层标签（命名子标签仅在中间工作区管理）、右侧 SFTP 面板（顶部承载连接状态/终端工具栏与 SFTP 工具；折叠缩进为 46px 窄栏后同一排终端工具以纵向图标列继续可用）与拖拽上传；未连接/已断开标签按回车即可连接或重连；拖拽文件到标签/终端区域或右侧 SFTP 面板即自动连接并上传到当前路径；右侧 SFTP 连接后只显示一个当前路径文件列表（不再有目录树，提供面包屑、上一级与双击进入）；用户明确勾选“保存密码”后密码写入应用数据目录的本机加密文件（AES-256-GCM，不使用系统钥匙串，重启后可复用），未勾选时仅在本次运行内存中记住；子标签默认“标签1/标签2…”，新建主机默认 `root`，可填写密码创建后自动创建“标签1”并连接 SSH；子标签创建/复制后自动连接；`⌘D`（Windows/Linux `Ctrl+Shift+D`）复制当前子标签为下一个“标签N”。
 > - 发布操作与零费用分发步骤见 [docs/SOLO_DEVELOPER_GUIDE.md](docs/SOLO_DEVELOPER_GUIDE.md)、[docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) 与 [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)。
 
 ---

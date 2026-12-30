@@ -33,7 +33,6 @@ import { listenFileDrops, type FileDropEvent } from "../../services/tauri_api/dn
 import { sshCurrentDir } from "../../services/tauri_api/ssh";
 import { activeSshSessionForHost, hostMetricsMonitor } from "../../stores/hostMetrics";
 import { showTopRightNotice } from "../../components/notices";
-import { renderMetricsPanelHtml } from "../../components/metricsView";
 import { displayHostAddress } from "../../stores/sidebarTree";
 import { planDroppedUploads, pointInRect, toCssPoint } from "../../stores/sftpDrop";
 import { openLogViewer } from "../recovery/logViewer";
@@ -106,7 +105,6 @@ export class SftpSidebar {
   private dropOverPanel = false;
   /** 防止原生拖拽与 DOM 拖拽对同一释放重复上传。 */
   private lastDropHandledAt = 0;
-  private unsubscribeMetrics: (() => void) | null = null;
   private documentDropBound = false;
 
   constructor(
@@ -127,7 +125,6 @@ export class SftpSidebar {
     this.unlisten = await listenSftpEvents((event) => this.handleSftpEvent(event));
     this.unlistenDrops = await listenFileDrops((event) => this.handleFileDropEvent(event));
     this.bindDocumentDrop();
-    this.unsubscribeMetrics = hostMetricsMonitor.subscribe(() => this.renderMetricsPanel());
     this.render();
     void this.loadTasks();
   }
@@ -145,8 +142,6 @@ export class SftpSidebar {
     this.unlisten = null;
     this.unlistenDrops?.();
     this.unlistenDrops = null;
-    this.unsubscribeMetrics?.();
-    this.unsubscribeMetrics = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.root.innerHTML = "";
@@ -294,7 +289,7 @@ export class SftpSidebar {
     state.entries = listing.entries;
     state.stale = listing.stale;
     state.selectedName = null;
-    state.statusText = `已连接 · ${state.currentPath}/`;
+    state.statusText = `已连接 · ${displayDir(state.currentPath)}`;
     state.statusKind = "info";
     this.renderPanel();
   }
@@ -317,7 +312,7 @@ export class SftpSidebar {
         state.selectedName = null;
       }
       state.statusKind = "info";
-      state.statusText = state.stale ? "目录已过期，请刷新" : `当前目录：${normalized}/`;
+      state.statusText = state.stale ? "目录已过期，请刷新" : `当前目录：${displayDir(normalized)}`;
     } catch (error) {
       state.statusKind = "error";
       state.statusText = `读取目录失败：${describeError(error)}`;
@@ -343,7 +338,6 @@ export class SftpSidebar {
       this.renderPanel();
     }
     this.callbacks.onAfterRender?.();
-    this.renderMetricsPanel();
   }
 
   private renderRail(): void {
@@ -428,7 +422,6 @@ export class SftpSidebar {
         ${terminalTools}
         ${toolbar}
         ${this.renderPathBar(state)}
-        ${renderMetricsPanelHtml(hostMetricsMonitor.current())}
         <div class="sftp-files-head" aria-hidden="true">
           <span>名称</span><span>类型</span><span>大小</span><span>时间</span>
         </div>
@@ -443,16 +436,6 @@ export class SftpSidebar {
         ${this.dropOverlayHtml()}
       </div>`;
     this.renderStatusArea();
-  }
-
-  /** 仅更新右栏资源监控框，避免轮询重绘整个文件列表/丢焦点。 */
-  private renderMetricsPanel(): void {
-    const existing = this.root.querySelector<HTMLElement>("#sftp-metrics");
-    if (!existing) return;
-    const template = document.createElement("div");
-    template.innerHTML = renderMetricsPanelHtml(hostMetricsMonitor.current());
-    const next = template.firstElementChild;
-    if (next) existing.replaceWith(next);
   }
 
   private renderPathBar(state: HostSftpState): string {
@@ -597,12 +580,6 @@ export class SftpSidebar {
 
   // ---------------------------------------------------------------- 拖拽上传
 
-  /** 目录展示：根路径显示 `/`，其它路径显示 `/data/`（不产生 `//`）。 */
-  private displayDir(path: string): string {
-    const normalized = normalizeRemotePath(path);
-    return normalized === "/" ? "/" : `${normalized}/`;
-  }
-
   /** 拖拽目标目录：落在右栏时用 SFTP 当前路径；否则优先用终端 shell 当前目录。 */
   private dropTargetPath(): { path: string; connected: boolean } {
     const { state } = this.activeHostAndState();
@@ -621,7 +598,7 @@ export class SftpSidebar {
       <span class="sftp-drop-icon">${icon("upload", 22)}</span>
       <p class="sftp-drop-title">${
         connected
-          ? `释放以上传到 ${escapeHtml(this.displayDir(this.dropOverlayPath))}`
+          ? `释放以上传到 ${escapeHtml(displayDir(this.dropOverlayPath))}`
           : hasHost
             ? "释放后自动连接 SFTP 并上传到当前目录"
             : "请先选择一台 SSH 主机"
@@ -780,7 +757,7 @@ export class SftpSidebar {
       await this.loadTasks();
       void this.pumpTasks();
     }
-    const dir = this.displayDir(targetDir);
+    const dir = displayDir(targetDir);
     const summary =
       uploaded.length > 0
         ? `已上传 ${uploaded.length} 个文件到 ${dir}：${uploaded.join("、")}`
@@ -887,7 +864,7 @@ export class SftpSidebar {
     }
     const targetDir = await this.resolveDropDir(hostId, overPanel);
     if (this.store.get().rightCollapsed) this.store.setRightCollapsed(false);
-    this.reportStatus(`正在上传 ${files.length} 个文件到 ${this.displayDir(targetDir)}…`);
+    this.reportStatus(`正在上传 ${files.length} 个文件到 ${displayDir(targetDir)}…`);
     await this.handleDroppedFiles(hostId, this.stateFor(hostId), files, targetDir);
   }
 
@@ -943,7 +920,7 @@ export class SftpSidebar {
       await this.reloadDir(hostId, state.currentPath, true);
       await this.loadTasks();
     }
-    const dir = this.displayDir(targetDir);
+    const dir = displayDir(targetDir);
     const summary =
       uploaded.length > 0
         ? `已上传 ${uploaded.length} 个文件到 ${dir}：${uploaded.join("、")}`
@@ -960,6 +937,24 @@ export class SftpSidebar {
       const message = "没有可上传的文件";
       this.reportStatus(message);
       showTopRightNotice(message, "info");
+    }
+  }
+
+  /** 仅更新文件行选中样式与操作按钮可用态，不替换 DOM 节点（双击必需）。 */
+  private selectFileRow(state: HostSftpState, name: string | null): void {
+    state.selectedName = name;
+    for (const row of this.root.querySelectorAll<HTMLElement>(".file-row")) {
+      row.classList.toggle("selected", row.dataset.fileName === name);
+      row.setAttribute("aria-selected", String(row.dataset.fileName === name));
+    }
+    for (const action of ["rename", "delete"]) {
+      const button = this.root.querySelector<HTMLButtonElement>(`[data-sftp-action="${action}"]`);
+      if (button) button.disabled = !name;
+    }
+    if (name) {
+      this.root
+        .querySelector<HTMLElement>(`[data-file-name="${cssEscape(name)}"]`)
+        ?.focus();
     }
   }
 
@@ -987,11 +982,8 @@ export class SftpSidebar {
       if (fileRow) {
         const { hostId, state } = this.activeHostAndState();
         if (hostId && state) {
-          state.selectedName = fileRow.dataset.fileName ?? null;
-          this.renderPanel();
-          this.root
-            .querySelector<HTMLElement>(`[data-file-name="${cssEscape(state.selectedName ?? "")}"]`)
-            ?.focus();
+          // 只更新选中样式与按钮状态，不重建 DOM（否则双击事件会被吞掉）。
+          this.selectFileRow(state, fileRow.dataset.fileName ?? null);
         }
       }
     });
@@ -1017,10 +1009,7 @@ export class SftpSidebar {
         if (!state) return;
         const name = target.dataset.fileName ?? "";
         if (target.dataset.fileKind === "dir") void this.navigateTo(joinRemote(state.currentPath, name));
-        else {
-          state.selectedName = name;
-          this.renderPanel();
-        }
+        else this.selectFileRow(state, name);
       }
     });
     this.root.addEventListener("contextmenu", (event) => {
@@ -1033,8 +1022,7 @@ export class SftpSidebar {
       const name = fileRow.dataset.fileName ?? "";
       const kind = fileRow.dataset.fileKind ?? "";
       if (!name) return;
-      state.selectedName = name;
-      this.renderPanel();
+      this.selectFileRow(state, name);
       this.openFileContextMenu(event.clientX, event.clientY, name, kind);
     });
   }
@@ -1095,7 +1083,7 @@ export class SftpSidebar {
         state.selectedName = null;
       }
       state.statusKind = "info";
-      state.statusText = state.stale ? "目录已过期，请刷新" : `已刷新 · ${state.currentPath}/`;
+      state.statusText = state.stale ? "目录已过期，请刷新" : `已刷新 · ${displayDir(state.currentPath)}`;
     } catch (error) {
       state.statusKind = "error";
       state.statusText = `刷新失败：${describeError(error)}`;
@@ -1206,7 +1194,7 @@ export class SftpSidebar {
       placeholder: "例如：/Users/you/Documents/report.txt",
       confirmLabel: "下一步",
       maxLength: 4096,
-      hint: `将上传到远端目录：${state.currentPath}/`,
+      hint: `将上传到远端目录：${displayDir(state.currentPath)}`,
     });
     if (localPath === null) return;
     const remoteName = await promptText({
@@ -1388,6 +1376,12 @@ export class SftpSidebar {
     }
     void this.loadTasks();
   }
+}
+
+/** 目录展示：根路径显示 `/`，其它路径显示 `/data/`（不产生 `//`）。 */
+export function displayDir(path: string): string {
+  const normalized = normalizeRemotePath(path);
+  return normalized === "/" ? "/" : `${normalized}/`;
 }
 
 function formatSize(bytes: number): string {
