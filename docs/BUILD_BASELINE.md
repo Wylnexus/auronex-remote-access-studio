@@ -742,3 +742,13 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - 文档同步：README、`docs/SECURITY.md` §3、`docs/ADR/ADR-004-credential-store.md`（标注 C26 变更）、`docs/REQUIREMENTS_TRACEABILITY.md` RT-06-04、`docs/PRIVACY.md`、`docs/ARCHITECTURE.md`、`docs/PRD.md`、`docs/TEST_PLAN.md`、`docs/CORE_API_V1.md`、帮助内容（`helpContent.ts`/`helpPage.ts`）。
   - 安全权衡（用户已确认）：密钥与密文同目录、应用自管，只能防误读/普通备份泄露，不能防御能读取同一系统账户文件的攻击者；Unix 权限 0600；删除本地数据会一并删除密码文件；不使用系统钥匙串，因此不会出现 macOS 钥匙串授权弹框。
 - **测试**：Rust 新增 `app::credentials::tests` 4 项（AES-GCM 回环且文件无明文、篡改/密钥丢失不降级、空/超长拒绝、清理删除文件）；`savedPasswordUi.test.ts` 重写为 C26 契约（8 项）；`security_config` 命令数 45→47；全量门禁与打包结果见提交记录。
+
+## 29. C27：未连接标签回车直连 + 拖拽自动连接 SFTP 上传到当前路径 + SFTP 单文件列表（2026-12-30）
+
+- **用户要求**：① 标签未连接状态下按回车就能直连；② 拖拽一个文件到标签/终端区域或 SFTP 面板就触发 SFTP 上传，并上传到面板当前路径；③ SFTP 连接后不要上下两个框（目录树 + 文件列表），只显示当前路径下的所有文件。
+- **实现**：
+  - `terminalPage.ts`：回车连接从仅 `disconnected` 扩展到 `idle`（尚未连接）/`disconnected`/`failed`（任何未连接且非忙碌状态）；`connectOnEnterIfNotConnected` 用 `enterReconnectGuard` 防重入、`setTimeout(0)` 延后连接；有已保存/本次运行记住的密码走 `beginSavedPasswordConnect` 直连，否则 `openConnectDialog`；空状态提示“点击连接会话或直接按回车键连接”，状态栏未连接显示“按回车连接”、失败显示“按回车重试”；对话框/输入框/按钮/查找栏/已连接终端回车不拦截。
+  - `sftpPage.ts`：原生拖拽（`handleFileDropEvent`）不再要求“SFTP 已连接且右栏展开”；新增 `handleNativeDroppedUploadsAutoConnect`：未连接先 `requestConnectForHost`（有已保存密码直接连，否则弹密码框），成功后再上传到当前路径；右栏折叠时自动展开；DOM 拖拽通道保持自动连接；覆盖层提示“释放后自动连接 SFTP 并上传到当前目录”。
+  - `sftpPage.ts`：已连接面板移除 `sftp-tree`（目录树）及 `renderTree`/`renderDirNode`/`toggleTreeDir`/`openTreeFile`、树缓存 `children`/`expanded` 与树点击/双击处理器；`initialLoad`/`reloadDir`/`refreshAll` 简化为只加载当前路径；`renderPathBar` 新增“上一级”按钮（根目录禁用）；保留面包屑、双击目录进入、右键菜单与所有文件操作。`styles.css` 移除目录树样式、新增 `.sftp-up`。
+  - 文档：README、帮助内容（SFTP 单列表/上一级/拖拽自动连接/回车连接）同步。
+- **测试**：新增 `src/tests/enterAndSftpPanel.test.ts`（3 项：回车直连、拖拽自动连接上传、单文件列表与上一级）；更新 `threePaneUi`（不再有 sftp-tree）、`broadcastAndDrop`、`sftpDrop`、帮助断言；`pnpm test` 27 文件/453 通过；Rust 320+7+87 通过。

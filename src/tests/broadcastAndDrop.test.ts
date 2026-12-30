@@ -30,10 +30,11 @@ describe("按 IP 节点广播与拖拽上传（C16）", () => {
     expect(sftp).toContain("listenFileDrops");
     expect(sftp).toContain("handleFileDropEvent");
     expect(sftp).not.toContain("!this.isPointOverPanel(event.x, event.y)");
-    expect(sftp).toContain("请先连接 SFTP 后再拖拽上传文件");
-    expect(sftp).toContain("请先展开右侧 SFTP 文件栏并连接 SFTP");
+    // C27：拖拽不再要求 SFTP 已连接/右栏已展开；未连接时先自动连接再上传到当前路径。
+    expect(sftp).toContain("void this.handleNativeDroppedUploadsAutoConnect(hostId, paths)");
+    expect(sftp).toContain("await this.requestConnectForHost(hostId)");
     expect(sftp).toContain("未检测到可上传的本地文件（若从浏览器拖入，请改用 Finder 文件）");
-    expect(sftp).toContain("void this.handleDroppedUploads(hostId, state, paths)");
+    expect(sftp).toContain("await this.handleDroppedUploads(hostId, current, paths)");
     expect(css).toContain("position: fixed;\n  inset: 8px;");
     expect(css).toContain("z-index: 120;");
   });

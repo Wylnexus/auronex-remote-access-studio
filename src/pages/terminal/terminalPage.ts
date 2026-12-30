@@ -220,7 +220,7 @@ export class TerminalPage {
       // xterm 聚焦时的回车由 wireTerminal 的自定义处理器处理，这里只兜底
       // （例如断开后焦点落在终端容器/页面非输入元素上）。
       if (target?.closest(".xterm")) return;
-      if (!this.reconnectOnEnterIfDisconnected()) return;
+      if (!this.connectOnEnterIfNotConnected()) return;
       event.preventDefault();
     };
     document.addEventListener("keydown", this.keydownHandler);
@@ -692,13 +692,13 @@ export class TerminalPage {
       message = `已断开（${live?.reason || "unknown"}）：${live?.message || "连接已结束"}${live?.remoteTitle ? ` · ${live.remoteTitle}` : ""} · 按回车重新连接`;
     } else if (status === "failed") {
       isError = true;
-      message = "连接失败，请重新认证或查看本地错误日志";
+      message = "连接失败，按回车重试或查看本地错误日志";
     } else if (status === "connected") {
       message = live?.remoteTitle ? `${sessionName} · ${live.remoteTitle}` : sessionName;
     } else if (isBusyStatus(status)) {
       message = `${sessionName} · ${statusLabel(status)}`;
     } else {
-      message = sessionName ? `${sessionName} · 未连接` : "请选择或新建会话";
+      message = sessionName ? `${sessionName} · 未连接 · 按回车连接` : "请选择或新建会话";
     }
     if (this.statusNote) {
       message = this.statusNote;
@@ -755,7 +755,7 @@ export class TerminalPage {
     viewport.innerHTML = `
       <div class="terminal-empty-state">
         <div class="empty-prompt-line"><span class="prompt-prefix">[未连接]</span> 会话“${escapeHtml(name)}”尚未连接</div>
-        <p class="empty-hint">点击“连接会话”并完成认证后，终端将显示真实的 Shell 输出；连接期间可随时切换标签，不会影响其他已有会话。</p>
+        <p class="empty-hint">点击“连接会话”或直接按回车键连接；完成认证后，终端将显示真实的 Shell 输出；连接期间可随时切换标签，不会影响其他已有会话。</p>
         <div class="empty-actions">
           <button type="button" class="btn btn-accent" data-empty-action="connect">${icon("link", 14)} 连接会话</button>
         </div>
@@ -866,7 +866,7 @@ server
       const meta = event.metaKey || event.ctrlKey;
       if (runtime.findBar?.handleTerminalKey(event)) return false;
       if (event.type === "keydown" && isPlainEnterKey(event)) {
-        if (this.reconnectOnEnterIfDisconnected(key)) return false;
+        if (this.connectOnEnterIfNotConnected(key)) return false;
       }
       if (event.type === "keydown" && isDuplicateSessionShortcut(event)) {
         void this.duplicateActiveSession();
@@ -1674,25 +1674,28 @@ server
   }
 
   /**
-   * 断开态按回车重新连接当前子标签（不拦截已连接终端的回车输入，不影响对话
-   * 框/输入框/查找栏）。xterm 与 document 两个处理器都可能命中，用防重入标记
-   * 避免一次回车触发两次连接；真实重建放在微任务里，避免在 xterm 事件回调中
-   * 同步销毁自身运行时。
+   * 未连接（尚未连接 / 已断开 / 连接失败）时按回车连接当前子标签；不拦截已连接
+   * 终端的回车输入，不影响对话框/输入框/查找栏/按钮。xterm 与 document 两个
+   * 处理器都可能命中，用防重入标记避免一次回车触发两次连接；真实连接放在微任务
+   * 里，避免在 xterm 事件回调中同步销毁自身运行时。
    */
-  private reconnectOnEnterIfDisconnected(explicitKey?: string): boolean {
+  private connectOnEnterIfNotConnected(explicitKey?: string): boolean {
     const { hostId, sessionId, key } = this.activeContext();
     if (!hostId || !sessionId || !key) return false;
     if (explicitKey && explicitKey !== key) return false;
     const live = this.live.get(key);
-    if (live?.status !== "disconnected") return false;
+    const status = live?.status ?? "idle";
+    if (status === "connected" || isBusyStatus(status)) return false;
     if (this.enterReconnectGuard) return true;
     this.enterReconnectGuard = true;
-    // 延迟到当前键盘事件处理结束后再重连。
+    // 延迟到当前键盘事件处理结束后再连接。
     setTimeout(() => {
       this.enterReconnectGuard = false;
       const current = this.activeContext();
       if (!current.hostId || !current.sessionId || !current.key) return;
-      if (this.live.get(current.key)?.status !== "disconnected") return;
+      const currentLive = this.live.get(current.key);
+      const currentStatus = currentLive?.status ?? "idle";
+      if (currentStatus === "connected" || isBusyStatus(currentStatus)) return;
       this.resetSessionRuntime(current.key);
       if (this.getHost(current.hostId)?.hasSavedPassword) {
         this.beginSavedPasswordConnect(current.hostId, current.sessionId);

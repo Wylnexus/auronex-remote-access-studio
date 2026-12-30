@@ -139,7 +139,7 @@ describe("中间终端工作区：两层标签 + 工具栏 + 深色终端（静�
   });
 });
 
-describe("右侧 SFTP 文件导航：目录树/文件列表/上传下载/重命名删除/折叠（静态契约）", () => {
+describe("右侧 SFTP 文件导航：单文件列表/上传下载/重命名删除/折叠（静态契约）", () => {
   const source = read("src/pages/sftp/sftpPage.ts");
 
   it("顶部标题、当前主机、折叠、上传/下载/刷新、路径面包屑、任务与状态区", () => {
@@ -154,8 +154,12 @@ describe("右侧 SFTP 文件导航：目录树/文件列表/上传下载/重命�
     expect(source).toContain("sftp-tasks");
   });
 
-  it("目录树与文件列表（名称/类型/大小/时间）+ 新建文件夹/重命名/删除", () => {
-    expect(source).toContain("sftp-tree");
+  it("只显示当前路径文件列表（名称/类型/大小/时间）+ 上一级 + 新建文件夹/重命名/删除", () => {
+    // C27：不再上下两块（目录树 + 文件列表），只保留当前路径文件列表。
+    expect(source).not.toContain('id="sftp-tree"');
+    expect(source).not.toContain("renderTree");
+    expect(source).toContain("sftp-up");
+    expect(source).toContain("上一级");
     expect(source).toContain("sftp-files-head");
     expect(source).toContain("<span>名称</span><span>类型</span><span>大小</span><span>时间</span>");
     expect(source).toContain('data-sftp-action="mkdir"');

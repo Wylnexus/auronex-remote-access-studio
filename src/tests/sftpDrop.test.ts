@@ -106,8 +106,8 @@ describe("SFTP 拖拽上传接线（静态契约）", () => {
     expect(page).toContain("planDroppedUploads");
     expect(page).toContain("sftp-drop-overlay");
     expect(page).toContain("释放以上传到");
-    expect(page).toContain("请先连接 SFTP 后再拖拽上传");
-    expect(page).toContain("请先展开右侧 SFTP 文件栏并连接 SFTP");
+    expect(page).toContain("handleNativeDroppedUploadsAutoConnect");
+    expect(page).toContain("await this.requestConnectForHost(hostId)");
     expect(page).toContain("未检测到可上传的本地文件（若从浏览器拖入，请改用 Finder 文件）");
     expect(page).toContain("handleDroppedUploads");
     expect(page).toContain("await sftpUpload(");
@@ -134,6 +134,7 @@ describe("SFTP 拖拽上传接线（静态契约）", () => {
     expect(text).toContain("暂不支持文件夹");
     expect(text).toContain("跳过并提示");
     expect(text).toContain("不会自动重试");
-    expect(text).toContain("当前远端目录");
+    expect(text).toContain("当前显示的远端路径");
+    expect(text).toContain("标签/终端区域或右侧 SFTP 面板");
   });
 });

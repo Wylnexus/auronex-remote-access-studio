@@ -1,20 +1,14 @@
 //! 右侧 SFTP 文件导航栏（三栏布局 · 右栏）：
-//! 顶部标题/当前主机/折叠 + 上传/下载/刷新；远程路径面包屑；目录树；
+//! 顶部标题/当前主机/折叠 + 上传/下载/刷新；远程路径面包屑（含“上一级”）；
 //! 当前目录文件列表（名称/类型/大小/修改时间）；新建文件夹/重命名/删除；
 //! 传输任务列表与取消；可独立折叠为窄边缘按钮。
 //!
-//! 每个主机的 SFTP 会话独立保存（sessionId/路径/树缓存/选择/任务）；
+//! 每个主机的 SFTP 会话独立保存（sessionId/路径/选择/任务）；
 //! 密码仅用于 sftp_connect 调用，不写日志；用户明确保存的密码从本机加密文件复用。所有 IPC 经 services/tauri_api/sftp.ts。
 
 import { icon } from "../../components/icons";
 import { cssEscape, escapeAttr, escapeHtml } from "../../components/html";
-import {
-  ancestorsOf,
-  baseName,
-  depthOf,
-  joinRemote,
-  normalizeRemotePath,
-} from "../../stores/sftpPath";
+import { baseName, joinRemote, normalizeRemotePath } from "../../stores/sftpPath";
 import { confirmAction, promptText } from "../../components/uiDialog";
 import { openMenu } from "../../components/menu";
 import {
@@ -51,9 +45,6 @@ interface HostSftpState {
   sessionId: string | null;
   currentPath: string;
   entries: SftpEntry[];
-  /** 目录树缓存：绝对路径 → 该目录子项。 */
-  children: Map<string, SftpEntry[]>;
-  expanded: Set<string>;
   selectedName: string | null;
   tasks: SftpTask[];
   loading: boolean;
@@ -69,8 +60,6 @@ function newHostState(): HostSftpState {
     sessionId: null,
     currentPath: "/",
     entries: [],
-    children: new Map(),
-    expanded: new Set(["/"]),
     selectedName: null,
     tasks: [],
     loading: false,
@@ -275,45 +264,27 @@ export class SftpSidebar {
 
   private async initialLoad(hostId: string, host: HostView): Promise<void> {
     const state = this.stateFor(hostId);
-    const path = await this.loadTreeDir(hostId, state, "/");
-    let current = path;
-    let expanded = new Set<string>(["/"]);
+    let current = "/";
     // 优先进入 /home/<username>（如存在）；失败则停留在根目录。
     const username = host.username.trim();
     if (username && username !== "/" && !username.includes("/")) {
       try {
-        await this.loadTreeDir(hostId, state, "/home");
         const homePath = `/home/${username}`;
-        const listing = await sftpListDir(state.sessionId!, homePath, state.showHidden);
-        const normalized = normalizeRemotePath(listing.currentPath || homePath);
-        state.children.set(normalized, listing.entries);
-        current = normalized;
-        expanded = new Set(["/", "/home", normalized]);
+        const probe = await sftpListDir(state.sessionId!, homePath, state.showHidden);
+        current = normalizeRemotePath(probe.currentPath || homePath);
       } catch {
         // 无 /home/<username>（如 root 或自定义目录）：保留根目录。
+        current = "/";
       }
     }
     const listing = await sftpListDir(state.sessionId!, current, state.showHidden);
     state.currentPath = normalizeRemotePath(listing.currentPath || current);
     state.entries = listing.entries;
-    state.children.set(state.currentPath, listing.entries);
     state.stale = listing.stale;
-    state.expanded = expanded.has(state.currentPath)
-      ? expanded
-      : new Set([...expanded, state.currentPath]);
     state.selectedName = null;
     state.statusText = `已连接 · ${state.currentPath}/`;
     state.statusKind = "info";
     this.renderPanel();
-  }
-
-  /** 列目录并写入树缓存（不改变当前目录/文件列表）。 */
-  private async loadTreeDir(hostId: string, state: HostSftpState, path: string): Promise<string> {
-    void hostId;
-    const listing = await sftpListDir(state.sessionId!, path, state.showHidden);
-    const normalized = normalizeRemotePath(listing.currentPath || path);
-    state.children.set(normalized, listing.entries);
-    return normalized;
   }
 
   private async reloadDir(hostId: string, path: string, keepSelection = false): Promise<void> {
@@ -325,9 +296,7 @@ export class SftpSidebar {
       const normalized = normalizeRemotePath(listing.currentPath || path);
       state.currentPath = normalized;
       state.entries = listing.entries;
-      state.children.set(normalized, listing.entries);
       state.stale = listing.stale;
-      for (const ancestor of ancestorsOf(normalized)) state.expanded.add(ancestor);
       if (!keepSelection) state.selectedName = null;
       else if (
         state.selectedName &&
@@ -413,7 +382,7 @@ export class SftpSidebar {
       <div class="sftp-toolbar" role="toolbar" aria-label="SFTP 工具栏">
         <button type="button" class="sftp-tool" data-sftp-action="upload" title="上传文件到当前目录" ${connected ? "" : "disabled"}>${icon("upload", 14)}<span>上传</span></button>
         <button type="button" class="sftp-tool" data-sftp-action="download" title="下载所选文件" ${connected ? "" : "disabled"}>${icon("download", 14)}<span>下载</span></button>
-        <button type="button" class="sftp-tool" data-sftp-action="refresh" title="刷新当前目录与目录树" ${connected ? "" : "disabled"}>${icon("refresh", 14)}<span>刷新</span></button>
+        <button type="button" class="sftp-tool" data-sftp-action="refresh" title="刷新当前目录" ${connected ? "" : "disabled"}>${icon("refresh", 14)}<span>刷新</span></button>
         <span class="sftp-toolbar-spacer"></span>
         <button type="button" class="icon-btn sm" data-sftp-action="toggle-hidden" title="${state?.showHidden ? "隐藏以 . 开头的文件" : "显示隐藏文件"}" aria-label="切换隐藏文件" ${connected ? "" : "disabled"}>${icon(state?.showHidden ? "eye" : "eyeOff", 14)}</button>
       </div>`;
@@ -446,7 +415,6 @@ export class SftpSidebar {
         ${terminalTools}
         ${toolbar}
         ${this.renderPathBar(state)}
-        <div class="sftp-tree" id="sftp-tree" role="tree" aria-label="远程目录树">${this.renderTree(hostId, state)}</div>
         <div class="sftp-files-head" aria-hidden="true">
           <span>名称</span><span>类型</span><span>大小</span><span>时间</span>
         </div>
@@ -478,67 +446,17 @@ export class SftpSidebar {
       void index;
     });
     const trailing = path === "/" ? "" : `<span class="path-trailing" aria-hidden="true">/</span>`;
+    const parent =
+      segments.length === 0 ? null : `/${segments.slice(0, -1).join("/")}`;
+    const upButton = parent
+      ? `<button type="button" class="sftp-up" data-path="${escapeAttr(parent)}" title="上一级：${escapeAttr(parent)}" aria-label="上一级目录">${icon("arrowUp", 13)}</button>`
+      : `<button type="button" class="sftp-up" disabled title="已在根目录" aria-label="已在根目录">${icon("arrowUp", 13)}</button>`;
     return `
       <div class="sftp-path" aria-label="当前远程路径">
+        ${upButton}
         <span class="sftp-path-icon" aria-hidden="true">${icon("folder", 14)}</span>
         <div class="sftp-breadcrumb">${buttons.join("")}${trailing}</div>
       </div>`;
-  }
-
-  private renderTree(hostId: string, state: HostSftpState): string {
-    const rootChildren = state.children.get("/");
-    if (!rootChildren) {
-      return `<div class="tree-loading">${state.loading ? "正在读取目录…" : "暂无目录数据，点击刷新"}</div>`;
-    }
-    return this.renderDirNode("/", "/", 0, state, hostId);
-  }
-
-  private renderDirNode(
-    path: string,
-    name: string,
-    depth: number,
-    state: HostSftpState,
-    hostId: string,
-  ): string {
-    const expanded = state.expanded.has(path);
-    const children = state.children.get(path);
-    const isRoot = path === "/";
-    const active = state.currentPath === path;
-    const row = `
-      <div class="tree-row dir ${active ? "active" : ""}" role="treeitem" aria-expanded="${expanded}" data-tree-path="${escapeAttr(path)}">
-        <button type="button" class="tree-chevron" data-tree-toggle="${escapeAttr(path)}"
-                aria-label="${expanded ? "折叠" : "展开"} ${escapeAttr(name)}" style="margin-left:${depth * 12}px">
-          ${icon(expanded ? "chevronDown" : "chevronRight", 12)}
-        </button>
-        <button type="button" class="tree-label" data-tree-open="${escapeAttr(path)}" title="${escapeAttr(path)}">
-          <span class="tree-icon">${icon(expanded ? "folderOpen" : "folder", 14)}</span>
-          <span class="tree-name">${escapeHtml(name)}</span>
-        </button>
-      </div>`;
-    if (!expanded) return row;
-    const childHtml: string[] = [];
-    if (!children) {
-      childHtml.push(`<div class="tree-loading" style="padding-left:${(depth + 1) * 12 + 26}px">正在读取…</div>`);
-    } else {
-      for (const entry of children) {
-        const childPath = joinRemote(path, entry.name);
-        if (entry.kind === "dir") {
-          childHtml.push(this.renderDirNode(childPath, entry.name, depth + 1, state, hostId));
-        } else {
-          const selected = state.currentPath === path && state.selectedName === entry.name;
-          childHtml.push(`
-            <div class="tree-row file ${selected ? "active" : ""}" role="treeitem" data-tree-file="${escapeAttr(entry.name)}" data-parent="${escapeAttr(path)}">
-              <span class="tree-chevron placeholder" style="margin-left:${(depth + 1) * 12}px"></span>
-              <button type="button" class="tree-label" data-tree-file="${escapeAttr(entry.name)}" data-parent="${escapeAttr(path)}" title="${escapeAttr(childPath)}">
-                <span class="tree-icon">${icon("file", 14)}</span>
-                <span class="tree-name">${escapeHtml(entry.name)}</span>
-              </button>
-            </div>`);
-        }
-      }
-    }
-    void hostId;
-    return row + childHtml.join("");
   }
 
   private renderFileRows(hostId: string, state: HostSftpState): string {
@@ -697,13 +615,14 @@ export class SftpSidebar {
   /**
    * 原生文件拖拽：WKWebView 的拖拽进入点可能在窗口任意位置，不能只按坐标
    * 命中右侧面板才接受（否则用户拖到面板时可能收不到 drop）。
-   * 只要 SFTP 已连接且右栏展开，拖入/释放即上传到当前目录；
-   * 未连接时给出明确提示，不静默吞掉文件。
+   * 拖到终端标签/终端区域或右侧 SFTP 面板释放即上传到右栏当前路径；
+   * 未连接时先自动连接 SFTP（有已保存密码直接用，否则弹出主机密码框），
+   * 连接成功后上传到当前目录；右栏折叠时自动展开。
    */
   private handleFileDropEvent(event: FileDropEvent): void {
     const { hostId, state } = this.activeHostAndState();
-    const rightOpen = !this.store.get().rightCollapsed;
-    const connected = Boolean(hostId && state?.sessionId && rightOpen);
+    const host = hostId ? this.host(hostId) : undefined;
+    const connected = Boolean(hostId && state?.sessionId);
     if (event.type === "leave") {
       this.dropOverlayVisible = false;
       this.updateDropOverlay();
@@ -714,10 +633,12 @@ export class SftpSidebar {
       if (
         !this.dropOverlayVisible ||
         this.dropOverlayConnected !== connected ||
+        this.dropOverlayHasHost !== Boolean(host) ||
         this.dropOverlayPath !== nextPath
       ) {
         this.dropOverlayVisible = true;
         this.dropOverlayConnected = connected;
+        this.dropOverlayHasHost = Boolean(host);
         this.dropOverlayPath = nextPath;
         this.updateDropOverlay();
       }
@@ -726,10 +647,8 @@ export class SftpSidebar {
     // drop
     this.dropOverlayVisible = false;
     this.updateDropOverlay();
-    if (!hostId || !state || !connected) {
-      this.reportError(
-        rightOpen ? "请先连接 SFTP 后再拖拽上传文件" : "请先展开右侧 SFTP 文件栏并连接 SFTP",
-      );
+    if (!hostId || !host) {
+      this.reportError("请先选择一台 SSH 主机，再拖拽文件上传");
       return;
     }
     const paths = event.paths ?? [];
@@ -737,7 +656,25 @@ export class SftpSidebar {
       this.reportStatus("未检测到可上传的本地文件（若从浏览器拖入，请改用 Finder 文件）");
       return;
     }
-    void this.handleDroppedUploads(hostId, state, paths);
+    void this.handleNativeDroppedUploadsAutoConnect(hostId, paths);
+  }
+
+  /** 原生拖拽即上传：未连接先自动连接 SFTP，成功后再上传到当前目录。 */
+  private async handleNativeDroppedUploadsAutoConnect(
+    hostId: string,
+    paths: string[],
+  ): Promise<void> {
+    const state = this.stateFor(hostId);
+    if (!state.sessionId) {
+      await this.requestConnectForHost(hostId);
+      if (!this.stateFor(hostId).sessionId) {
+        this.reportError("SFTP 未连接，拖拽上传已取消");
+        return;
+      }
+    }
+    const current = this.stateFor(hostId);
+    if (this.store.get().rightCollapsed) this.store.setRightCollapsed(false);
+    await this.handleDroppedUploads(hostId, current, paths);
   }
 
   private async handleDroppedUploads(
@@ -945,21 +882,6 @@ export class SftpSidebar {
           .catch((error) => this.reportError(`取消任务失败：${describeError(error)}`));
         return;
       }
-      const toggle = target.closest<HTMLElement>("[data-tree-toggle]");
-      if (toggle) {
-        void this.toggleTreeDir(toggle.dataset.treeToggle ?? "/");
-        return;
-      }
-      const open = target.closest<HTMLElement>("[data-tree-open]");
-      if (open) {
-        void this.navigateTo(open.dataset.treeOpen ?? "/");
-        return;
-      }
-      const treeFile = target.closest<HTMLElement>("[data-tree-file]");
-      if (treeFile) {
-        void this.openTreeFile(treeFile.dataset.parent ?? "/", treeFile.dataset.treeFile ?? "");
-        return;
-      }
       const pathButton = target.closest<HTMLElement>("[data-path]");
       if (pathButton) {
         void this.navigateTo(pathButton.dataset.path ?? "/");
@@ -979,11 +901,6 @@ export class SftpSidebar {
     });
     this.root.addEventListener("dblclick", (event) => {
       const target = event.target as HTMLElement;
-      const treeFile = target.closest<HTMLElement>("[data-tree-file]");
-      if (treeFile) {
-        void this.openTreeFile(treeFile.dataset.parent ?? "/", treeFile.dataset.treeFile ?? "");
-        return;
-      }
       const fileRow = target.closest<HTMLElement>("[data-file-name]");
       if (!fileRow) return;
       const name = fileRow.dataset.fileName ?? "";
@@ -1061,7 +978,6 @@ export class SftpSidebar {
       case "toggle-hidden":
         if (hostId && state?.sessionId) {
           state.showHidden = !state.showHidden;
-          state.children.clear();
           await this.refreshAll(hostId);
         }
         break;
@@ -1075,21 +991,9 @@ export class SftpSidebar {
     if (!state.sessionId) return;
     state.loading = true;
     try {
-      state.children.clear();
-      const expanded = [...state.expanded].sort((a, b) => depthOf(a) - depthOf(b));
-      for (const dir of expanded) {
-        try {
-          const listing = await sftpListDir(state.sessionId, dir, state.showHidden);
-          const normalized = normalizeRemotePath(listing.currentPath || dir);
-          state.children.set(normalized, listing.entries);
-        } catch {
-          // 单个目录读取失败不阻断其他目录；当前目录错误在下方显示。
-        }
-      }
       const listing = await sftpListDir(state.sessionId, state.currentPath, state.showHidden);
       state.currentPath = normalizeRemotePath(listing.currentPath || state.currentPath);
       state.entries = listing.entries;
-      state.children.set(state.currentPath, listing.entries);
       state.stale = listing.stale;
       if (state.selectedName && !listing.entries.some((entry) => entry.name === state.selectedName)) {
         state.selectedName = null;
@@ -1108,44 +1012,7 @@ export class SftpSidebar {
   private async navigateTo(path: string): Promise<void> {
     const { hostId, state } = this.activeHostAndState();
     if (!hostId || !state?.sessionId) return;
-    state.expanded.add(normalizeRemotePath(path));
     await this.reloadDir(hostId, path);
-  }
-
-  private async toggleTreeDir(path: string): Promise<void> {
-    const { hostId, state } = this.activeHostAndState();
-    if (!hostId || !state?.sessionId) return;
-    if (state.expanded.has(path)) {
-      state.expanded.delete(path);
-      this.renderPanel();
-      return;
-    }
-    state.expanded.add(path);
-    if (!state.children.has(path)) {
-      this.renderPanel();
-      try {
-        await this.loadTreeDir(hostId, state, path);
-        // 恢复当前目录 cwd 与文件列表（list_dir 会改变会话当前目录）。
-        await this.reloadDir(hostId, state.currentPath, true);
-        return;
-      } catch (error) {
-        state.expanded.delete(path);
-        this.reportError(`读取目录失败：${describeError(error)}`);
-      }
-    }
-    this.renderPanel();
-  }
-
-  private async openTreeFile(parent: string, name: string): Promise<void> {
-    const { hostId, state } = this.activeHostAndState();
-    if (!hostId || !state?.sessionId) return;
-    if (state.currentPath !== parent) {
-      await this.reloadDir(hostId, parent);
-    }
-    state.selectedName = name;
-    state.statusKind = "info";
-    state.statusText = `已选择：${joinRemote(parent, name)}`;
-    this.renderPanel();
   }
 
   private async mkdirFlow(hostId: string): Promise<void> {
@@ -1163,14 +1030,6 @@ export class SftpSidebar {
     try {
       await sftpMkdir(state.sessionId, name);
       await this.reloadDir(hostId, state.currentPath);
-      if (state.sessionId) {
-        try {
-          await this.loadTreeDir(hostId, state, state.currentPath);
-          await this.reloadDir(hostId, state.currentPath);
-        } catch {
-          // 树缓存刷新失败不影响已创建结果。
-        }
-      }
       this.reportStatus(`已创建文件夹“${name}”`);
     } catch (error) {
       this.reportError(`新建文件夹失败：${describeError(error)}`);
@@ -1207,12 +1066,6 @@ export class SftpSidebar {
       await sftpRename(state.sessionId, entry.name, name);
       state.selectedName = null;
       await this.reloadDir(hostId, state.currentPath);
-      try {
-        await this.loadTreeDir(hostId, state, state.currentPath);
-        await this.reloadDir(hostId, state.currentPath);
-      } catch {
-        // ignore tree refresh failure
-      }
       this.reportStatus(`已重命名为“${name}”`);
     } catch (error) {
       this.reportError(`重命名失败：${describeError(error)}`);
@@ -1242,12 +1095,6 @@ export class SftpSidebar {
       await sftpDelete(state.sessionId, entry.name, isDir);
       state.selectedName = null;
       await this.reloadDir(hostId, state.currentPath);
-      try {
-        await this.loadTreeDir(hostId, state, state.currentPath);
-        await this.reloadDir(hostId, state.currentPath);
-      } catch {
-        // ignore tree refresh failure
-      }
       this.reportStatus(`已删除“${entry.name}”`);
     } catch (error) {
       this.reportError(`删除失败：${describeError(error)}`);
