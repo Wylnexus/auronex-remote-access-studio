@@ -111,8 +111,8 @@ describe("SFTP 拖拽上传接线（静态契约）", () => {
     expect(page).toContain("未检测到可上传的本地文件（若从浏览器拖入，请改用 Finder 文件）");
     expect(page).toContain("handleDroppedUploads");
     expect(page).toContain("await sftpUpload(");
-    expect(page).toContain("joinRemote(state.currentPath, item.name)");
-    expect(page).toContain("已通过拖拽加入");
+    expect(page).toContain("joinRemote(targetDir, item.name)");
+    expect(page).toContain("已上传 ${uploaded.length} 个文件到 ${dir}");
     // 折叠状态不接收拖拽（避免落在 46px 边缘条时误上传）。
     expect(page).toContain("rightCollapsed");
   });
@@ -134,7 +134,8 @@ describe("SFTP 拖拽上传接线（静态契约）", () => {
     expect(text).toContain("暂不支持文件夹");
     expect(text).toContain("跳过并提示");
     expect(text).toContain("不会自动重试");
-    expect(text).toContain("当前显示的远端路径");
+    expect(text).toContain("交互式 shell 当前目录");
+    expect(text).toContain("右上角通知显示结果");
     expect(text).toContain("标签/终端区域或右侧 SFTP 面板");
   });
 });

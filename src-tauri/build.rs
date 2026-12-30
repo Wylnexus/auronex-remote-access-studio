@@ -40,6 +40,8 @@ fn main() {
             "ssh_resize",
             "ssh_disconnect",
             "ssh_test_connection",
+            "ssh_current_dir",
+            "ssh_metrics",
             "ssh_auth_respond",
             "host_key_trust",
             "host_key_forget",

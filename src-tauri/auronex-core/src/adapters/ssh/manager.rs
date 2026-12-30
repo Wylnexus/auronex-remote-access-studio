@@ -27,7 +27,7 @@ use russh::client;
 use russh::keys::agent::client::AgentClient;
 use russh::keys::PrivateKeyWithHashAlg;
 use russh::ChannelMsg;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Mutex as TokioMutex};
 use tokio::time::timeout;
 
 use super::config::{build_client_config, connect_timeout, terminal_name, TerminalCapabilities};
@@ -253,6 +253,130 @@ impl std::fmt::Display for SshError {
 
 impl std::error::Error for SshError {}
 
+/// 远端资源指标原始采样（字段为 None 表示远端不支持该指标）。
+#[derive(Clone, Debug, Default, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostMetricsSample {
+    pub cpu_total: Option<u64>,
+    pub cpu_idle: Option<u64>,
+    pub mem_total_kb: Option<u64>,
+    pub mem_available_kb: Option<u64>,
+    pub disk_total_kb: Option<u64>,
+    pub disk_used_kb: Option<u64>,
+    pub net_rx_bytes: Option<u64>,
+    pub net_tx_bytes: Option<u64>,
+    pub load1: Option<f64>,
+    /// 交互式 shell 的当前工作目录（无法确定时为 None）。
+    pub cwd: Option<String>,
+    /// 本次只读 exec 往返耗时（毫秒）。
+    pub latency_ms: u64,
+}
+
+/// 通过 ps/readlink 找到与本次 exec 同父进程（sshd-session）的交互式 shell，
+/// 读取其 cwd；Linux 用 /proc，macOS/BSD 回退 lsof。只读、不改动会话。
+const SHELL_CWD_SNIPPET: &str = r#"p=$PPID; me=$$; pid=$(ps -eo pid=,ppid=,comm= 2>/dev/null | awk -v p="$p" -v me="$me" '$2 == p && $1 != me && $3 ~ /^(bash|zsh|sh|dash|fish|ksh)$/ {print $1; exit}'); if [ -n "$pid" ]; then if [ -r /proc/$pid/cwd ]; then readlink /proc/$pid/cwd 2>/dev/null; else lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1; fi; fi"#;
+
+fn metrics_script() -> String {
+    format!(
+        "echo @@stat; head -n 1 /proc/stat 2>/dev/null; echo @@mem; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo 2>/dev/null; echo @@disk; df -Pk / 2>/dev/null | tail -n 1; echo @@net; cat /proc/net/dev 2>/dev/null; echo @@load; cat /proc/loadavg 2>/dev/null; echo @@cwd; {SHELL_CWD_SNIPPET}; echo @@end"
+    )
+}
+
+/// 解析 `metrics_script` 的输出；缺项保留 None（不猜测、不填假数据）。
+pub fn parse_metrics_output(raw: &str) -> HostMetricsSample {
+    let mut sample = HostMetricsSample::default();
+    let mut section = "";
+    for line in raw.lines() {
+        let line = line.trim_end_matches(['\r', '\n']);
+        if let Some(name) = line.strip_prefix("@@") {
+            section = name.trim();
+            continue;
+        }
+        match section {
+            "stat" => {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                if fields.first() == Some(&"cpu") && fields.len() >= 5 {
+                    let values: Vec<u64> = fields[1..]
+                        .iter()
+                        .take(8)
+                        .filter_map(|value| value.parse::<u64>().ok())
+                        .collect();
+                    if values.len() >= 4 {
+                        let total: u64 = values.iter().sum();
+                        let idle = values[3] + values.get(4).copied().unwrap_or(0);
+                        sample.cpu_total = Some(total);
+                        sample.cpu_idle = Some(idle);
+                    }
+                }
+            }
+            "mem" => {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                if fields.len() >= 2 {
+                    if let Ok(kb) = fields[1].parse::<u64>() {
+                        match fields[0] {
+                            "MemTotal:" => sample.mem_total_kb = Some(kb),
+                            "MemAvailable:" => sample.mem_available_kb = Some(kb),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            "disk" => {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                if fields.len() >= 3 {
+                    if let (Ok(total), Ok(used)) =
+                        (fields[1].parse::<u64>(), fields[2].parse::<u64>())
+                    {
+                        sample.disk_total_kb = Some(total);
+                        sample.disk_used_kb = Some(used);
+                    }
+                }
+            }
+            "net" => {
+                if let Some((iface, rest)) = line.split_once(':') {
+                    let iface = iface.trim();
+                    if iface.is_empty() || iface == "lo" {
+                        continue;
+                    }
+                    let fields: Vec<&str> = rest.split_whitespace().collect();
+                    let rx = fields.first().and_then(|v| v.parse::<u64>().ok());
+                    let tx = fields.get(8).and_then(|v| v.parse::<u64>().ok());
+                    if let Some(rx) = rx {
+                        sample.net_rx_bytes = Some(sample.net_rx_bytes.unwrap_or(0) + rx);
+                    }
+                    if let Some(tx) = tx {
+                        sample.net_tx_bytes = Some(sample.net_tx_bytes.unwrap_or(0) + tx);
+                    }
+                }
+            }
+            "load" => {
+                if let Some(first) = line.split_whitespace().next() {
+                    if let Ok(load) = first.parse::<f64>() {
+                        sample.load1 = Some(load);
+                    }
+                }
+            }
+            "cwd" => {
+                if let Some(cwd) = normalize_cwd(line) {
+                    sample.cwd = Some(cwd);
+                }
+            }
+            _ => {}
+        }
+    }
+    sample
+}
+
+fn normalize_cwd(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let cleaned = trimmed.strip_suffix(" (deleted)").unwrap_or(trimmed);
+    if cleaned.starts_with('/') && !cleaned.contains('\0') {
+        Some(cleaned.to_string())
+    } else {
+        None
+    }
+}
+
 enum SessionCommand {
     Input(Vec<u8>),
     Resize { cols: u32, rows: u32 },
@@ -262,6 +386,9 @@ enum SessionCommand {
 struct ActiveSession {
     session: ConnectionSession,
     commands: mpsc::Sender<SessionCommand>,
+    /// 连接句柄：用于在同一 SSH 连接上打开只读 exec 通道（查询终端 cwd、
+    /// 采样远端资源指标），不影响交互式 PTY 会话的输入/输出。
+    handle: Arc<TokioMutex<client::Handle<SshClientHandler>>>,
 }
 
 enum PendingHostKey {
@@ -448,11 +575,13 @@ impl SshManager {
         let _ = session.begin_connecting();
         let _ = session.begin_authenticating();
         let _ = session.mark_connected();
+        let handle = Arc::new(TokioMutex::new(handle));
         self.lock_sessions().insert(
             session_id.clone(),
             ActiveSession {
                 session,
                 commands: commands.clone(),
+                handle,
             },
         );
         self.emit(SshEvent::State {
@@ -555,6 +684,73 @@ impl SshManager {
         Ok(())
     }
 
+    /// 在同一 SSH 连接上打开一个只读 exec 通道并采集 stdout（不占用交互式
+    /// PTY 会话，不污染终端输出）。仅用于查询终端当前目录与采样资源指标。
+    async fn exec_capture(
+        &self,
+        session_id: &str,
+        command: &str,
+        max_bytes: usize,
+        timeout_secs: u64,
+    ) -> Result<String, SshError> {
+        let handle = {
+            let sessions = self.lock_sessions();
+            let active = sessions.get(session_id).ok_or(SshError::SessionNotFound)?;
+            Arc::clone(&active.handle)
+        };
+        let mut channel = {
+            let guard = handle.lock().await;
+            guard
+                .channel_open_session()
+                .await
+                .map_err(|_| SshError::SessionEnded)?
+        };
+        if channel.exec(true, command).await.is_err() {
+            return Err(SshError::SessionEnded);
+        }
+        let mut output: Vec<u8> = Vec::new();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs.max(1));
+        loop {
+            match tokio::time::timeout_at(deadline, channel.wait()).await {
+                Err(_) => {
+                    let _ = channel.close().await;
+                    return Err(SshError::Timeout);
+                }
+                Ok(None) => break,
+                Ok(Some(ChannelMsg::Data { data })) => {
+                    if output.len() < max_bytes {
+                        let take = (max_bytes - output.len()).min(data.len());
+                        output.extend_from_slice(&data[..take]);
+                    }
+                }
+                Ok(Some(ChannelMsg::Eof)) | Ok(Some(ChannelMsg::Close)) => break,
+                Ok(Some(_)) => {}
+            }
+        }
+        let _ = channel.close().await;
+        Ok(String::from_utf8_lossy(&output).to_string())
+    }
+
+    /// 查询交互式 shell 的当前工作目录（只读 exec；无法确定时返回 None）。
+    pub async fn current_dir(&self, session_id: &str) -> Result<Option<String>, SshError> {
+        let raw = self
+            .exec_capture(session_id, SHELL_CWD_SNIPPET, 4096, 4)
+            .await?;
+        Ok(normalize_cwd(&raw))
+    }
+
+    /// 采样远端主机资源指标（CPU/内存/磁盘/网络/负载/终端 cwd/延迟）。
+    /// 远端不支持某项（如非 Linux 无 /proc）时对应字段为 None；延迟始终返回。
+    pub async fn sample_metrics(&self, session_id: &str) -> Result<HostMetricsSample, SshError> {
+        let started = Instant::now();
+        let raw = self
+            .exec_capture(session_id, &metrics_script(), 256 * 1024, 4)
+            .await?;
+        let mut sample = parse_metrics_output(&raw);
+        sample.latency_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        Ok(sample)
+    }
+
     /// Sends user input to a connected session through the bounded queue.
     pub fn send_input(&self, session_id: &str, data: Vec<u8>) -> Result<(), SshError> {
         if data.is_empty() {
@@ -624,6 +820,7 @@ impl SshManager {
                 ActiveSession {
                     session: active.session,
                     commands: active.commands,
+                    handle: active.handle,
                 },
             );
         }
@@ -1804,5 +2001,67 @@ mod tests {
             .expect_err("no server");
         assert!(matches!(error, SshError::ConnectFailed), "{error:?}");
         assert_eq!(manager.active_session_count(), 0);
+    }
+
+    #[test]
+    fn parse_metrics_output_extracts_linux_proc_fields() {
+        let raw = "@@stat\ncpu  100 0 50 800 50 0 0 0 0 0\n@@mem\nMemTotal:       16384000 kB\nMemAvailable:    8192000 kB\n@@disk\n/dev/sda1 102400 35840 66560 35% /\n@@net\nInter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n    lo: 1000 1 0 0 0 0 0 0 1000 1 0 0 0 0 0 0\n  eth0: 2048 10 0 0 0 0 0 0 4096 20 0 0 0 0 0 0\n@@load\n0.34 0.28 0.25 1/123 4567\n@@cwd\n/data\n@@end\n";
+        let sample = parse_metrics_output(raw);
+        assert_eq!(sample.cpu_total, Some(1000));
+        assert_eq!(sample.cpu_idle, Some(850));
+        assert_eq!(sample.mem_total_kb, Some(16384000));
+        assert_eq!(sample.mem_available_kb, Some(8192000));
+        assert_eq!(sample.disk_total_kb, Some(102400));
+        assert_eq!(sample.disk_used_kb, Some(35840));
+        assert_eq!(sample.net_rx_bytes, Some(2048));
+        assert_eq!(sample.net_tx_bytes, Some(4096));
+        assert_eq!(sample.load1, Some(0.34));
+        assert_eq!(sample.cwd.as_deref(), Some("/data"));
+        assert_eq!(sample.latency_ms, 0);
+    }
+
+    #[test]
+    fn parse_metrics_output_tolerates_missing_sections_and_bad_values() {
+        let raw = "@@stat\n@@mem\n@@disk\nnot a df row\n@@net\n@@load\n@@cwd\n@@end\n";
+        let sample = parse_metrics_output(raw);
+        assert_eq!(sample.cpu_total, None);
+        assert_eq!(sample.mem_total_kb, None);
+        assert_eq!(sample.disk_total_kb, None);
+        assert_eq!(sample.net_rx_bytes, None);
+        assert_eq!(sample.load1, None);
+        assert_eq!(sample.cwd, None);
+    }
+
+    #[test]
+    fn normalize_cwd_accepts_absolute_paths_only() {
+        assert_eq!(normalize_cwd("/data\n"), Some("/data".to_string()));
+        assert_eq!(
+            normalize_cwd("  /home/user  "),
+            Some("/home/user".to_string())
+        );
+        assert_eq!(normalize_cwd("/data (deleted)"), Some("/data".to_string()));
+        assert_eq!(normalize_cwd("relative/path"), None);
+        assert_eq!(normalize_cwd(""), None);
+    }
+
+    #[test]
+    fn metrics_script_reads_expected_proc_sources() {
+        let script = metrics_script();
+        for marker in [
+            "@@stat",
+            "/proc/stat",
+            "@@mem",
+            "/proc/meminfo",
+            "@@disk",
+            "df -Pk /",
+            "@@net",
+            "/proc/net/dev",
+            "@@load",
+            "/proc/loadavg",
+            "@@cwd",
+            "@@end",
+        ] {
+            assert!(script.contains(marker), "missing {marker}");
+        }
     }
 }

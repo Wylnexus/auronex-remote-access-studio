@@ -40,6 +40,8 @@
     "allow-ssh-resize",
     "allow-ssh-disconnect",
     "allow-ssh-test-connection",
+    "allow-ssh-current-dir",
+    "allow-ssh-metrics",
     "allow-ssh-auth-respond",
     "allow-host-key-trust",
     "allow-host-key-forget",

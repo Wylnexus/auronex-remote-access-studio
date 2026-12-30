@@ -23,12 +23,12 @@ describe("DOM 拖放直传通道（C19：不依赖原生拖拽事件）", () => 
   });
 
   it("拖拽即自动连接 SFTP 并上传（不要求提前连接或展开右栏）", () => {
-    expect(sftp).toContain("handleDroppedFilesAutoConnect(hostId, files)");
+    expect(sftp).toContain("handleDroppedFilesAutoConnect(hostId, files, this.dropOverPanel)");
     expect(sftp).toContain("await this.requestConnectForHost(hostId)");
     expect(sftp).toContain("SFTP 未连接，拖拽上传已取消");
     expect(sftp).toContain("释放后自动连接 SFTP 并上传到当前目录");
     expect(sftp).toContain('this.store.get().rightCollapsed) this.store.setRightCollapsed(false)');
-    expect(sftp).toContain("正在上传 ${files.length} 个文件到 ${current.currentPath}/…");
+    expect(sftp).toContain("正在上传 ${files.length} 个文件到 ${this.displayDir(targetDir)}…");
     expect(sftp).toContain("请先选择一台 SSH 主机，再拖拽文件上传");
     expect(sftp).toContain('removeEventListener("drop", this.boundDrop)');
   });
@@ -36,7 +36,7 @@ describe("DOM 拖放直传通道（C19：不依赖原生拖拽事件）", () => 
   it("drop 内容走 sftp_upload_bytes 直传当前目录（不等待本地路径）", () => {
     expect(api).toContain('invoke<number>("sftp_upload_bytes"');
     expect(sftp).toContain("sftpUploadBytes(");
-    expect(sftp).toContain("joinRemote(state.currentPath, file.name)");
+    expect(sftp).toContain("joinRemote(targetDir, file.name)");
     expect(sftp).toContain("await this.reloadDir(hostId, state.currentPath, true)");
   });
 

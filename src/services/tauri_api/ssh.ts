@@ -192,6 +192,41 @@ export async function hostKeyForget(
   }
 }
 
+/** 远端主机资源指标原始采样（字段为 null 表示远端不支持该项）。 */
+export interface HostMetricsSample {
+  cpuTotal: number | null;
+  cpuIdle: number | null;
+  memTotalKb: number | null;
+  memAvailableKb: number | null;
+  diskTotalKb: number | null;
+  diskUsedKb: number | null;
+  netRxBytes: number | null;
+  netTxBytes: number | null;
+  load1: number | null;
+  /** 交互式 shell 的当前工作目录（无法确定时为 null）。 */
+  cwd: string | null;
+  /** 本次只读采样往返耗时（毫秒）。 */
+  latencyMs: number;
+}
+
+/** 查询交互式 shell 当前工作目录（同一 SSH 连接的只读 exec 通道）。 */
+export async function sshCurrentDir(sessionId: string): Promise<string | null> {
+  try {
+    return await invoke<string | null>("ssh_current_dir", { sessionId });
+  } catch (value) {
+    throw normalizeError(value);
+  }
+}
+
+/** 采样远端主机资源指标（CPU/内存/磁盘/网络/负载/终端 cwd/延迟）。 */
+export async function sshMetrics(sessionId: string): Promise<HostMetricsSample> {
+  try {
+    return await invoke<HostMetricsSample>("ssh_metrics", { sessionId });
+  } catch (value) {
+    throw normalizeError(value);
+  }
+}
+
 /** 订阅连接事件；返回取消订阅函数。 */
 export async function listenSshEvents(
   handler: (event: SshEvent) => void,

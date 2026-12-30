@@ -31,6 +31,7 @@ pub use sftp_commands::{
     SftpDirListing, SftpEntry,
 };
 pub use ssh_commands::{
-    host_key_forget, host_key_trust, ssh_auth_respond, ssh_connect, ssh_disconnect, ssh_resize,
-    ssh_send_input, ssh_test_connection, SshCommandError, TauriEventSink,
+    host_key_forget, host_key_trust, ssh_auth_respond, ssh_connect, ssh_current_dir,
+    ssh_disconnect, ssh_metrics, ssh_resize, ssh_send_input, ssh_test_connection, SshCommandError,
+    TauriEventSink,
 };

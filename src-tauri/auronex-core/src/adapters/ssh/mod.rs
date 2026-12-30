@@ -11,5 +11,6 @@ pub use config::{
 };
 pub use handler::{HostKeyObservation, HostKeyProbe, SshClientHandler, SshProbeHandler};
 pub use manager::{
-    AuthPromptItem, ConnectAuth, NullEventSink, SessionEventSink, SshError, SshEvent, SshManager,
+    AuthPromptItem, ConnectAuth, HostMetricsSample, NullEventSink, SessionEventSink, SshError,
+    SshEvent, SshManager,
 };

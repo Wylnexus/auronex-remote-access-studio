@@ -31,9 +31,12 @@ describe("未连接回车直连 + 拖拽自动连接 SFTP 上传 + SFTP 单列�
     expect(sftp).toContain("handleNativeDroppedUploadsAutoConnect");
     expect(sftp).toContain("await this.requestConnectForHost(hostId)");
     expect(sftp).toContain('if (this.store.get().rightCollapsed) this.store.setRightCollapsed(false)');
-    expect(sftp).toContain("await this.handleDroppedUploads(hostId, current, paths)");
-    expect(sftp).toContain("joinRemote(state.currentPath, item.name)");
-    expect(sftp).toContain("void this.handleDroppedFilesAutoConnect(hostId, files)");
+    expect(sftp).toContain("await this.handleDroppedUploads(hostId, this.stateFor(hostId), paths, targetPath)");
+    expect(sftp).toContain("joinRemote(targetDir, item.name)");
+    expect(sftp).toContain("void this.handleDroppedFilesAutoConnect(hostId, files, this.dropOverPanel)");
+    expect(sftp).toContain("resolveDropDir");
+    expect(sftp).toContain("showTopRightNotice");
+    expect(sftp).toContain("displayDir");
     // 原生 drop 不再要求“已连接且右栏展开”，而是自动连接；覆盖层提示自动连接。
     expect(sftp).not.toContain("请先连接 SFTP 后再拖拽上传文件");
     expect(sftp).not.toContain("请先展开右侧 SFTP 文件栏并连接 SFTP");

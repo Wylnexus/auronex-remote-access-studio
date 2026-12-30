@@ -30,6 +30,10 @@ import {
 } from "../../services/tauri_api/sftp";
 import type { HostView } from "../../services/tauri_api/hosts";
 import { listenFileDrops, type FileDropEvent } from "../../services/tauri_api/dnd";
+import { sshCurrentDir } from "../../services/tauri_api/ssh";
+import { activeSshSessionForHost, hostMetricsMonitor } from "../../stores/hostMetrics";
+import { showTopRightNotice } from "../../components/notices";
+import { renderMetricsPanelHtml } from "../../components/metricsView";
 import { displayHostAddress } from "../../stores/sidebarTree";
 import { planDroppedUploads, pointInRect, toCssPoint } from "../../stores/sftpDrop";
 import { openLogViewer } from "../recovery/logViewer";
@@ -98,6 +102,11 @@ export class SftpSidebar {
   private dropOverlayPath = "/";
   private dropOverlayConnected = false;
   private dropOverlayHasHost = false;
+  /** 最近一次拖拽是否落在右侧 SFTP 面板内（决定目标目录取 SFTP 当前路径或终端 cwd）。 */
+  private dropOverPanel = false;
+  /** 防止原生拖拽与 DOM 拖拽对同一释放重复上传。 */
+  private lastDropHandledAt = 0;
+  private unsubscribeMetrics: (() => void) | null = null;
   private documentDropBound = false;
 
   constructor(
@@ -118,6 +127,7 @@ export class SftpSidebar {
     this.unlisten = await listenSftpEvents((event) => this.handleSftpEvent(event));
     this.unlistenDrops = await listenFileDrops((event) => this.handleFileDropEvent(event));
     this.bindDocumentDrop();
+    this.unsubscribeMetrics = hostMetricsMonitor.subscribe(() => this.renderMetricsPanel());
     this.render();
     void this.loadTasks();
   }
@@ -135,6 +145,8 @@ export class SftpSidebar {
     this.unlisten = null;
     this.unlistenDrops?.();
     this.unlistenDrops = null;
+    this.unsubscribeMetrics?.();
+    this.unsubscribeMetrics = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.root.innerHTML = "";
@@ -331,6 +343,7 @@ export class SftpSidebar {
       this.renderPanel();
     }
     this.callbacks.onAfterRender?.();
+    this.renderMetricsPanel();
   }
 
   private renderRail(): void {
@@ -415,6 +428,7 @@ export class SftpSidebar {
         ${terminalTools}
         ${toolbar}
         ${this.renderPathBar(state)}
+        ${renderMetricsPanelHtml(hostMetricsMonitor.current())}
         <div class="sftp-files-head" aria-hidden="true">
           <span>名称</span><span>类型</span><span>大小</span><span>时间</span>
         </div>
@@ -429,6 +443,16 @@ export class SftpSidebar {
         ${this.dropOverlayHtml()}
       </div>`;
     this.renderStatusArea();
+  }
+
+  /** 仅更新右栏资源监控框，避免轮询重绘整个文件列表/丢焦点。 */
+  private renderMetricsPanel(): void {
+    const existing = this.root.querySelector<HTMLElement>("#sftp-metrics");
+    if (!existing) return;
+    const template = document.createElement("div");
+    template.innerHTML = renderMetricsPanelHtml(hostMetricsMonitor.current());
+    const next = template.firstElementChild;
+    if (next) existing.replaceWith(next);
   }
 
   private renderPathBar(state: HostSftpState): string {
@@ -573,6 +597,23 @@ export class SftpSidebar {
 
   // ---------------------------------------------------------------- 拖拽上传
 
+  /** 目录展示：根路径显示 `/`，其它路径显示 `/data/`（不产生 `//`）。 */
+  private displayDir(path: string): string {
+    const normalized = normalizeRemotePath(path);
+    return normalized === "/" ? "/" : `${normalized}/`;
+  }
+
+  /** 拖拽目标目录：落在右栏时用 SFTP 当前路径；否则优先用终端 shell 当前目录。 */
+  private dropTargetPath(): { path: string; connected: boolean } {
+    const { state } = this.activeHostAndState();
+    const sftpPath = state?.currentPath ?? "/";
+    if (this.dropOverPanel || !state?.sessionId) {
+      return { path: sftpPath, connected: Boolean(state?.sessionId) };
+    }
+    const cwd = hostMetricsMonitor.current().cwd;
+    return { path: cwd && cwd.startsWith("/") ? cwd : sftpPath, connected: Boolean(state.sessionId) };
+  }
+
   private dropOverlayInnerHtml(): string {
     const connected = this.dropOverlayConnected;
     const hasHost = this.dropOverlayHasHost;
@@ -580,7 +621,7 @@ export class SftpSidebar {
       <span class="sftp-drop-icon">${icon("upload", 22)}</span>
       <p class="sftp-drop-title">${
         connected
-          ? `释放以上传到 ${escapeHtml(this.dropOverlayPath)}/`
+          ? `释放以上传到 ${escapeHtml(this.displayDir(this.dropOverlayPath))}`
           : hasHost
             ? "释放后自动连接 SFTP 并上传到当前目录"
             : "请先选择一台 SSH 主机"
@@ -629,15 +670,17 @@ export class SftpSidebar {
       return;
     }
     if (event.type === "enter" || event.type === "over") {
-      const nextPath = state?.currentPath ?? "/";
+      this.dropOverPanel = this.isPointOverPanel(event.x, event.y);
+      const target = this.dropTargetPath();
+      const nextPath = target.path;
       if (
         !this.dropOverlayVisible ||
-        this.dropOverlayConnected !== connected ||
+        this.dropOverlayConnected !== target.connected ||
         this.dropOverlayHasHost !== Boolean(host) ||
         this.dropOverlayPath !== nextPath
       ) {
         this.dropOverlayVisible = true;
-        this.dropOverlayConnected = connected;
+        this.dropOverlayConnected = target.connected;
         this.dropOverlayHasHost = Boolean(host);
         this.dropOverlayPath = nextPath;
         this.updateDropOverlay();
@@ -656,31 +699,60 @@ export class SftpSidebar {
       this.reportStatus("未检测到可上传的本地文件（若从浏览器拖入，请改用 Finder 文件）");
       return;
     }
-    void this.handleNativeDroppedUploadsAutoConnect(hostId, paths);
+    if (!this.claimDrop()) return;
+    void this.handleNativeDroppedUploadsAutoConnect(hostId, paths, this.dropOverPanel);
   }
 
-  /** 原生拖拽即上传：未连接先自动连接 SFTP，成功后再上传到当前目录。 */
+  /** 两次拖拽通道去重（同一释放只处理一次）。 */
+  private claimDrop(): boolean {
+    const now = Date.now();
+    if (now - this.lastDropHandledAt < 800) return false;
+    this.lastDropHandledAt = now;
+    return true;
+  }
+
+  /** 原生拖拽即上传：未连接先自动连接 SFTP，成功后上传到目标目录。 */
   private async handleNativeDroppedUploadsAutoConnect(
     hostId: string,
     paths: string[],
+    overPanel: boolean,
   ): Promise<void> {
     const state = this.stateFor(hostId);
     if (!state.sessionId) {
       await this.requestConnectForHost(hostId);
       if (!this.stateFor(hostId).sessionId) {
-        this.reportError("SFTP 未连接，拖拽上传已取消");
+        const msg = "SFTP 未连接，拖拽上传已取消";
+        this.reportError(msg);
+        showTopRightNotice(msg, "error");
         return;
       }
     }
-    const current = this.stateFor(hostId);
+    const targetPath = await this.resolveDropDir(hostId, overPanel);
     if (this.store.get().rightCollapsed) this.store.setRightCollapsed(false);
-    await this.handleDroppedUploads(hostId, current, paths);
+    await this.handleDroppedUploads(hostId, this.stateFor(hostId), paths, targetPath);
+  }
+
+  /** 确定最终上传目录：右栏拖拽取 SFTP 当前路径；终端区域拖拽查 SSH shell cwd。 */
+  private async resolveDropDir(hostId: string, overPanel: boolean): Promise<string> {
+    const current = this.stateFor(hostId).currentPath;
+    if (overPanel) return current;
+    const sessionId = activeSshSessionForHost(hostId);
+    if (sessionId) {
+      try {
+        const cwd = await sshCurrentDir(sessionId);
+        if (cwd && cwd.startsWith("/")) return normalizeRemotePath(cwd);
+      } catch {
+        // 查询失败回退到 SFTP 当前路径，不猜测。
+      }
+    }
+    return hostMetricsMonitor.current().cwd ?? current;
   }
 
   private async handleDroppedUploads(
     hostId: string,
     state: HostSftpState,
     paths: string[],
+    targetDir: string,
   ): Promise<void> {
     if (!state.sessionId) return;
     const existing = new Set(state.entries.map((entry) => entry.name));
@@ -692,7 +764,7 @@ export class SftpSidebar {
         await sftpUpload(
           state.sessionId,
           hostId,
-          joinRemote(state.currentPath, item.name),
+          joinRemote(targetDir, item.name),
           item.path,
         );
         uploaded.push(item.name);
@@ -704,23 +776,31 @@ export class SftpSidebar {
       (item) => `${item.name || item.path}（${item.reason}）`,
     );
     if (uploaded.length > 0) {
+      await this.reloadDir(hostId, state.currentPath, true);
       await this.loadTasks();
       void this.pumpTasks();
     }
+    const dir = this.displayDir(targetDir);
     const summary =
       uploaded.length > 0
-        ? `已通过拖拽加入 ${uploaded.length} 个上传任务：${uploaded.join("、")}`
+        ? `已上传 ${uploaded.length} 个文件到 ${dir}：${uploaded.join("、")}`
         : "";
     const problems = [...errors, ...skipped];
     if (problems.length > 0) {
-      if (summary) this.reportError(`${summary}；跳过/失败：${problems.join("；")}`);
-      else this.reportError(`拖拽上传未开始：${problems.join("；")}`);
+      const message = summary ? `${summary}；跳过/失败：${problems.join("；")}` : `拖拽上传未开始：${problems.join("；")}`;
+      this.reportError(message);
+      showTopRightNotice(message, "error");
     } else if (summary) {
       this.reportStatus(summary);
+      showTopRightNotice(summary, "info");
     } else {
-      this.reportStatus("没有可上传的文件");
+      const message = "没有可上传的文件";
+      this.reportStatus(message);
+      showTopRightNotice(message, "info");
     }
   }
+
+
 
   /**
    * 浏览器 DOM 拖放通道（不依赖 Tauri 原生拖拽事件）。
@@ -745,17 +825,19 @@ export class SftpSidebar {
     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     const { hostId, state } = this.activeHostAndState();
     const host = hostId ? this.host(hostId) : undefined;
-    const connected = Boolean(hostId && host && state?.sessionId);
+    this.dropOverPanel = Boolean((event.target as HTMLElement | null)?.closest("#right-sidebar"));
+    const targetPath = this.dropTargetPath();
+    const connected = Boolean(hostId && host && targetPath.connected);
     if (
       !this.dropOverlayVisible ||
       this.dropOverlayConnected !== connected ||
       this.dropOverlayHasHost !== Boolean(host) ||
-      this.dropOverlayPath !== (state?.currentPath ?? "/")
+      this.dropOverlayPath !== targetPath.path
     ) {
       this.dropOverlayVisible = true;
       this.dropOverlayConnected = connected;
       this.dropOverlayHasHost = Boolean(host);
-      this.dropOverlayPath = state?.currentPath ?? "/";
+      this.dropOverlayPath = targetPath.path;
       this.updateDropOverlay();
     }
   }
@@ -782,29 +864,38 @@ export class SftpSidebar {
       this.reportError("请先选择一台 SSH 主机，再拖拽文件上传");
       return;
     }
-    void this.handleDroppedFilesAutoConnect(hostId, files);
+    if (!this.claimDrop()) return;
+    this.dropOverPanel = Boolean((event.target as HTMLElement | null)?.closest("#right-sidebar"));
+    void this.handleDroppedFilesAutoConnect(hostId, files, this.dropOverPanel);
   }
 
   /** 拖拽即上传：未连接先自动连接 SFTP，成功后再交给 handleDroppedFiles。 */
-  private async handleDroppedFilesAutoConnect(hostId: string, files: File[]): Promise<void> {
+  private async handleDroppedFilesAutoConnect(
+    hostId: string,
+    files: File[],
+    overPanel: boolean,
+  ): Promise<void> {
     const state = this.stateFor(hostId);
     if (!state.sessionId) {
       await this.requestConnectForHost(hostId);
       if (!this.stateFor(hostId).sessionId) {
-        this.reportError("SFTP 未连接，拖拽上传已取消");
+        const msg = "SFTP 未连接，拖拽上传已取消";
+        this.reportError(msg);
+        showTopRightNotice(msg, "error");
         return;
       }
     }
-    const current = this.stateFor(hostId);
+    const targetDir = await this.resolveDropDir(hostId, overPanel);
     if (this.store.get().rightCollapsed) this.store.setRightCollapsed(false);
-    this.reportStatus(`正在上传 ${files.length} 个文件到 ${current.currentPath}/…`);
-    await this.handleDroppedFiles(hostId, current, files);
+    this.reportStatus(`正在上传 ${files.length} 个文件到 ${this.displayDir(targetDir)}…`);
+    await this.handleDroppedFiles(hostId, this.stateFor(hostId), files, targetDir);
   }
 
   private async handleDroppedFiles(
     hostId: string,
     state: HostSftpState,
     files: File[],
+    targetDir: string,
   ): Promise<void> {
     if (!state.sessionId) return;
     const existing = new Set(state.entries.map((entry) => entry.name));
@@ -839,7 +930,7 @@ export class SftpSidebar {
         await sftpUploadBytes(
           state.sessionId,
           hostId,
-          joinRemote(state.currentPath, file.name),
+          joinRemote(targetDir, file.name),
           file.name,
           base64,
         );
@@ -852,18 +943,23 @@ export class SftpSidebar {
       await this.reloadDir(hostId, state.currentPath, true);
       await this.loadTasks();
     }
+    const dir = this.displayDir(targetDir);
     const summary =
       uploaded.length > 0
-        ? `已通过拖拽上传 ${uploaded.length} 个文件到 ${state.currentPath}/：${uploaded.join("、")}`
+        ? `已上传 ${uploaded.length} 个文件到 ${dir}：${uploaded.join("、")}`
         : "";
     const problems = [...errors, ...skipped];
     if (problems.length > 0) {
-      if (summary) this.reportError(`${summary}；跳过/失败：${problems.join("；")}`);
-      else this.reportError(`拖拽上传未开始：${problems.join("；")}`);
+      const message = summary ? `${summary}；跳过/失败：${problems.join("；")}` : `拖拽上传未开始：${problems.join("；")}`;
+      this.reportError(message);
+      showTopRightNotice(message, "error");
     } else if (summary) {
       this.reportStatus(summary);
+      showTopRightNotice(summary, "info");
     } else {
-      this.reportStatus("没有可上传的文件");
+      const message = "没有可上传的文件";
+      this.reportStatus(message);
+      showTopRightNotice(message, "info");
     }
   }
 

@@ -49,6 +49,7 @@ import { escapeAttr, escapeHtml } from "../../components/html";
 import { openMenu } from "../../components/menu";
 import { confirmAction, promptText } from "../../components/uiDialog";
 import { displayHostAddress } from "../../stores/sidebarTree";
+import { hostMetricsMonitor, setActiveSshSession } from "../../stores/hostMetrics";
 import { nextSessionName, sanitizeSessionName, sessionKey } from "../../stores/workspace";
 import type { WorkspaceStore } from "../../stores/workspaceStore";
 import {
@@ -248,6 +249,8 @@ export class TerminalPage {
       if (live.sessionId) void sshDisconnect(live.sessionId).catch(() => {});
     }
     this.live.clear();
+    setActiveSshSession("", null);
+    hostMetricsMonitor.setSession(null, "");
     this.sessionIdToKey.clear();
     this.inflightKeys = [];
     this.pendingEvents.clear();
@@ -386,6 +389,7 @@ export class TerminalPage {
     const live = this.ensureLive(key);
     Object.assign(live, patch);
     this.emitStatuses();
+    this.syncMetricsMonitor();
   }
 
   private reportStatus(message: string): void {
@@ -494,8 +498,20 @@ export class TerminalPage {
       this.clearStatus();
     }
     this.emitStatuses();
+    this.syncMetricsMonitor();
     this.renderChrome();
     this.renderActiveViewport();
+  }
+
+  /** 把当前活动 SSH 会话同步给资源监控器（底部栏与右栏共用）。 */
+  private syncMetricsMonitor(): void {
+    const { hostId, key } = this.activeContext();
+    const live = key ? this.live.get(key) : undefined;
+    const sessionId = live?.status === "connected" ? live.sessionId : null;
+    const host = hostId ? this.getHost(hostId) : undefined;
+    const label = host ? displayHostAddress(host.address) : hostId ?? "";
+    setActiveSshSession(hostId ?? "", sessionId ?? null);
+    hostMetricsMonitor.setSession(sessionId ?? null, label);
   }
 
   private renderChrome(): void {

@@ -258,6 +258,34 @@ pub async fn ssh_test_connection(
     }
 }
 
+/// 查询交互式 shell 的当前工作目录（同一 SSH 连接的只读 exec 通道；
+/// 无法确定时返回 null）。供拖拽上传到终端当前目录使用。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn ssh_current_dir(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Option<String>, SshCommandError> {
+    state
+        .ssh
+        .current_dir(&session_id)
+        .await
+        .map_err(|error| SshCommandError::from_error(error, None))
+}
+
+/// 采样远端主机资源指标（CPU/内存/磁盘/网络/负载/终端 cwd/延迟）。
+/// 轮询失败不写日志（会话结束属正常情况），返回稳定错误码。
+#[tauri::command(rename_all = "camelCase")]
+pub async fn ssh_metrics(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<auronex_core::adapters::ssh::HostMetricsSample, SshCommandError> {
+    state
+        .ssh
+        .sample_metrics(&session_id)
+        .await
+        .map_err(|error| SshCommandError::from_error(error, None))
+}
+
 /// Sends UTF-8 keyboard/paste text to a connected session. Input after the
 /// session ended is refused, never queued for replay.
 #[tauri::command(rename_all = "camelCase")]

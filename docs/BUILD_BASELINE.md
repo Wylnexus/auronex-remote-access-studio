@@ -752,3 +752,14 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `sftpPage.ts`：已连接面板移除 `sftp-tree`（目录树）及 `renderTree`/`renderDirNode`/`toggleTreeDir`/`openTreeFile`、树缓存 `children`/`expanded` 与树点击/双击处理器；`initialLoad`/`reloadDir`/`refreshAll` 简化为只加载当前路径；`renderPathBar` 新增“上一级”按钮（根目录禁用）；保留面包屑、双击目录进入、右键菜单与所有文件操作。`styles.css` 移除目录树样式、新增 `.sftp-up`。
   - 文档：README、帮助内容（SFTP 单列表/上一级/拖拽自动连接/回车连接）同步。
 - **测试**：新增 `src/tests/enterAndSftpPanel.test.ts`（3 项：回车直连、拖拽自动连接上传、单文件列表与上一级）；更新 `threePaneUi`（不再有 sftp-tree）、`broadcastAndDrop`、`sftpDrop`、帮助断言；`pnpm test` 27 文件/453 通过；Rust 320+7+87 通过。
+
+## 30. C28：拖拽上传到准确目标目录 + 右上角上传通知 + 底部实时状态栏与右栏资源监控框（2026-12-30）
+
+- **用户要求**：拖拽文件要上传到指定路径（如当前在 `/data` 就传到 `/data`）；右上角要有通知框显示上传结果；底部状态栏实时显示 CPU%、内存 已用/总量、磁盘%、↑/↓ 网络速率、负载、延迟（毫秒）；右边导航栏也有一个资源监控框显示同样信息。
+- **实现**：
+  - **后端**：`SshManager` 为每个活动会话保留 `client::Handle`，新增 `exec_capture`（独立只读 exec 通道，不占用 PTY、不污染终端输出）、`current_dir`（通过 `/proc/<pid>/cwd` 或 `lsof` 查询交互式 shell cwd）与 `sample_metrics`（采样 `/proc/stat`、`/proc/meminfo`、`df -Pk /`、`/proc/net/dev`、`/proc/loadavg`、cwd 与往返延迟）；新增 `ssh_current_dir` / `ssh_metrics` 命令（ACL 47→49）。解析为纯函数 `parse_metrics_output`，缺项 None（不伪造数据）。
+  - **前端**：`stores/hostMetrics.ts::HostMetricsMonitor` 每 2 秒轮询，差分计算 CPU%、上下行速率，格式化内存/磁盘/负载/延迟；`components/metricsView.ts` 为底部栏 `#metrics-bar` 与右栏资源监控框 `#sftp-metrics` 提供一致文案；`main.ts` 底部栏订阅，`sftpPage.ts` 右栏订阅并仅更新监控框（不重绘文件列表）。
+  - **拖拽准确目标目录**：`sftpPage.ts` 记录拖拽落点是否在右侧面板；终端区域拖拽通过 `sshCurrentDir` 确定 shell cwd（如 `/data`），右栏拖拽取 SFTP `currentPath`；放置提示用 `displayDir` 消除 `//`；原生/DOM 双通道用 `claimDrop` 去重；上传完成后 `showTopRightNotice` 显示成功/失败、文件名与目标路径。
+  - **右上角通知**：`components/notices.ts` 多条堆叠、5 秒自动消失、可手动关闭。
+  - 文档：README、帮助内容与测试说明同步。
+- **测试**：Rust 新增 4 项解析单测（Linux /proc 字段、缺项容错、cwd 规范化、采样脚本来源）；前端新增 `metricsAndNotices.test.ts` 7 项（差分计算、格式化、通知/监控/拖拽静态契约）；更新 4 项旧拖拽契约；`pnpm test` 28 文件/460 通过、`cargo test` 324+7+87 通过；全量门禁见提交记录。
