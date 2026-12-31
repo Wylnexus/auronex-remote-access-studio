@@ -1,5 +1,7 @@
 # 候选发布记录：0.1.0（未签名、未公证、未批准）
 
+> **当前状态（C36）**：本文件归档的候选产物/元数据仍对应 C4 `66b77d1`（run 51524101291，已因 ACL 缺陷作废）；当前 HEAD 已更新到 C36（见 `docs/BUILD_BASELINE.md` §38），**尚无与当前 HEAD 对应的 CI 候选产物**。正式发布前必须由 CI 针对当前 HEAD 重新构建、复验并重新归档候选记录、哈希与测试报告；本机 `~/Desktop/AI/auronex-0.1.0-test/` 仅作内部测试。
+
 - 状态：**候选发布（candidate）**，不是正式稳定版，不得对外发布。
 - 产品：Auronex Remote Access Studio 0.1.0
 - 平台/包型：macOS aarch64 DMG、macOS x86_64 DMG、Windows x86_64 MSI、Linux x86_64 DEB、Linux x86_64 RPM

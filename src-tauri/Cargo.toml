@@ -40,9 +40,6 @@ russh-sftp = "4.0.0"
 # No `devtools` feature: development debugging is disabled in production.
 # No shell / fs / http / updater plugins: minimal IPC surface.
 tauri = { version = "2.13.1", features = [] }
-# Approved (ADR-004 / DEPENDENCY_REVIEW §3.3; owner approval 2026-12-22).
-# v1 feature covers macOS Keychain / Windows Credential Manager / Linux Secret Service.
-
 # Approved (ADR-005 / DEPENDENCY_REVIEW §6; owner approval 2026-12-22).
 # Exact versions already resolved transitively by tauri in Cargo.lock; the
 # backup export/restore format (stage 2) serializes through them.

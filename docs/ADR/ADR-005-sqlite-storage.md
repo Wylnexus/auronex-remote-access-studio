@@ -1,6 +1,6 @@
 # ADR-005：SQLite 存储、迁移与并发策略
 
-- 状态：已批准（2026-12-22，rusqlite 0.44.0 bundled）（需人工批准；schema 字段与迁移版本待定）
+- 状态：已定版（2026-12-25，Q-04：接受当前 schema 与 busy_timeout=2000ms；rusqlite 0.44.0 bundled）
 - 日期：2026-12-17
 - 关联需求：RT-11-01/02/03/05/09/10/11/12/13/21/22、PROJECT_STRUCTURE §7
 

@@ -48,6 +48,8 @@
 
 ### 3.3 OS 凭据：keyring（候选）
 
+> 变更（C24/C26）：`keyring` 依赖与 OS 凭据适配器已移除；保存密码改为应用自管理的本机加密文件（AES-256-GCM）。以下为阶段 0 评审存档，不代表当前实现。
+
 - 能力：macOS Keychain、Windows Credential Manager、Linux Secret Service（zbus）统一 API；v1 feature 已覆盖三平台。
 - 许可证：MIT OR Apache-2.0。
 - 维护：4.2.0，2026-08 发布，活跃。

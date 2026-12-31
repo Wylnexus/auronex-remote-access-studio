@@ -14,7 +14,7 @@ cd ~/Desktop/AI/auronex-remote-access-studio
 # 推荐：构建最新前端 + 启动 release 二进制（最稳，与打包包同源）
 ./scripts/dev-run.sh
 
-# 隔离 HOME（不读写真实的主机配置/日志/备份；钥匙串与 WebKit 目录软链保留，便于测试保存密码）
+# 隔离 HOME（不读写真实的主机配置/日志/备份；WebKit 目录软链保留，便于测试工作区状态）
 ./scripts/dev-run.sh --clean
 
 # 热更新模式：启动 Vite(1420) + debug 二进制；改 src/ 后刷新窗口即可生效
@@ -56,4 +56,4 @@ cargo build --locked --manifest-path src-tauri/Cargo.toml
 | `./scripts/dev-run.sh --clean` | 前端构建通过 + release 二进制启动，窗口出现，日志 `app result=started error_code=ok` |
 | `./scripts/dev-run.sh --stop` | 停止应用与 Vite 进程，无残留 |
 
-脚本处理了本机环境细节：`node`/`pnpm` 在 `/tmp/dshbin`、`RUSTUP_HOME`/`CARGO_HOME` 在隔离 HOME 下保持指向真实目录、隔离 HOME 下软链 `Library/Keychains` 与 `Library/WebKit`（以便测试保存密码与工作区状态）。
+脚本处理了本机环境细节：`node`/`pnpm` 在 `/tmp/dshbin`、`RUSTUP_HOME`/`CARGO_HOME` 在隔离 HOME 下保持指向真实目录、隔离 HOME 下软链 `Library/WebKit`（工作区状态）；`Library/Keychains` 软链仅保留系统兼容，应用不使用系统钥匙串（C24/C26）。

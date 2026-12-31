@@ -95,8 +95,6 @@ ssh-desktop-client/
 
   `adapters/terminal_emulator/`   PTY、终端协议和模拟器集成                      不允许远端输出任意调用系统能力
 
-  `adapters/credential_store/`    操作系统安全凭据存储                           不提供明文回退
-
   `storage/`                      SQLite repository、事务、迁移和版本检查        不将秘密写入普通配置或日志
 
   `security/`                     输入校验、脱敏、URL                            不允许业务模块自行实现不一致的脱敏逻辑
@@ -104,6 +102,8 @@ ssh-desktop-client/
 
   `telemetry/`                    本地日志、异常退出标记                         不上传遥测，不记录终端输出或查询内容
   -----------------------------------------------------------------------------------------------------------------------
+
+> 实现说明（C24/C26）：`adapters/credential_store/` 已移除；保存密码由外壳 `src-tauri/src/app/credentials.rs` 以应用自管理的本机加密文件（AES-256-GCM）实现。实际核心代码位于 `src-tauri/auronex-core` workspace 成员。
 
 ## 4. 前端模块职责
 

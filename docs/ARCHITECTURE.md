@@ -69,8 +69,6 @@ flowchart TB
   本地数据                SQLite                                事务、迁移、忙等待上限、冲突检测
 
   凭据                    应用数据目录内的本机加密文件（AES-256-GCM，不使用 OS 钥匙串）   不可用时不降级明文保存
-                          Manager、Linux 对应 Secret            
-                          Service/安全存储集成                  
 
   测试                    Rust 单元/集成测试、前端测试、跨平台  三平台实际执行
                           UI 测试、人工无障碍验收               
@@ -125,7 +123,6 @@ src-tauri/
       ssh/
       sftp/
       terminal_emulator/
-      credential_store/
       filesystem/
       platform/
       clock/
@@ -176,6 +173,8 @@ docs/
 ```
 
 目录只是建议；最终命名可以调整，但模块职责与依赖方向应保持。
+
+实现说明（C24/C26）：实际核心代码位于 `src-tauri/auronex-core` workspace 成员；操作系统凭据库适配器已移除，保存密码由外壳 `app/credentials.rs` 以应用自管理的本机加密文件（AES-256-GCM，不使用 OS 钥匙串）实现。
 
 ## 5. 分层和依赖方向
 

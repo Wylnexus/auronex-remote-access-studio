@@ -1,6 +1,6 @@
 # ADR-008：官方更新源、响应校验与外部链接策略
 
-- 状态：**候选**（更新源为项目 GitHub 仓库 Releases API，待项目负责人确认 Q-06 后转"已批准"）
+- 状态：**已定版（2026-12-25，Q-06）**（GitHub Releases API；见 OPEN_QUESTIONS Q-06）
 - 日期：2026-12-23
 - 关联：PRD §12、SECURITY §7、RT-12-01~12、OPEN_QUESTIONS Q-06/Q-19、ROADMAP 阶段 9
 

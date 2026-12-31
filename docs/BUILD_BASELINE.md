@@ -824,3 +824,14 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `styles.css`：移除 C30 的 `:not(.collapsed)` 覆盖式浮层规则（`position: fixed` / `top:0` / `bottom:26px` / `z-index:85`），展开态恢复为正常占位列；折叠态仍 `display:none; width:0` 完全隐藏；`.app-shell` 高度已按 `calc(100vh - 26px)` 避开底部栏。
   - 保留 C33：`onConnectStarted` 发起连接即 `setLeftCollapsed(true)` / `setRightCollapsed(true)` 自动收起；底部两端纯图标缩进按钮可手动展开/收起。
 - **测试**：新增 `src/tests/startupWorkspace.test.ts` 4 项；更新 `bottomPopoutNav`、`collapsedClass`、`autoCollapseOnConnect` 中与启动状态相关的断言；`pnpm test` 34 文件/477 通过；全量门禁见提交记录。
+
+## 38. C36：清理文档/配置漂移、补候选与当前源码差异说明、新增防漂移测试（2026-12-31）
+
+- **背景**：C35 后只读扫描发现若干文档/配置与实现不一致：README 仍写 46px/52px 窄栏、Shell 输出示例、右栏资源监控框、Q-18/Q-05/Q-07/Q-15/Q-20 待确认与“仓库无根 LICENSE”；CORE_API_V1 / ARCHITECTURE / PROJECT_STRUCTURE 仍列 OS 凭据适配器（Keychain/Credential Manager/Secret Service）；Cargo.toml 残留 Keychain 注释；capabilities 描述写 47 个命令而实际 49；DISTRIBUTION / STORE_SUBMISSION / LOCAL_RUN / ADR 索引状态过期；`release/0.1.0/candidate/` 仍对应已作废的 C4 `66b77d1`。
+- **修复（仅文档、配置注释与描述，无运行时代码行为变更）**：
+  - README：按当前实现修正左/右栏折叠与收起（完全隐藏、无 46px/52px 窄栏）、欢迎页、资源监控入口（右栏图标打开独立浮动窗口）、关于页许可证（Auronex Proprietary License）、Q 项定版状态与发布缺口；新增“候选归档与当前源码不一致”说明与发布前重建要求；ASCII 布局图更新为单文件列表 + 底部两端按钮。
+  - CORE_API_V1 / ARCHITECTURE / PROJECT_STRUCTURE / DEPENDENCY_REVIEW / ADR 索引与 ADR-003/004/005/006/008/009/010：移除 OS 凭据适配器/Keychain 描述，标注 C24/C26 方案（应用自管理本机加密文件 AES-256-GCM）与 Q 项定版；CORE_API 说明当前核心以 `src-tauri/auronex-core` workspace 成员存在、对外分发不含核心源码。
+  - `src-tauri/Cargo.toml` 删除残留 Keychain 注释；`capabilities/minimal.json` 描述 47→49（与实际 allow-* 数量一致）。
+  - DISTRIBUTION / STORE_SUBMISSION / LOCAL_RUN / `scripts/dev-run.sh` 注释：移除系统钥匙串与 SFTP 目录树等过时表述。
+  - `docs/RELEASE_CANDIDATE_0.1.0.md` / `docs/RELEASE_CHECKLIST.md`：明确候选产物/元数据仍为 C4（已作废）、当前 HEAD 尚无对应 CI 候选、正式发布前必须由 CI 重新构建归档。
+- **测试**：新增 `src/tests/docConsistency.test.ts` 5 项（命令数一致、无钥匙串依赖注释、README 无 46/52px 与无根 LICENSE 表述、CORE_API 无凭据适配器且说明核心位置、候选记录标注 C4/HEAD 差异）；全量门禁见提交记录。

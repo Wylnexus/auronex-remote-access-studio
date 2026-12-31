@@ -40,7 +40,7 @@
 ## 5. 隐私政策页（GitHub Pages 免费）
 
 - 文件：`docs/PRIVACY.md`（GitHub Pages 可直接从 `docs/` 或根启用；零费用、无域名）。
-- 内容要点：无遥测；密码仅存系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service），不写数据库/日志/localStorage；更新检查仅手动触发 GitHub Releases API；本地日志脱敏；无账号、无云同步。
+- 内容要点：无遥测；密码仅在用户明确勾选后保存到应用自管理的本机加密文件（AES-256-GCM，不使用系统钥匙串），不写数据库/日志/localStorage；更新检查仅手动触发 GitHub Releases API；本地日志脱敏；无账号、无云同步。
 
 ## 6. 分平台验收清单（能自动化的已执行，真机人工项如实标注待维护者）
 

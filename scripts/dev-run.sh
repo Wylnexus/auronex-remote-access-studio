@@ -4,7 +4,7 @@
 # 用法（在仓库根目录执行）：
 #   ./scripts/dev-run.sh              # 生产前端模式：构建 dist + 启动 release 二进制（最稳，推荐测试）
 #   ./scripts/dev-run.sh --live       # 开发热更新模式：启动 Vite(1420) + debug 二进制（改前端刷新窗口即可）
-#   ./scripts/dev-run.sh --clean      # 使用隔离 HOME（不读写真实主机/钥匙串/日志，测试用）
+#   ./scripts/dev-run.sh --clean      # 使用隔离 HOME（不读写真实主机/日志，测试用）
 #   ./scripts/dev-run.sh --stop       # 停止本脚本启动的 Vite / 应用进程
 #
 # 说明：
@@ -91,8 +91,8 @@ trap cleanup EXIT INT TERM
 
 if [ "$CLEAN" -eq 1 ]; then
   HOME_DIR="$(mktemp -d /tmp/auronex-clean-home.XXXXXX)"
-  echo "隔离 HOME: ${HOME_DIR}（不读写真实主机/钥匙串/日志）"
-  # 保留 cargo/rustup 与 WebKit（WebView 本地存储）访问，仅隔离应用数据/钥匙串。
+  echo "隔离 HOME: ${HOME_DIR}（不读写真实主机/日志）"
+  # 保留 cargo/rustup 与 WebKit（WebView 本地存储）访问，仅隔离应用数据；Keychains 软链保留系统兼容（应用不使用系统钥匙串）。
   export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
   export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
   REAL_HOME="$HOME"
