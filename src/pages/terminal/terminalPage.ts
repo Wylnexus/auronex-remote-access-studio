@@ -73,6 +73,8 @@ export interface TerminalWorkspaceCallbacks {
   onOpenSettings: () => void;
   /** 已保存密码状态变化（保存/清除）后请求主控制器刷新主机数据。 */
   onHostsChanged: () => void;
+  /** 发起 SSH 连接时通知主控制器自动回收左右导航栏（sshyard 风格：终端优先）。 */
+  onConnectStarted?: () => void;
 }
 
 interface ConnectAttempt {
@@ -1207,6 +1209,7 @@ server
   private openConnectDialog(hostId: string, sessionId: string): void {
     const host = this.getHost(hostId);
     if (!host) return;
+    this.callbacks.onConnectStarted?.();
     const key = sessionKey(hostId, sessionId);
     this.dialogKey = key;
     this.clearStatus();
@@ -1274,6 +1277,7 @@ server
     attempt: ConnectAttempt,
     dialog: HTMLDialogElement | null,
   ): Promise<void> {
+    this.callbacks.onConnectStarted?.();
     const host = this.getHost(hostId);
     if (!host) return;
     const key = sessionKey(hostId, sessionId);

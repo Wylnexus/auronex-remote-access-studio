@@ -287,6 +287,11 @@ async function initWorkspace(): Promise<void> {
     onHostsChanged: () => {
       void loadData();
     },
+    onConnectStarted: () => {
+      // 参考 sshyard：发起连接即回收左右导航栏，终端占满全宽。
+      store?.setLeftCollapsed(true);
+      store?.setRightCollapsed(true);
+    },
   });
   await terminal.init();
   await terminal.setHosts(hosts);
