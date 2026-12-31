@@ -475,7 +475,14 @@ export class TerminalPage {
       const target = (event.target as HTMLElement).closest<HTMLElement>("[data-empty-action]");
       if (!target) return;
       const action = target.dataset.emptyAction;
-      if (action === "new-host") this.callbacks.onRequestNewHost();
+      if (action === "quick-connect") {
+        const last = [...this.hosts]
+          .filter((host) => host.lastConnectedAt !== null)
+          .sort((a, b) => (b.lastConnectedAt ?? 0) - (a.lastConnectedAt ?? 0))[0];
+        const candidate = last ?? this.hosts[0] ?? this.getHosts()[0];
+        if (candidate) this.autoConnectHost(candidate.id);
+        else this.callbacks.onRequestNewHost();
+      } else if (action === "new-host") this.callbacks.onRequestNewHost();
       else if (action === "new-session") void this.promptNewSession();
       else if (action === "connect") {
         const { hostId, sessionId } = this.activeContext();
@@ -787,18 +794,21 @@ server
   private emptyWelcomeHtml(): string {
     return `
       <div class="terminal-empty-state welcome">
-        <span class="empty-logo">${icon("logo", 34)}</span>
-        <h2>Auronex SSH 工作台</h2>
-        <p class="empty-hint">从左侧选择主机或会话开始；也可以新建 SSH 主机并创建独立会话。</p>
-        <div class="empty-actions">
-          <button type="button" class="btn btn-accent" data-empty-action="new-host">${icon("plus", 14)} 新建 SSH 主机</button>
+        <div class="welcome-illustration" aria-hidden="true">
+          <span class="welcome-orbit welcome-orbit-a"></span>
+          <span class="welcome-orbit welcome-orbit-b"></span>
+          <span class="welcome-window">
+            <span class="welcome-window-dots"><i></i><i></i><i></i></span>
+            <span class="welcome-chevron">&gt;_</span>
+          </span>
+          <span class="welcome-cloud">${icon("logo", 26)}</span>
         </div>
-        <pre class="terminal-demo" aria-label="终端输出示例（非真实会话）"><span class="demo-muted"># 连接后的终端输出示例</span>
-<span class="demo-prompt">[root@server ~]#</span> hostname
-server
-<span class="demo-prompt">[root@server ~]#</span> pwd
-/root
-<span class="demo-prompt">[root@server ~]#</span> <span class="demo-cursor">▌</span></pre>
+        <h2>欢迎使用 SSH 终端</h2>
+        <p class="empty-hint">从左侧选择主机或新建连接开始你的会话。</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-accent" data-empty-action="quick-connect">${icon("link", 15)} 快速连接</button>
+          <button type="button" class="btn btn-outline" data-empty-action="new-host">${icon("plus", 15)} 新建连接</button>
+        </div>
       </div>`;
   }
 

@@ -4309,3 +4309,136 @@ html[data-theme="dark"] .app-notice-error {
   color: var(--blue-strong);
   border-color: var(--blue);
 }
+
+/* ---------- C32：欢迎页（参考图风格）与底部两端纯图标缩进按钮 ---------- */
+
+.terminal-empty-state.welcome {
+  padding: 20px 36px;
+}
+
+.welcome-illustration {
+  position: relative;
+  width: 220px;
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 22px;
+}
+
+.welcome-orbit {
+  position: absolute;
+  border: 1px solid rgba(88, 150, 255, 0.35);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.welcome-orbit-a {
+  width: 210px;
+  height: 92px;
+  transform: rotate(-16deg);
+}
+
+.welcome-orbit-b {
+  width: 190px;
+  height: 76px;
+  transform: rotate(14deg);
+  border-color: rgba(88, 150, 255, 0.18);
+}
+
+.welcome-window {
+  position: relative;
+  z-index: 1;
+  width: 132px;
+  height: 100px;
+  border: 2px solid var(--term-blue);
+  border-radius: 12px;
+  background: rgba(38, 62, 112, 0.85);
+  box-shadow: 0 8px 26px rgba(20, 40, 90, 0.45);
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+}
+
+.welcome-window-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.welcome-window-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.welcome-chevron {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -2px;
+}
+
+.welcome-cloud {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  z-index: 2;
+  width: 48px;
+  height: 40px;
+  border-radius: 20px 20px 10px 10px;
+  background: var(--term-blue);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(47, 111, 235, 0.45);
+}
+
+.terminal-empty-state.welcome h2 {
+  font-size: 22px;
+  margin-bottom: 8px;
+}
+
+.terminal-empty-state.welcome .empty-hint {
+  font-size: 13px;
+  color: #aeb8c5;
+  margin-bottom: 20px;
+}
+
+.terminal-empty-state.welcome .empty-actions {
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+.btn-outline {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: #e8ecf1;
+}
+
+.btn-outline:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.metrics-bar {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metrics-bar-btn {
+  width: 26px;
+  height: 20px;
+  justify-content: center;
+  padding: 0;
+}
+
+#metrics-bar-text {
+  flex: 1 1 auto;
+  text-align: center;
+}

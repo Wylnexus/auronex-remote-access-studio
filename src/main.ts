@@ -42,11 +42,9 @@ app.innerHTML = `
     <aside class="sidebar-right" id="right-sidebar" aria-label="SFTP 文件"></aside>
   </div>
   <footer class="metrics-bar" id="metrics-bar" role="status" aria-live="off">
-    <div class="metrics-bar-toggles">
-      <button type="button" class="metrics-bar-btn" id="bottom-left-toggle" title="弹出/收起主机导航栏" aria-label="弹出或收起主机导航栏">${icon("server", 13)}<span>主机</span></button>
-      <button type="button" class="metrics-bar-btn" id="bottom-right-toggle" title="弹出/收起 SFTP 文件栏" aria-label="弹出或收起 SFTP 文件栏">${icon("folderOpen", 13)}<span>SFTP</span></button>
-    </div>
+    <button type="button" class="metrics-bar-btn" id="bottom-left-toggle" title="弹出/收起主机导航栏" aria-label="弹出或收起主机导航栏">${icon("chevronsRight", 14)}</button>
     <span id="metrics-bar-text">未连接 · 连接 SSH 后显示实时资源监控</span>
+    <button type="button" class="metrics-bar-btn" id="bottom-right-toggle" title="弹出/收起 SFTP 文件栏" aria-label="弹出或收起 SFTP 文件栏">${icon("chevronsLeft", 14)}</button>
   </footer>
   <div class="overlay-root" id="overlay-root" hidden>
     <div class="overlay-backdrop" data-overlay-close></div>

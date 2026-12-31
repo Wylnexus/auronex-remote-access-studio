@@ -790,3 +790,11 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `styles.css` 删除旧的 `.sidebar-left.collapsed{width:52px}` / `.sidebar-right.collapsed{width:46px}` 冲突规则；`.overlay-root{z-index:100}` 高于弹出侧栏 `85`；新增 `.metrics-bar-btn.active` 高亮态。
   - 保持 `defaultWorkspace()` 纯函数契约不变（`false/false`），仅启动层强制收起，避免破坏既有单元测试。
 - **测试**：`bottomPopoutNav.test.ts` 新增启动强制收起与层级契约；`run_test_report.py` **1141 passed / 0 failed**，fmt/clippy/许可证检查全绿；测试包已更新。
+
+## 34. C32：欢迎页按参考图重做 + 底部两端纯图标缩进按钮（2026-12-31）
+
+- **用户要求**：打开后主页按参考图显示欢迎页（插画/标题/副标题/Quick Connect 与 Add Connection）；底部栏两端各一个纯图标缩进按钮，左边贴开头、右边对齐右边。
+- **实现**：
+  - `terminalPage.ts::emptyWelcomeHtml` 改为参考图风格：终端窗口+云朵插画、轨道装饰、“欢迎使用 SSH 终端”标题、副标题、“快速连接”（优先最近连接过的主机，否则新建主机）与“新建连接”按钮；移除欢迎页中的 Shell 示例块；CSS 新增 `.welcome-illustration` 等样式（无渐变）。
+  - `main.ts` 底部栏由 `#bottom-left-toggle` / `#metrics-bar-text` / `#bottom-right-toggle` 顺序组成，两个按钮仅含 `chevronsRight` / `chevronsLeft` 图标（无文字），`justify-content: space-between` 使左按钮贴最左、右按钮贴最右；CSS 新增 `.welcome-*`、`.btn-outline`、`.metrics-bar` 两端布局。
+- **测试**：新增 `src/tests/welcomeAndBottomBar.test.ts` 2 项；`pnpm test` 31 文件/469 通过；全量门禁见提交记录。

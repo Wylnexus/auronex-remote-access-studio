@@ -142,7 +142,11 @@ describe("右上角通知 + 拖拽目标目录 + 实时指标接线（C28 静态
     expect(metricsStore).toContain("setInterval(() => void this.poll(), METRICS_POLL_MS)");
     expect(main).toContain('id="metrics-bar"');
     expect(main).toContain("hostMetricsMonitor.subscribe");
-    expect(main).toContain("bottom-left-toggle");
+    expect(main).toContain('id="bottom-left-toggle"');
+    expect(main).toContain('icon("chevronsRight", 14)');
+    expect(main).toContain('icon("chevronsLeft", 14)');
+    expect(main).not.toContain("<span>主机</span>");
+    expect(main).not.toContain("<span>SFTP</span>");
     expect(main).toContain("bottom-right-toggle");
     expect(sftp).toContain('data-sftp-action="metrics-window"');
     expect(windowSrc).toContain('win.id = WINDOW_ID');
