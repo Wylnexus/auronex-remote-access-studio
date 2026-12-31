@@ -46,15 +46,18 @@ describe("C29：目录路径显示准确 + 双击进入/下载不被单击重建
     expect(sftp).toContain('data-sftp-action="download"');
   });
 
-  it("资源监控为独立悬浮窗口（方案 C），从 SFTP 面板完全拆出，底部栏保留开关", () => {
+  it("资源监控为独立悬浮窗口（方案 C），开关位于弹出后的右栏内；底部只有两个缩进按钮", () => {
     expect(win).toContain('win.id = WINDOW_ID');
     expect(win).toContain('document.body.append(win)');
     expect(win).toContain("wireDrag(win)");
     expect(win).toContain("export function toggleMetricsWindow");
     expect(win).toContain("closeMetricsWindow()");
-    expect(main).toContain('id="metrics-window-toggle"');
-    expect(main).toContain("toggleMetricsWindow()");
-    expect(sftp).not.toContain("metrics-window");
+    expect(main).toContain('id="bottom-left-toggle"');
+    expect(main).toContain('id="bottom-right-toggle"');
+    expect(main).not.toContain('id="metrics-window-toggle"');
+    expect(sftp).toContain('data-sftp-action="metrics-window"');
+    expect(sftp).toContain("toggleMetricsWindow()");
+    expect(sftp).toContain('data-sftp-action="metrics-window"');
     expect(sftp).not.toContain("renderMetricsPanel");
     expect(css).toContain(".metrics-window {");
     expect(css).toContain("position: fixed;");

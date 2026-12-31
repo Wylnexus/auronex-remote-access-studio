@@ -771,3 +771,13 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `sftpPage.ts`：提取导出 `displayDir`（根 `/`、子目录 `/data/`），`reloadDir`/`initialLoad`/`refreshAll`/上传提示统一使用，消除 `//`；单击文件行改为 `selectFileRow` 只更新 `.selected` 类、aria-selected 与重命名/删除按钮状态，**不再调用 `renderPanel()` 重建 DOM**（C18b 同类问题），双击事件可正常触发：双击目录 `navigateTo` 进入、双击文件 `downloadEntry` 下载；右键与键盘选择同样不重建列表。
   - `components/metricsWindow.ts`：独立可拖动浮动监控窗口 `id="metrics-window"`（关闭按钮、订阅 `hostMetricsMonitor`，仅更新窗口内容）；由 `main.ts` 底部状态栏右侧 `#metrics-window-toggle`“资源监控”按钮开关；从 `sftpPage.ts` 的 SFTP 面板中完全移除 `renderMetricsPanelHtml`/`#sftp-metrics` 与订阅，底部实时状态栏保留。
 - **测试**：新增 `src/tests/pathClickAndFloatingMetrics.test.ts` 3 项（displayDir 与状态文案、单击不重建/DOM 双击进入与下载、独立浮动窗口契约）；更新 `metricsAndNotices.test.ts` 与 `domDropUpload.test.ts`；`pnpm test` 29 文件/463 通过；全量门禁见提交记录。
+
+## 32. C30：左右导航收起后无残留窄栏，由底部两个按钮弹出（2026-12-31）
+
+- **用户要求**：将左右导航栏缩进全部放到最下面；主对话框左右不残留任何窄栏（红框），都根据底部缩进按钮弹出；底部只有两个缩进按钮，其余工具图标在弹出后的对应导航栏里。
+- **实现**：
+  - `main.ts`：底部栏只保留 `#bottom-left-toggle`「主机」与 `#bottom-right-toggle`「SFTP」两个缩进按钮 + 实时状态文本；点击切换 `leftCollapsed` / `rightCollapsed`。移除底部“资源监控”按钮。
+  - `hostSidebar.ts` / `sftpPage.ts`：删除 `renderRail()`（不再渲染 52px / 46px 窄图标栏），折叠态 `root.innerHTML = ""`。所有工具图标保留在展开（弹出）态面板内；右栏 SFTP 工具栏新增 `data-sftp-action="metrics-window"` 入口调用 `toggleMetricsWindow()`，右栏内仍含 `#right-term-tools`（终端工具栏 9 图标）、上传/下载/刷新/隐藏文件等。
+  - `styles.css`：`.sidebar-left.collapsed, .sidebar-right.collapsed { display: none; width: 0; flex-basis: 0; border: 0; }`；弹出态 `position: fixed; bottom: 26px; z-index: 85` 覆盖浮层，主终端始终全宽；底部按钮样式 `.metrics-bar-toggles`。
+  - 文档：README、帮助内容同步。
+- **测试**：新增 `src/tests/bottomPopoutNav.test.ts` 3 项；更新 `threePaneUi`、`metricsAndNotices`、`pathClickAndFloatingMetrics` 契约；`pnpm test` 30 文件/466 通过；全量门禁见提交记录。

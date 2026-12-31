@@ -9,12 +9,13 @@ const read = (relative: string): string => readFileSync(resolve(root, relative),
 describe("三栏布局与视觉规范（静态契约）", () => {
   const css = read("src/styles.css");
 
-  it("左 232px / 右 268px / 中间自适应，左右可独立折叠", () => {
+  it("左 232px / 右 268px 弹出浮层；折叠完全隐藏无残留窄栏；中间自适应全宽", () => {
     expect(css).toMatch(/\.sidebar-left\s*\{[^}]*width:\s*232px/s);
     expect(css).toMatch(/\.sidebar-right\s*\{[^}]*width:\s*268px/s);
-    expect(css).toMatch(/\.sidebar-left\.collapsed\s*\{[^}]*width:\s*52px/s);
-    expect(css).toMatch(/\.sidebar-right\.collapsed\s*\{[^}]*width:\s*46px/s);
+    expect(css).toMatch(/\.sidebar-left\.collapsed,\s*\.sidebar-right\.collapsed\s*\{[^}]*display:\s*none/s);
+    expect(css).toMatch(/\.sidebar-left\.collapsed,\s*\.sidebar-right\.collapsed\s*\{[^}]*width:\s*0/s);
     expect(css).toMatch(/\.workspace-main\s*\{[^}]*flex:\s*1 1 auto/s);
+    expect(css).toContain(".metrics-bar-toggles {");
   });
 
   it("浅色外壳 + 深色终端 #111318；蓝色强调；清晰边界；细滚动条；无巨型渐变", () => {
@@ -44,7 +45,7 @@ describe("左侧主机导航：分组/IP/子会话树与折叠（静态契约）
   it("顶部应用标识/搜索/新建主机/折叠按钮；底部设置与帮助", () => {
     expect(source).toContain("Auronex SSH");
     expect(source).toContain('id="left-collapse"');
-    expect(source).toContain('id="left-expand"');
+    expect(source).not.toContain('id="left-expand"');
     expect(source).toContain('id="host-search"');
     expect(source).toContain('id="new-host"');
     expect(source).toContain("新建 SSH 主机");
@@ -145,7 +146,7 @@ describe("右侧 SFTP 文件导航：单文件列表/上传下载/重命名删�
   it("顶部标题、当前主机、折叠、上传/下载/刷新、路径面包屑、任务与状态区", () => {
     expect(source).toContain("SFTP 文件");
     expect(source).toContain('data-sftp-action="collapse"');
-    expect(source).toContain('data-sftp-action="expand"');
+    expect(source).toContain('data-sftp-action="metrics-window"');
     expect(source).toContain('data-sftp-action="upload"');
     expect(source).toContain('data-sftp-action="download"');
     expect(source).toContain('data-sftp-action="refresh"');

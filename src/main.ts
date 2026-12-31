@@ -25,7 +25,6 @@ import { listGroups, listHosts, type GroupView, type HostView } from "./services
 import { initTheme, type ThemeController, type ThemePreference } from "./stores/theme";
 import { hostMetricsMonitor } from "./stores/hostMetrics";
 import { formatMetricsBarText } from "./components/metricsView";
-import { toggleMetricsWindow } from "./components/metricsWindow";
 import { WorkspaceStore } from "./stores/workspaceStore";
 import type { SessionLiveStatus } from "./stores/sessionStatus";
 
@@ -43,8 +42,11 @@ app.innerHTML = `
     <aside class="sidebar-right" id="right-sidebar" aria-label="SFTP 文件"></aside>
   </div>
   <footer class="metrics-bar" id="metrics-bar" role="status" aria-live="off">
+    <div class="metrics-bar-toggles">
+      <button type="button" class="metrics-bar-btn" id="bottom-left-toggle" title="弹出/收起主机导航栏" aria-label="弹出或收起主机导航栏">${icon("server", 13)}<span>主机</span></button>
+      <button type="button" class="metrics-bar-btn" id="bottom-right-toggle" title="弹出/收起 SFTP 文件栏" aria-label="弹出或收起 SFTP 文件栏">${icon("folderOpen", 13)}<span>SFTP</span></button>
+    </div>
     <span id="metrics-bar-text">未连接 · 连接 SSH 后显示实时资源监控</span>
-    <button type="button" class="metrics-bar-btn" id="metrics-window-toggle" title="打开/关闭独立资源监控窗口">资源监控</button>
   </footer>
   <div class="overlay-root" id="overlay-root" hidden>
     <div class="overlay-backdrop" data-overlay-close></div>
@@ -78,8 +80,13 @@ const metricsBarText = app.querySelector<HTMLElement>("#metrics-bar-text")!;
 hostMetricsMonitor.subscribe((view) => {
   metricsBarText.textContent = formatMetricsBarText(view);
 });
-app.querySelector<HTMLButtonElement>("#metrics-window-toggle")?.addEventListener("click", () => {
-  toggleMetricsWindow();
+app.querySelector<HTMLButtonElement>("#bottom-left-toggle")?.addEventListener("click", () => {
+  const current = store?.get().leftCollapsed ?? false;
+  store?.setLeftCollapsed(!current);
+});
+app.querySelector<HTMLButtonElement>("#bottom-right-toggle")?.addEventListener("click", () => {
+  const current = store?.get().rightCollapsed ?? false;
+  store?.setRightCollapsed(!current);
 });
 
 let hosts: HostView[] = [];

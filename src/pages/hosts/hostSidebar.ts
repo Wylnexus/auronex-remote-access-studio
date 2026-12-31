@@ -99,7 +99,7 @@ export class HostSidebar {
     this.groups = groups;
     this.reconcileBatchSelection();
     if (this.store.get().leftCollapsed) {
-      this.renderRail();
+      this.root.innerHTML = "";
     } else if (!this.root.querySelector(".host-tree")) {
       this.render();
     } else {
@@ -149,7 +149,7 @@ export class HostSidebar {
     const ws = this.store.get();
     this.root.classList.toggle("collapsed", ws.leftCollapsed);
     if (ws.leftCollapsed) {
-      this.renderRail();
+      this.root.innerHTML = "";
       return;
     }
     this.root.innerHTML = `
@@ -238,32 +238,6 @@ export class HostSidebar {
       openMenu(anchor, items);
     });
     this.renderTree();
-  }
-
-  private renderRail(): void {
-    this.root.classList.add("collapsed");
-    this.root.innerHTML = `
-      <div class="rail-inner" aria-label="主机栏（已折叠）">
-        <button type="button" class="rail-btn rail-brand" id="left-expand" title="展开主机栏" aria-label="展开主机栏">${icon("logo", 22)}</button>
-        <span class="rail-divider"></span>
-        <button type="button" class="rail-btn active" id="rail-hosts" title="主机" aria-label="主机">${icon("server", 18)}</button>
-        <button type="button" class="rail-btn" id="rail-new-host" title="新建 SSH 主机" aria-label="新建 SSH 主机">${icon("plus", 18)}</button>
-        <span class="rail-spacer"></span>
-        <button type="button" class="rail-btn" id="rail-settings" title="设置与帮助" aria-label="设置与帮助">${icon("settings", 18)}</button>
-      </div>`;
-    this.root.querySelector<HTMLButtonElement>("#left-expand")?.addEventListener("click", () => {
-      this.store.setLeftCollapsed(false);
-    });
-    this.root.querySelector<HTMLButtonElement>("#rail-hosts")?.addEventListener("click", () => {
-      this.store.setLeftCollapsed(false);
-    });
-    this.root.querySelector<HTMLButtonElement>("#rail-new-host")?.addEventListener("click", () => {
-      this.store.setLeftCollapsed(false);
-      window.setTimeout(() => this.openHostForm(null, null), 0);
-    });
-    this.root.querySelector<HTMLButtonElement>("#rail-settings")?.addEventListener("click", () => {
-      this.callbacks.onOpenSettings();
-    });
   }
 
   // ---------------------------------------------------------------- 树渲染

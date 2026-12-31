@@ -33,6 +33,7 @@ import { listenFileDrops, type FileDropEvent } from "../../services/tauri_api/dn
 import { sshCurrentDir } from "../../services/tauri_api/ssh";
 import { activeSshSessionForHost, hostMetricsMonitor } from "../../stores/hostMetrics";
 import { showTopRightNotice } from "../../components/notices";
+import { toggleMetricsWindow } from "../../components/metricsWindow";
 import { displayHostAddress } from "../../stores/sidebarTree";
 import { planDroppedUploads, pointInRect, toCssPoint } from "../../stores/sftpDrop";
 import { openLogViewer } from "../recovery/logViewer";
@@ -333,24 +334,11 @@ export class SftpSidebar {
   private render(): void {
     this.root.classList.toggle("collapsed", this.store.get().rightCollapsed);
     if (this.store.get().rightCollapsed) {
-      this.renderRail();
+      this.root.innerHTML = "";
     } else {
       this.renderPanel();
     }
     this.callbacks.onAfterRender?.();
-  }
-
-  private renderRail(): void {
-    const { hostId, state } = this.activeHostAndState();
-    const connected = Boolean(state?.sessionId);
-    const host = hostId ? this.host(hostId) : undefined;
-    this.root.innerHTML = `
-      <div class="sftp-rail">
-        <button type="button" class="rail-btn" data-sftp-action="expand" title="展开 SFTP 文件栏" aria-label="展开 SFTP 文件栏">${icon("chevronsLeft", 16)}</button>
-        <div id="right-term-tools" class="right-term-tools term-actions" role="toolbar" aria-label="终端工具栏" hidden></div>
-        <button type="button" class="rail-btn ${connected ? "active" : ""}" data-sftp-action="expand" title="SFTP 文件${host ? ` · ${escapeAttr(displayHostAddress(host.address))}` : ""}" aria-label="展开 SFTP 文件栏">${icon("folderOpen", 17)}</button>
-        <span class="sftp-rail-dot ${connected ? "connected" : ""}" title="${connected ? "SFTP 已连接" : "SFTP 未连接"}"></span>
-      </div>`;
   }
 
   private renderPanel(): void {
@@ -391,6 +379,7 @@ export class SftpSidebar {
         <button type="button" class="sftp-tool" data-sftp-action="download" title="下载所选文件" ${connected ? "" : "disabled"}>${icon("download", 14)}<span>下载</span></button>
         <button type="button" class="sftp-tool" data-sftp-action="refresh" title="刷新当前目录" ${connected ? "" : "disabled"}>${icon("refresh", 14)}<span>刷新</span></button>
         <span class="sftp-toolbar-spacer"></span>
+        <button type="button" class="icon-btn sm" data-sftp-action="metrics-window" title="打开/关闭资源监控窗口" aria-label="打开或关闭资源监控窗口">${icon("server", 13)}</button>
         <button type="button" class="icon-btn sm" data-sftp-action="toggle-hidden" title="${state?.showHidden ? "隐藏以 . 开头的文件" : "显示隐藏文件"}" aria-label="切换隐藏文件" ${connected ? "" : "disabled"}>${icon(state?.showHidden ? "eye" : "eyeOff", 14)}</button>
       </div>`;
 
@@ -1058,6 +1047,9 @@ export class SftpSidebar {
         break;
       case "delete":
         if (hostId) await this.deleteFlow(hostId);
+        break;
+      case "metrics-window":
+        toggleMetricsWindow();
         break;
       case "toggle-hidden":
         if (hostId && state?.sessionId) {

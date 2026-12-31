@@ -4242,3 +4242,65 @@ html[data-theme="dark"] .app-notice-error {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------- C30：折叠后左右无残留窄栏；导航由底部两个按钮弹出为浮层 ---------- */
+
+.sidebar-left.collapsed,
+.sidebar-right.collapsed {
+  display: none;
+  width: 0;
+  flex-basis: 0;
+  border: 0;
+}
+
+/* 弹出态覆盖在主终端之上，主对话框始终占满宽度 */
+.sidebar-left:not(.collapsed),
+.sidebar-right:not(.collapsed) {
+  position: fixed;
+  top: 0;
+  bottom: 26px;
+  z-index: 85;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.16);
+}
+
+.sidebar-left:not(.collapsed) {
+  left: 0;
+}
+
+.sidebar-right:not(.collapsed) {
+  right: 0;
+}
+
+.metrics-bar-toggles {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.metrics-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-ui, inherit);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.metrics-bar-btn:hover {
+  background: var(--blue-soft);
+  color: var(--blue-strong);
+}
+
+#metrics-bar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
