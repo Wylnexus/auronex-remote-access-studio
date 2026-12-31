@@ -22,6 +22,15 @@ describe("C30：左右导航栏收起无残留、由底部两个按钮弹出、�
     expect(css).toContain(".metrics-bar-toggles {");
   });
 
+  it("启动时强制左右收起、主终端全宽，避免旧 localStorage 展开态浮层覆盖主界面", () => {
+    expect(main).toContain("store.setLeftCollapsed(true)");
+    expect(main).toContain("store.setRightCollapsed(true)");
+    expect(main).toContain("store.subscribe(syncBottomToggles)");
+    expect(css).toContain("z-index: 100;");
+    expect(css).not.toContain("width: 52px;");
+    expect(css).not.toContain("width: 46px;");
+  });
+
   it("折叠后左右栏完全隐藏，不再渲染任何窄图标栏（无红框）", () => {
     expect(hostSidebar).not.toContain("renderRail");
     expect(hostSidebar).not.toContain('id="left-expand"');

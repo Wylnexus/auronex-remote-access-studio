@@ -781,3 +781,12 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `styles.css`：`.sidebar-left.collapsed, .sidebar-right.collapsed { display: none; width: 0; flex-basis: 0; border: 0; }`；弹出态 `position: fixed; bottom: 26px; z-index: 85` 覆盖浮层，主终端始终全宽；底部按钮样式 `.metrics-bar-toggles`。
   - 文档：README、帮助内容同步。
 - **测试**：新增 `src/tests/bottomPopoutNav.test.ts` 3 项；更新 `threePaneUi`、`metricsAndNotices`、`pathClickAndFloatingMetrics` 契约；`pnpm test` 30 文件/466 通过；全量门禁见提交记录。
+
+## 33. C31：修复 C30 启动展开态浮层覆盖主界面与设置浮层被遮挡（2026-12-31）
+
+- **用户反馈**：「把项目改崩溃了，检查代码」。日志显示 C30 包启动后数秒即退出（多次重启），并非原生崩溃；定位为前端布局问题：C30 把展开态左右栏改为 `position: fixed` 浮层，但 `WorkspaceStore` 默认/持久化的 `leftCollapsed=false, rightCollapsed=false` 仍让其一启动就同时覆盖主终端；且弹出侧栏 `z-index:85` 高于设置浮层 `z-index:60`，设置浮层被遮挡。
+- **修复**：
+  - `main.ts::initWorkspace` 创建 store 后强制 `setLeftCollapsed(true)` / `setRightCollapsed(true)`（启动始终左右收起、主终端全宽；会话内仍可用底部两个按钮弹出/收起）；底部按钮通过 `store.subscribe(syncBottomToggles)` 实时同步高亮与 `aria-pressed`；两个按钮缺省态按 `true` 处理。
+  - `styles.css` 删除旧的 `.sidebar-left.collapsed{width:52px}` / `.sidebar-right.collapsed{width:46px}` 冲突规则；`.overlay-root{z-index:100}` 高于弹出侧栏 `85`；新增 `.metrics-bar-btn.active` 高亮态。
+  - 保持 `defaultWorkspace()` 纯函数契约不变（`false/false`），仅启动层强制收起，避免破坏既有单元测试。
+- **测试**：`bottomPopoutNav.test.ts` 新增启动强制收起与层级契约；`run_test_report.py` **1141 passed / 0 failed**，fmt/clippy/许可证检查全绿；测试包已更新。

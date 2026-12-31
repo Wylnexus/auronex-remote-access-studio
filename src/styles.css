@@ -1505,10 +1505,7 @@ body {
   user-select: none;
 }
 
-.sidebar-left.collapsed {
-  width: 52px;
-  flex-basis: 52px;
-}
+
 
 .sidebar-right {
   width: 268px;
@@ -1522,10 +1519,7 @@ body {
   transition: width 140ms ease, flex-basis 140ms ease;
 }
 
-.sidebar-right.collapsed {
-  width: 46px;
-  flex-basis: 46px;
-}
+
 
 .workspace-main {
   flex: 1 1 auto;
@@ -4303,4 +4297,15 @@ html[data-theme="dark"] .app-notice-error {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 设置与帮助浮层必须高于弹出的左右导航栏浮层，避免被侧栏遮住 */
+.overlay-root {
+  z-index: 100;
+}
+
+.metrics-bar-btn.active {
+  background: var(--blue-soft);
+  color: var(--blue-strong);
+  border-color: var(--blue);
 }

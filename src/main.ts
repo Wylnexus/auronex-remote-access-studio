@@ -80,14 +80,29 @@ const metricsBarText = app.querySelector<HTMLElement>("#metrics-bar-text")!;
 hostMetricsMonitor.subscribe((view) => {
   metricsBarText.textContent = formatMetricsBarText(view);
 });
-app.querySelector<HTMLButtonElement>("#bottom-left-toggle")?.addEventListener("click", () => {
-  const current = store?.get().leftCollapsed ?? false;
+const bottomLeftToggle = app.querySelector<HTMLButtonElement>("#bottom-left-toggle");
+const bottomRightToggle = app.querySelector<HTMLButtonElement>("#bottom-right-toggle");
+bottomLeftToggle?.addEventListener("click", () => {
+  const current = store?.get().leftCollapsed ?? true;
   store?.setLeftCollapsed(!current);
 });
-app.querySelector<HTMLButtonElement>("#bottom-right-toggle")?.addEventListener("click", () => {
-  const current = store?.get().rightCollapsed ?? false;
+bottomRightToggle?.addEventListener("click", () => {
+  const current = store?.get().rightCollapsed ?? true;
   store?.setRightCollapsed(!current);
 });
+let lastToggleState = "";
+function syncBottomToggles(): void {
+  if (!store) return;
+  const ws = store.get();
+  const key = `${ws.leftCollapsed}:${ws.rightCollapsed}`;
+  if (key === lastToggleState) return;
+  lastToggleState = key;
+  bottomLeftToggle?.classList.toggle("active", !ws.leftCollapsed);
+  bottomRightToggle?.classList.toggle("active", !ws.rightCollapsed);
+  bottomLeftToggle?.setAttribute("aria-pressed", String(!ws.leftCollapsed));
+  bottomRightToggle?.setAttribute("aria-pressed", String(!ws.rightCollapsed));
+}
+// 由 store 订阅实时同步按钮高亮（无需轮询）。
 
 let hosts: HostView[] = [];
 let groups: GroupView[] = [];
@@ -231,6 +246,12 @@ async function initWorkspace(): Promise<void> {
     listGroups().catch(() => [] as GroupView[]),
   ]);
   store = new WorkspaceStore(window.localStorage, new Set(hosts.map((host) => host.id)));
+  // C30：启动始终以“左右收起、主终端全宽”进入，是否已保存的展开态覆盖在主终端上。
+  // 会话内由底部两个按钮自由弹出/收起。
+  store.setLeftCollapsed(true);
+  store.setRightCollapsed(true);
+  store.subscribe(syncBottomToggles);
+  syncBottomToggles();
 
   sidebar = new HostSidebar(leftRoot, store, {
     onDataChanged: async () => {
