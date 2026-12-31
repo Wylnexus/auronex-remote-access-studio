@@ -248,6 +248,8 @@ async function initWorkspace(): Promise<void> {
   // 会话内由底部两个按钮自由弹出/收起。
   store.setLeftCollapsed(true);
   store.setRightCollapsed(true);
+  leftRoot.classList.add("collapsed");
+  rightRoot.classList.add("collapsed");
   store.subscribe(syncBottomToggles);
   syncBottomToggles();
 

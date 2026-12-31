@@ -804,3 +804,12 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
 - **用户要求**：双击链接之后左右导航栏没有自动回收，参考 sshyard 软件的 UI 设计（终端优先，连接后侧栏自动收起）。
 - **实现**：`TerminalWorkspaceCallbacks` 新增 `onConnectStarted?: () => void`；`terminalPage.ts` 在 `openConnectDialog`（需要输入密码/指纹）与 `beginConnect`（直接连接）两个统一入口通知主控制器；`main.ts::onConnectStarted` 同时 `setLeftCollapsed(true)` 与 `setRightCollapsed(true)`。覆盖双击主机、新建主机自动连接、欢迎页快速连接、未连接回车直连与重连、工具栏重连；单击主机行与 SFTP 拖拽自动弹出右栏不受影响。
 - **测试**：新增 `src/tests/autoCollapseOnConnect.test.ts` 3 项；`pnpm test` 32 文件/472 通过；全量门禁见提交记录。
+
+## 36. C34：修复折叠态未同步 `collapsed` class 导致的空白侧栏（2026-12-31）
+
+- **用户反馈**：启动后左侧仍留一大片空白白色区域（截图红框外左侧 232px 空白），要么显示左侧导航栏、要么完全不要导航栏。
+- **根因**：C30 折叠态改为清空 `innerHTML` 并依赖 `.sidebar-left.collapsed { display:none; width:0 }`；但 `HostSidebar` 构造函数与 `setData()` 折叠分支只清空内容、**没有给 `#left-sidebar` 加上 `collapsed` class**，CSS 规则未命中，于是保留了 232px 空白。`setLiveStatuses()` 同样未同步。
+- **修复**：
+  - `hostSidebar.ts`：构造函数按 `store.leftCollapsed` 同步 `collapsed` class；`setData()` 折叠分支加 `collapsed` class、展开分支移除；`setLiveStatuses()` 同步；`render()` 保持 toggle。
+  - `main.ts`：`initWorkspace` 启动时同时给 `leftRoot`/`rightRoot` 加 `collapsed` class，确保首帧即隐藏，不依赖异步 render。
+- **测试**：新增 `src/tests/collapsedClass.test.ts`；`pnpm test` 33 文件/473 通过；全量门禁见提交记录。

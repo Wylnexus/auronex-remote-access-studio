@@ -84,6 +84,7 @@ export class HostSidebar {
     this.store = store;
     this.callbacks = callbacks;
     this.lastCollapsed = store.get().leftCollapsed;
+    this.root.classList.toggle("collapsed", this.lastCollapsed);
     this.unsubscribe = store.subscribe(() => this.handleStoreChange());
     this.bindTreeEvents();
   }
@@ -98,7 +99,9 @@ export class HostSidebar {
     this.hosts = hosts;
     this.groups = groups;
     this.reconcileBatchSelection();
-    if (this.store.get().leftCollapsed) {
+    const collapsed = this.store.get().leftCollapsed;
+    this.root.classList.toggle("collapsed", collapsed);
+    if (collapsed) {
       this.root.innerHTML = "";
     } else if (!this.root.querySelector(".host-tree")) {
       this.render();
@@ -109,6 +112,7 @@ export class HostSidebar {
 
   setLiveStatuses(statuses: Map<string, SessionLiveStatus>): void {
     this.live = new Map(statuses);
+    this.root.classList.toggle("collapsed", this.store.get().leftCollapsed);
     if (!this.root.querySelector(".host-tree")) return;
     this.renderTree();
   }
