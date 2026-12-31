@@ -4247,24 +4247,6 @@ html[data-theme="dark"] .app-notice-error {
   border: 0;
 }
 
-/* 弹出态覆盖在主终端之上，主对话框始终占满宽度 */
-.sidebar-left:not(.collapsed),
-.sidebar-right:not(.collapsed) {
-  position: fixed;
-  top: 0;
-  bottom: 26px;
-  z-index: 85;
-  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.16);
-}
-
-.sidebar-left:not(.collapsed) {
-  left: 0;
-}
-
-.sidebar-right:not(.collapsed) {
-  right: 0;
-}
-
 .metrics-bar-toggles {
   display: flex;
   align-items: center;

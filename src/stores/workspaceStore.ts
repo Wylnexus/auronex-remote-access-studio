@@ -11,6 +11,7 @@ import {
   pruneHosts,
   removeHostSession,
   renameHostSession,
+  resetOpenWorkspaces as resetOpenWorkspacesState,
   saveWorkspace,
   setActiveHost,
   setActiveSession,
@@ -111,6 +112,11 @@ export class WorkspaceStore {
   /** 主机列表刷新后清理失效引用（已删除主机的会话/标签）。 */
   prune(validHostIds: ReadonlySet<string>): void {
     this.commit(pruneHosts(this.state, validHostIds));
+  }
+
+  /** 启动时清空上次遗留的已打开主机标签，让应用从欢迎页开始（C35）。 */
+  resetOpenWorkspaces(): void {
+    this.commit(resetOpenWorkspacesState(this.state));
   }
 }
 

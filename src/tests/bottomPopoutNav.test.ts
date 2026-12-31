@@ -22,9 +22,12 @@ describe("C30：左右导航栏收起无残留、由底部两个按钮弹出、�
     expect(css).toContain(".metrics-bar-toggles {");
   });
 
-  it("启动时强制左右收起、主终端全宽，避免旧 localStorage 展开态浮层覆盖主界面", () => {
-    expect(main).toContain("store.setLeftCollapsed(true)");
-    expect(main).toContain("store.setRightCollapsed(true)");
+  it("C35：启动时左右导航栏都展开，且不恢复上次打开的主机标签", () => {
+    expect(main).toContain("store.resetOpenWorkspaces()");
+    expect(main).toContain("store.setLeftCollapsed(false)");
+    expect(main).toContain("store.setRightCollapsed(false)");
+    expect(main).toContain('leftRoot.classList.remove("collapsed")');
+    expect(main).toContain('rightRoot.classList.remove("collapsed")');
     expect(main).toContain("store.subscribe(syncBottomToggles)");
     expect(css).toContain("z-index: 100;");
     expect(css).not.toContain("width: 52px;");
@@ -38,9 +41,8 @@ describe("C30：左右导航栏收起无残留、由底部两个按钮弹出、�
     expect(sftp).not.toContain('class="sftp-rail"');
     expect(css).toMatch(/\.sidebar-left\.collapsed,\s*\.sidebar-right\.collapsed\s*\{[^}]*display:\s*none/s);
     expect(css).toMatch(/\.sidebar-left\.collapsed,\s*\.sidebar-right\.collapsed\s*\{[^}]*width:\s*0/s);
-    expect(css).toContain(".sidebar-left:not(.collapsed) {");
-    expect(css).toContain(".sidebar-right:not(.collapsed) {");
-    expect(css).toContain("bottom: 26px;");
+    // C35：展开态是正常占位列（不再覆盖主终端），折叠态完全隐藏
+    expect(css).not.toContain(".sidebar-left:not(.collapsed),\n.sidebar-right:not(.collapsed) {");
   });
 
   it("弹出后的导航栏内含工具图标：左栏品牌/新建/设置，右栏终端工具栏与资源监控入口", () => {

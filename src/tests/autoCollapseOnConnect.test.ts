@@ -20,8 +20,6 @@ describe("C33：参考 sshyard，发起连接即自动回收左右导航栏（�
     expect(main).toContain("onConnectStarted: () => {");
     expect(main).toContain("store?.setLeftCollapsed(true)");
     expect(main).toContain("store?.setRightCollapsed(true)");
-    expect(main).toContain("store.setLeftCollapsed(true)");
-    expect(main).toContain("store.setRightCollapsed(true)");
   });
 
   it("双击主机/新建自动连接/欢迎页快速连接/回车重连均汇聚到终端连接入口", () => {

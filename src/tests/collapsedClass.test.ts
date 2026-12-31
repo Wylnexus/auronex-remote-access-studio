@@ -15,8 +15,9 @@ describe("C34：折叠态必须同步 collapsed class，否则留下空白侧栏
     expect(sidebar).toContain('this.root.classList.toggle("collapsed", this.lastCollapsed)');
     expect(sidebar).toContain('this.root.classList.toggle("collapsed", collapsed)');
     expect(sidebar).toContain('this.root.classList.toggle("collapsed", this.store.get().leftCollapsed)');
-    expect(main).toContain('leftRoot.classList.add("collapsed")');
-    expect(main).toContain('rightRoot.classList.add("collapsed")');
+    // C35：启动时左右栏展开，移除 collapsed class；折叠后仍由 toggle 同步
+    expect(main).toContain('leftRoot.classList.remove("collapsed")');
+    expect(main).toContain('rightRoot.classList.remove("collapsed")');
     expect(css).toContain(".sidebar-left.collapsed,\n.sidebar-right.collapsed {\n  display: none;");
   });
 });

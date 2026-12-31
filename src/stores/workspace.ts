@@ -385,6 +385,23 @@ export function setRightCollapsed(state: WorkspaceState, collapsed: boolean): Wo
   return state.rightCollapsed === collapsed ? state : { ...state, rightCollapsed: collapsed };
 }
 
+/**
+ * 启动时清理上次遗留的“已打开主机工作区标签”（C35）：
+ * 清空 openHosts / activeHostId / activeSessionByHost，使应用每次启动都落在欢迎页，
+ * 不显示任何服务器 IP 标签。主机配置与每台主机的会话定义（sessionsByHost）保留，
+ * 左侧树的展开/分组折叠与左右栏折叠状态也不受影响。
+ */
+export function resetOpenWorkspaces(state: WorkspaceState): WorkspaceState {
+  if (
+    state.openHosts.length === 0 &&
+    state.activeHostId === null &&
+    Object.keys(state.activeSessionByHost).length === 0
+  ) {
+    return state;
+  }
+  return { ...state, openHosts: [], activeHostId: null, activeSessionByHost: {} };
+}
+
 /** 清理已删除主机的会话/打开标签/展开状态；修正当前主机/会话引用。 */
 export function pruneHosts(
   state: WorkspaceState,

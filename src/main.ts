@@ -244,12 +244,13 @@ async function initWorkspace(): Promise<void> {
     listGroups().catch(() => [] as GroupView[]),
   ]);
   store = new WorkspaceStore(window.localStorage, new Set(hosts.map((host) => host.id)));
-  // C30：启动始终以“左右收起、主终端全宽”进入，是否已保存的展开态覆盖在主终端上。
-  // 会话内由底部两个按钮自由弹出/收起。
-  store.setLeftCollapsed(true);
-  store.setRightCollapsed(true);
-  leftRoot.classList.add("collapsed");
-  rightRoot.classList.add("collapsed");
+  // C35：启动不恢复上次打开的主机标签，始终从欢迎页开始（不显示服务器 IP 标签）。
+  store.resetOpenWorkspaces();
+  // C35：启动时左右导航栏都展开；发起 SSH 连接后由 onConnectStarted 自动收起。
+  store.setLeftCollapsed(false);
+  store.setRightCollapsed(false);
+  leftRoot.classList.remove("collapsed");
+  rightRoot.classList.remove("collapsed");
   store.subscribe(syncBottomToggles);
   syncBottomToggles();
 

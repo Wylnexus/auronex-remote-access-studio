@@ -813,3 +813,14 @@ GitHub Actions 托管 runner 上真实执行，全部 job 结论 success：
   - `hostSidebar.ts`：构造函数按 `store.leftCollapsed` 同步 `collapsed` class；`setData()` 折叠分支加 `collapsed` class、展开分支移除；`setLiveStatuses()` 同步；`render()` 保持 toggle。
   - `main.ts`：`initWorkspace` 启动时同时给 `leftRoot`/`rightRoot` 加 `collapsed` class，确保首帧即隐藏，不依赖异步 render。
 - **测试**：新增 `src/tests/collapsedClass.test.ts`；`pnpm test` 33 文件/473 通过；全量门禁见提交记录。
+
+## 37. C35：启动不显示服务器 IP 标签、左右导航栏默认展开、连接后自动收起（2026-12-31）
+
+- **用户要求**：刚打开时不要显示服务器 IP 标签；启动时两边导航栏都显示，连接服务器之后自动缩进。
+- **实现**：
+  - `workspace.ts` 新增纯函数 `resetOpenWorkspaces(state)`：清空 `openHosts` / `activeHostId` / `activeSessionByHost`，保留 `sessionsByHost`（主机会话定义）、左侧树展开/分组折叠与左右栏折叠状态；幂等。
+  - `workspaceStore.ts` 新增 `resetOpenWorkspaces()` 方法并持久化。
+  - `main.ts::initWorkspace`：创建 store 后调用 `store.resetOpenWorkspaces()`，启动不再恢复上次主机标签（始终落在欢迎页，不显示服务器 IP 标签）；启动改为 `setLeftCollapsed(false)` / `setRightCollapsed(false)` 并移除左右根节点的 `collapsed` class，两侧导航栏默认展开。
+  - `styles.css`：移除 C30 的 `:not(.collapsed)` 覆盖式浮层规则（`position: fixed` / `top:0` / `bottom:26px` / `z-index:85`），展开态恢复为正常占位列；折叠态仍 `display:none; width:0` 完全隐藏；`.app-shell` 高度已按 `calc(100vh - 26px)` 避开底部栏。
+  - 保留 C33：`onConnectStarted` 发起连接即 `setLeftCollapsed(true)` / `setRightCollapsed(true)` 自动收起；底部两端纯图标缩进按钮可手动展开/收起。
+- **测试**：新增 `src/tests/startupWorkspace.test.ts` 4 项；更新 `bottomPopoutNav`、`collapsedClass`、`autoCollapseOnConnect` 中与启动状态相关的断言；`pnpm test` 34 文件/477 通过；全量门禁见提交记录。
